@@ -863,7 +863,7 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn topbar-desktop-only"
               onClick={() => void handleManualRefresh()}
               aria-label="Refresh and sync"
               title="Refresh & Sync"
@@ -899,7 +899,29 @@ export const App: React.FC = () => {
 
         {/* Workspace Content */}
         {!activeTrip ? (
-          <main className="workspace-scroll">
+          <main
+            ref={scrollContainerRef}
+            className="workspace-scroll"
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          >
+            <div
+              className="ptr-indicator"
+              style={{
+                height: refreshing ? 44 : pullDistance,
+                opacity: refreshing || pullDistance > 8 ? 1 : 0,
+              }}
+            >
+              <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
+              <span>
+                {refreshing
+                  ? 'Refreshing…'
+                  : pullDistance >= 52
+                    ? 'Release to refresh'
+                    : 'Pull to refresh'}
+              </span>
+            </div>
             <div className="workspace-inner" style={{ paddingTop: 72 }}>
               <BrandMark size={44} />
               <h1 className="trip-title" style={{ marginTop: 22 }}>
