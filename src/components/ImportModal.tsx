@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, FileText, Trash2, X } from 'lucide-react';
+import { Check, Copy, FileText, Mail, Trash2, X } from 'lucide-react';
 import {
   CATEGORY_META,
   type ItemCategory,
@@ -10,10 +10,14 @@ import {
   SAMPLE_CONFIRMATIONS,
 } from '../lib/importer';
 import { geocodeAddress } from '../lib/maps';
+import { getSharedForwardingAddress } from '../lib/supabase';
 import { CategoryGlyph } from './GeometricMark';
 
 interface ImportModalProps {
   defaultDate: string;
+  forwardingAddress?: string | null;
+  onOpenAccount: () => void;
+  onCopyAddress: (addr: string) => void;
   onImportItems: (items: ItineraryItem[]) => void;
   onClose: () => void;
 }
@@ -30,6 +34,9 @@ const CATEGORIES: ItemCategory[] = [
 
 export const ImportModal: React.FC<ImportModalProps> = ({
   defaultDate,
+  forwardingAddress,
+  onOpenAccount,
+  onCopyAddress,
   onImportItems,
   onClose,
 }) => {
@@ -99,9 +106,85 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         <div className="sheet-body">
           <div className="form-stack">
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-secondary)' }}>
-              Paste a flight, train, bus, hotel, dinner, or museum ticket confirmation
-              below. Separate multiple bookings with <code>---</code>.
+            {/* Effortless Email Forwarding Box */}
+            <div
+              style={{
+                background: 'var(--bg-subtle)',
+                padding: '12px 14px',
+                borderRadius: 'var(--radius-md)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    letterSpacing: '0.05em',
+                    textTransform: 'uppercase',
+                    color: 'var(--ink-secondary)',
+                  }}
+                >
+                  <Mail size={13} />
+                  <span>Forward Confirmation Emails</span>
+                </div>
+                {forwardingAddress ? (
+                  <div
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      marginTop: 4,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {forwardingAddress}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13, color: 'var(--ink-secondary)', marginTop: 3 }}>
+                    Sign in to forward emails directly to{' '}
+                    <code>{getSharedForwardingAddress()}</code>.
+                  </div>
+                )}
+              </div>
+
+              {forwardingAddress ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '7px 12px', fontSize: 12.5 }}
+                  onClick={() => onCopyAddress(forwardingAddress)}
+                >
+                  <Copy size={13} />
+                  Copy
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '7px 12px', fontSize: 12.5 }}
+                  onClick={() => {
+                    onClose();
+                    onOpenAccount();
+                  }}
+                >
+                  Sign In
+                </button>
+              )}
+            </div>
+
+            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-secondary)' }}>
+              Or paste a confirmation below. Separate multiple bookings with{' '}
+              <code>---</code>.
             </p>
 
             <div>

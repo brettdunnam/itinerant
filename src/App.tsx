@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Clock,
+  Cloud,
   FileInput,
   Map as MapIcon,
   Menu,
@@ -14,6 +15,7 @@ import {
   Smartphone,
   Sun,
 } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
 import {
   CATEGORY_META,
   type AppSettings,
@@ -43,6 +45,17 @@ import {
   saveSettings,
   saveTrips,
 } from './lib/storage';
+import {
+  deleteCloudTrip,
+  ensureUserProfile,
+  fetchCloudTrips,
+  getForwardingAddress,
+  subscribeToCloudTrips,
+  supabase,
+  syncLocalAndCloudTrips,
+  upsertCloudTrip,
+  type UserProfile,
+} from './lib/supabase';
 import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { HourlyView } from './components/HourlyView';
@@ -51,6 +64,7 @@ import { ItemModal } from './components/ItemModal';
 import { ImportModal } from './components/ImportModal';
 import { TripModal } from './components/TripModal';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
+import { AccountModal } from './components/AccountModal';
 
 function useResolvedTheme(pref: ThemePreference): 'light' | 'dark' {
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -96,6 +110,14 @@ export const App: React.FC = () => {
     trip?: Trip;
   }>({ open: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  // Supabase Auth + Cloud Sync state
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const tripsRef = useRef<Trip[]>(trips);
+  tripsRef.current = trips;
 
   // Incoming shared trip via URL hash
   const [incomingSharedTrip, setIncomingSharedTrip] = useState<Trip | null>(null);
@@ -147,6 +169,64 @@ export const App: React.FC = () => {
   useEffect(() => {
     saveTrips(trips);
   }, [trips]);
+
+  // Supabase Auth session listener
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      if (!session?.user) {
+        setProfile(null);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const pullCloudTrips = useCallback(async (userId: string) => {
+    setSyncing(true);
+    const remote = await fetchCloudTrips(userId);
+    if (remote) {
+      setTrips(remote);
+      setActiveTripId((curr) =>
+        remote.some((t) => t.id === curr) ? curr : remote[0]?.id || ''
+      );
+    }
+    setSyncing(false);
+  }, []);
+
+  // Initial merge sync + Realtime subscription when signed in
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    (async () => {
+      setSyncing(true);
+      const userProfile = await ensureUserProfile(user);
+      if (active && userProfile) setProfile(userProfile);
+
+      const synced = await syncLocalAndCloudTrips(user.id, tripsRef.current);
+      if (active && synced) {
+        setTrips(synced);
+        setActiveTripId((curr) =>
+          synced.some((t) => t.id === curr) ? curr : synced[0]?.id || ''
+        );
+      }
+      if (active) setSyncing(false);
+    })();
+
+    const channel = subscribeToCloudTrips(user.id, () => {
+      pullCloudTrips(user.id);
+    });
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [user, pullCloudTrips]);
 
   useEffect(() => {
     saveSettings(settings);
@@ -211,13 +291,14 @@ export const App: React.FC = () => {
 
   const updateActiveTrip = (updater: (trip: Trip) => Trip) => {
     if (!activeTrip) return;
-    setTrips((prev) =>
-      prev.map((t) =>
-        t.id === activeTrip.id
-          ? { ...updater(t), updatedAt: new Date().toISOString() }
-          : t
-      )
-    );
+    const updated: Trip = {
+      ...updater(activeTrip),
+      updatedAt: new Date().toISOString(),
+    };
+    setTrips((prev) => prev.map((t) => (t.id === activeTrip.id ? updated : t)));
+    if (user) {
+      void upsertCloudTrip(user.id, updated);
+    }
   };
 
   const handleSaveItem = (item: ItineraryItem) => {
@@ -236,6 +317,7 @@ export const App: React.FC = () => {
       setTrips([newTrip]);
       setActiveTripId(newTrip.id);
       setSelectedDay('all');
+      if (user) void upsertCloudTrip(user.id, newTrip);
       setEditingItem(null);
       setCreatingItemDefaults(null);
       showToast(`Created trip with ${noun.toLowerCase()}`);
@@ -292,6 +374,7 @@ export const App: React.FC = () => {
       setTrips([newTrip]);
       setActiveTripId(newTrip.id);
       setSelectedDay('all');
+      if (user) void upsertCloudTrip(user.id, newTrip);
       setImportOpen(false);
       showToast(
         `Created trip with ${newItems.length} ${newItems.length === 1 ? 'item' : 'items'}`
@@ -326,6 +409,7 @@ export const App: React.FC = () => {
         : [...prev, trip];
       return next.sort((a, b) => a.startDate.localeCompare(b.startDate));
     });
+    if (user) void upsertCloudTrip(user.id, trip);
     setActiveTripId(trip.id);
     setSelectedDay('all');
     setTripModalState({ open: false });
@@ -336,6 +420,7 @@ export const App: React.FC = () => {
   const handleDeleteTrip = (tripId: string) => {
     const remaining = trips.filter((t) => t.id !== tripId);
     setTrips(remaining);
+    if (user) void deleteCloudTrip(user.id, tripId);
     if (activeTripId === tripId) {
       setActiveTripId(remaining[0]?.id || '');
     }
@@ -436,6 +521,40 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-action-btn"
+            onClick={() => {
+              setAccountOpen(true);
+              setMobileDrawerOpen(false);
+            }}
+          >
+            <Cloud size={16} />
+            <span
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                flex: 1,
+                textAlign: 'left',
+              }}
+            >
+              {user ? user.email : 'Cloud Sync & Email'}
+            </span>
+            {user && (
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: 'var(--accent-pine)',
+                  flexShrink: 0,
+                }}
+                title="Cloud sync active"
+              />
+            )}
+          </button>
+
           <button
             type="button"
             className="sidebar-action-btn"
@@ -864,12 +983,31 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Smart Paste Import Sheet */}
+      {/* Smart Paste & Email Forward Import Sheet */}
       {importOpen && (
         <ImportModal
           defaultDate={defaultAddDate}
+          forwardingAddress={
+            profile ? getForwardingAddress(profile.inbound_token) : null
+          }
+          onOpenAccount={() => setAccountOpen(true)}
+          onCopyAddress={(addr) => handleCopyCode(addr)}
           onImportItems={handleImportItems}
           onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      {/* Cloud Sync & Email Forwarding Sheet */}
+      {accountOpen && (
+        <AccountModal
+          user={user}
+          profile={profile}
+          syncing={syncing}
+          onSyncNow={() => {
+            if (user) void pullCloudTrips(user.id);
+          }}
+          onToast={showToast}
+          onClose={() => setAccountOpen(false)}
         />
       )}
 

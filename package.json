@@ -10,6 +10,7 @@
     "deploy": "npm run build && node scripts/deploy.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.469.0",
     "lz-string": "^1.5.0",

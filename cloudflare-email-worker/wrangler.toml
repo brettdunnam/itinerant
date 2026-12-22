@@ -1,0 +1,6 @@
+name = "itinerant-email-inbound"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[vars]
+SUPABASE_EDGE_URL = "https://jyqwjfthxyvpbmxpxkeq.supabase.co/functions/v1/receive-email"

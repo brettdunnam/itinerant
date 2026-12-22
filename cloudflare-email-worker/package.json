@@ -1,0 +1,14 @@
+{
+  "name": "itinerant-email-worker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "postal-mime": "2.4.9"
+  },
+  "devDependencies": {
+    "wrangler": "4.14.0"
+  }
+}
