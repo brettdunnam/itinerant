@@ -520,9 +520,24 @@ Deno.serve(async (req: Request) => {
     return new Response("Method Not Allowed", { status: 405 });
   }
 
-  const expectedSecret = (Deno.env.get("INBOUND_WEBHOOK_SECRET") || "").trim();
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabase = createClient(supabaseUrl, serviceKey);
+
   const providedSecret = (req.headers.get("x-inbound-secret") || "").trim();
-  if (!expectedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
+  const envSecret = (Deno.env.get("INBOUND_WEBHOOK_SECRET") || "").trim();
+  const { data: dbSecretRow } = await supabase
+    .from("inbound_webhook_secrets")
+    .select("secret")
+    .eq("key", "cloudflare_email_worker")
+    .maybeSingle();
+  const dbSecret = (dbSecretRow?.secret || "").trim();
+
+  const authorized =
+    (Boolean(dbSecret) && timingSafeEqual(providedSecret, dbSecret)) ||
+    (Boolean(envSecret) && timingSafeEqual(providedSecret, envSecret));
+
+  if (!authorized) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
@@ -538,10 +553,6 @@ Deno.serve(async (req: Request) => {
       headers: { "Content-Type": "application/json" },
     });
   }
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const supabase = createClient(supabaseUrl, serviceKey);
 
   const token = extractInboundToken(payload.to || "");
   const senderEmail = extractBareEmail(payload.from || "");
