@@ -21,6 +21,5 @@ npm run deploy
 ```
 
 4. In Cloudflare Dashboard → **brettdunnam.app** → **Email** → **Email Routing**:
-   - Enable Email Routing (Cloudflare automatically configures MX records).
-   - Under **Routing rules → Custom addresses**, create `plans@brettdunnam.app` and set Action to **Send to a Worker → `itinerant-email-inbound`**.
-   - Both `plans@brettdunnam.app` (matches sender email) and `plans+<user-token>@brettdunnam.app` (matches any sender via user's token) route automatically to this Worker!
+   - Under **Routing rules → Custom addresses**, create `plans@itinerant.brettdunnam.app` and set Action to **Send to a Worker → `itinerant-email-inbound`**.
+   - Both `plans@itinerant.brettdunnam.app` (matches sender email) and `plans+<user-token>@itinerant.brettdunnam.app` (matches any sender via user's token) route automatically to this Worker!

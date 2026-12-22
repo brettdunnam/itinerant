@@ -6,7 +6,7 @@ export const SUPABASE_PUBLISHABLE_KEY =
   'sb_publishable_wHh4VkgeHaCwVSC_dlZLgw_g66lDcv3';
 
 // Change this single constant if you move to a dedicated domain later
-export const INBOUND_EMAIL_DOMAIN = 'brettdunnam.app';
+export const INBOUND_EMAIL_DOMAIN = 'itinerant.brettdunnam.app';
 export const INBOUND_EMAIL_PREFIX = 'plans';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
