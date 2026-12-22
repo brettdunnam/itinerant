@@ -8,6 +8,8 @@ import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import { geocodeAddress, getDirectionsUrl } from '../lib/maps';
+import { findAirportByCode } from '../data/transitHubs';
+import type { LocationPoint } from '../types';
 
 interface MapViewProps {
   tripDates: string[];
@@ -88,6 +90,38 @@ function getPinHex(category: ItemCategory, dark: boolean): string {
   }
 }
 
+interface MappedPin {
+  pinKey: string;
+  item: ItineraryItem;
+  point: LocationPoint;
+  label: string;
+  roleTag?: string;
+}
+
+function resolvePointCoords(point?: LocationPoint): LocationPoint | null {
+  if (!point) return null;
+  if (typeof point.lat === 'number' && typeof point.lng === 'number') {
+    return point;
+  }
+  const text = `${point.name || ''} ${point.address || ''}`;
+  const m =
+    text.match(/\(\s*([A-Z]{3})\s*\)/) ||
+    text.match(/\b([A-Z]{3})\s+Airport\b/i) ||
+    text.match(/^\s*([A-Z]{3})\s*$/);
+  if (m?.[1]) {
+    const hub = findAirportByCode(m[1]);
+    if (hub) {
+      return {
+        name: hub.name,
+        address: hub.address,
+        lat: hub.lat,
+        lng: hub.lng,
+      };
+    }
+  }
+  return null;
+}
+
 const ROUTE_SOURCE_ID = 'itinerant-route-source';
 const ROUTE_LAYER_ID = 'itinerant-route-layer';
 
@@ -116,21 +150,43 @@ export const MapView: React.FC<MapViewProps> = ({
     return sortItemsByTime(list);
   }, [items, selectedDay]);
 
-  const mappedItems = useMemo(
-    () =>
-      filteredItems.filter(
-        (i) =>
-          typeof i.location?.lat === 'number' && typeof i.location?.lng === 'number'
-      ),
-    [filteredItems]
-  );
+  const mappedPins = useMemo<MappedPin[]>(() => {
+    const pins: MappedPin[] = [];
+    for (const item of filteredItems) {
+      const dep = resolvePointCoords(item.location);
+      const arr = resolvePointCoords(item.arrivalLocation);
+      if (dep) {
+        pins.push({
+          pinKey: `${item.id}:dep`,
+          item,
+          point: dep,
+          label: arr ? `${dep.name || item.title}` : item.title,
+          roleTag: arr ? 'Departure' : undefined,
+        });
+      }
+      if (arr) {
+        const sameSpot =
+          dep &&
+          Math.abs((dep.lat ?? 0) - (arr.lat ?? 0)) < 0.001 &&
+          Math.abs((dep.lng ?? 0) - (arr.lng ?? 0)) < 0.001;
+        if (!sameSpot) {
+          pins.push({
+            pinKey: `${item.id}:arr`,
+            item,
+            point: arr,
+            label: arr.name || item.title,
+            roleTag: 'Arrival',
+          });
+        }
+      }
+    }
+    return pins;
+  }, [filteredItems]);
 
   const unmappedItems = useMemo(
     () =>
       filteredItems.filter(
-        (i) =>
-          Boolean(i.location?.address) &&
-          (typeof i.location?.lat !== 'number' || typeof i.location?.lng !== 'number')
+        (i) => Boolean(i.location?.address) && !resolvePointCoords(i.location)
       ),
     [filteredItems]
   );
@@ -211,28 +267,34 @@ export const MapView: React.FC<MapViewProps> = ({
     const coords: [number, number][] = [];
     const dark = resolvedTheme === 'dark';
 
-    mappedItems.forEach((item, index) => {
-      const lat = item.location!.lat!;
-      const lng = item.location!.lng!;
+    mappedPins.forEach((pin, index) => {
+      const lat = pin.point.lat!;
+      const lng = pin.point.lng!;
       coords.push([lng, lat]);
 
-      const color = getPinHex(item.category, dark);
+      const color = getPinHex(pin.item.category, dark);
       const pinEl = document.createElement('div');
       pinEl.className = 'rand-map-pin';
       pinEl.style.background = color;
       pinEl.textContent = String(index + 1);
       pinEl.style.cursor = 'pointer';
 
-      const dirUrl = getDirectionsUrl(item.location!, settings.mapsProvider);
-      const safeTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const safeAddr = (item.location?.address || '')
+      const dirUrl = getDirectionsUrl(pin.point, settings.mapsProvider);
+      const safeTitle = pin.label.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const safeAddr = (pin.point.address || '')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-      const timeLabel = formatTime(item.startTime, settings.timeFormat);
+      const timeLabel = formatTime(
+        pin.roleTag === 'Arrival' && pin.item.endTime
+          ? pin.item.endTime
+          : pin.item.startTime,
+        settings.timeFormat
+      );
+      const rolePrefix = pin.roleTag ? `${pin.roleTag} · ` : '';
 
       const popup = new maplibregl.Popup({ offset: 18, closeButton: true }).setHTML(`
         <div style="min-width:190px">
-          <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${timeLabel}</div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${rolePrefix}${timeLabel}</div>
           <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">${safeTitle}</div>
           <div style="font-size:12.5px;opacity:.75;margin-bottom:10px;line-height:1.35">${safeAddr}</div>
           <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:${dark ? '#6293D6' : '#1F4E8C'};text-decoration:none">
@@ -241,14 +303,14 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
       `);
 
-      pinEl.addEventListener('click', () => setSelectedId(item.id));
+      pinEl.addEventListener('click', () => setSelectedId(pin.pinKey));
 
       const marker = new maplibregl.Marker({ element: pinEl })
         .setLngLat([lng, lat])
         .setPopup(popup)
         .addTo(map);
 
-      markersRef.current.set(item.id, marker);
+      markersRef.current.set(pin.pinKey, marker);
     });
 
     // Draw/update dashed route line on style when ready
@@ -299,22 +361,21 @@ export const MapView: React.FC<MapViewProps> = ({
       );
       map.fitBounds(bounds, { padding: 56, maxZoom: 15, duration: 500 });
     }
-  }, [mappedItems, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion]);
+  }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion]);
 
-  const handleFocusStop = (item: ItineraryItem) => {
-    setSelectedId(item.id);
+  const handleFocusStop = (pin: MappedPin) => {
+    setSelectedId(pin.pinKey);
     const map = mapRef.current;
-    const marker = markersRef.current.get(item.id);
-    if (map && item.location?.lat != null && item.location?.lng != null) {
+    const marker = markersRef.current.get(pin.pinKey);
+    if (map && pin.point.lat != null && pin.point.lng != null) {
       map.flyTo({
-        center: [item.location.lng, item.location.lat],
-        zoom: 15,
+        center: [pin.point.lng, pin.point.lat],
+        zoom: 13,
         duration: 550,
       });
-      // Close other popups and open this marker's popup
       markersRef.current.forEach((m, id) => {
         const popup = m.getPopup();
-        if (id !== item.id && popup?.isOpen()) m.togglePopup();
+        if (id !== pin.pinKey && popup?.isOpen()) m.togglePopup();
       });
       if (marker && !marker.getPopup()?.isOpen()) {
         marker.togglePopup();
@@ -403,29 +464,29 @@ export const MapView: React.FC<MapViewProps> = ({
               marginBottom: 12,
             }}
           >
-            {mappedItems.length} Mapped{' '}
-            {mappedItems.length === 1 ? 'Location' : 'Locations'}
+            {mappedPins.length} Mapped{' '}
+            {mappedPins.length === 1 ? 'Location' : 'Locations'}
           </div>
 
-          {mappedItems.length === 0 ? (
+          {mappedPins.length === 0 ? (
             <p style={{ color: 'var(--ink-secondary)', fontSize: 14 }}>
-              No pinned locations for this selection yet. Add an address to any stop and
-              tap <strong>Pin on Map</strong>.
+              No pinned locations for this selection yet. Add an address or airport to
+              any stop and it will appear here automatically.
             </p>
           ) : (
-            mappedItems.map((item, idx) => {
-              const color = getPinHex(item.category, resolvedTheme === 'dark');
+            mappedPins.map((pin, idx) => {
+              const color = getPinHex(pin.item.category, resolvedTheme === 'dark');
               return (
                 <div
-                  key={item.id}
-                  className={`map-stop-row ${selectedId === item.id ? 'selected' : ''}`}
-                  onClick={() => handleFocusStop(item)}
+                  key={pin.pinKey}
+                  className={`map-stop-row ${selectedId === pin.pinKey ? 'selected' : ''}`}
+                  onClick={() => handleFocusStop(pin)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      handleFocusStop(item);
+                      handleFocusStop(pin);
                     }
                   }}
                 >
@@ -443,7 +504,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         letterSpacing: '-0.01em',
                       }}
                     >
-                      {item.title}
+                      {pin.label}
                     </div>
                     <div
                       className="tabular"
@@ -453,19 +514,25 @@ export const MapView: React.FC<MapViewProps> = ({
                         marginTop: 2,
                       }}
                     >
-                      {formatDayHeading(item.date).compact} ·{' '}
-                      {formatTime(item.startTime, settings.timeFormat)}
+                      {pin.roleTag ? `${pin.roleTag} · ` : ''}
+                      {formatDayHeading(pin.item.date).compact} ·{' '}
+                      {formatTime(
+                        pin.roleTag === 'Arrival' && pin.item.endTime
+                          ? pin.item.endTime
+                          : pin.item.startTime,
+                        settings.timeFormat
+                      )}
                     </div>
-                    {item.location?.address && (
+                    {pin.point.address && (
                       <a
-                        href={getDirectionsUrl(item.location, settings.mapsProvider)}
+                        href={getDirectionsUrl(pin.point, settings.mapsProvider)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="address-link"
                         style={{ marginTop: 4, fontSize: 12.5 }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="address-text">{item.location.address}</span>
+                        <span className="address-text">{pin.point.address}</span>
                         <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
                       </a>
                     )}
@@ -479,7 +546,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onEditItem(item);
+                          onEditItem(pin.item);
                         }}
                       >
                         Edit details

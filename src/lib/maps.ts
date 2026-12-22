@@ -1,4 +1,5 @@
 import type { LocationPoint, MapsProvider } from '../types';
+import { findAirportByCode } from '../data/transitHubs';
 
 const GEOCODE_CACHE_KEY = 'itinerant:v1:geocode-cache';
 
@@ -92,6 +93,15 @@ export async function geocodeAddress(
 ): Promise<{ lat: number; lng: number } | null> {
   const normalized = query.trim();
   if (!normalized) return null;
+
+  // Instant built-in airport resolution for IATA codes like "PDX", "ORD Airport", "London Heathrow (LHR)"
+  const codeMatch =
+    normalized.match(/^\s*([A-Z]{3})(?:\s+Airport)?\s*$/i) ||
+    normalized.match(/\(\s*([A-Z]{3})\s*\)/);
+  if (codeMatch?.[1]) {
+    const hub = findAirportByCode(codeMatch[1]);
+    if (hub) return { lat: hub.lat, lng: hub.lng };
+  }
 
   const cacheKey = normalized.toLowerCase();
   const cache = readGeocodeCache();

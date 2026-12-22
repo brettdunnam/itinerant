@@ -90,6 +90,70 @@ const NON_AIRPORT_CODES = new Set([
   "AIA", "LLC", "INC", "TEL", "FAX", "WEB", "PDF", "ICS", "VIP", "TSA",
 ]);
 
+const BAD_CONFIRMATION_WORDS = new Set([
+  "LETTER", "EMAIL", "CODE", "NUMBER", "RECEIPT", "DETAILS", "BELOW",
+  "ABOVE", "SUMMARY", "TICKET", "ITINERARY", "FLIGHT", "BOARDING",
+  "PASS", "CHECK", "TERMS", "PLEASE", "THANK", "ALASKA", "DELTA",
+  "UNITED", "AMERICAN", "MAIN", "BASIC", "CLASS", "SEAT", "TOTAL",
+  "TRIP", "TRIPS", "VIEW", "CLICK", "HERE", "ONLINE", "STATUS",
+]);
+
+const AIRPORT_DIRECTORY: Record<string, LocationPoint> = {
+  PDX: { name: "Portland International Airport (PDX)", address: "7000 NE Airport Way, Portland, OR 97218", lat: 45.5898, lng: -122.5951 },
+  SEA: { name: "Seattle-Tacoma International Airport (SEA)", address: "17801 International Blvd, SeaTac, WA 98158", lat: 47.4502, lng: -122.3088 },
+  ORD: { name: "Chicago O'Hare International Airport (ORD)", address: "10000 W Balmoral Ave, Chicago, IL 60666", lat: 41.9742, lng: -87.9073 },
+  MDW: { name: "Chicago Midway International Airport (MDW)", address: "5700 S Cicero Ave, Chicago, IL 60638", lat: 41.7868, lng: -87.7522 },
+  MKE: { name: "Milwaukee Mitchell International Airport (MKE)", address: "5300 S Howell Ave, Milwaukee, WI 53207", lat: 42.9472, lng: -87.8966 },
+  SFO: { name: "San Francisco International Airport (SFO)", address: "San Francisco, CA 94128", lat: 37.6213, lng: -122.3790 },
+  LAX: { name: "Los Angeles International Airport (LAX)", address: "1 World Way, Los Angeles, CA 90045", lat: 33.9416, lng: -118.4085 },
+  SAN: { name: "San Diego International Airport (SAN)", address: "3225 N Harbor Dr, San Diego, CA 92101", lat: 32.7338, lng: -117.1933 },
+  DEN: { name: "Denver International Airport (DEN)", address: "8500 Peña Blvd, Denver, CO 80249", lat: 39.8561, lng: -104.6737 },
+  PHX: { name: "Phoenix Sky Harbor International Airport (PHX)", address: "3400 E Sky Harbor Blvd, Phoenix, AZ 85034", lat: 33.4373, lng: -112.0078 },
+  LAS: { name: "Harry Reid International Airport (LAS)", address: "5757 Wayne Newton Blvd, Las Vegas, NV 89119", lat: 36.0840, lng: -115.1537 },
+  SLC: { name: "Salt Lake City International Airport (SLC)", address: "3920 W Terminal Dr, Salt Lake City, UT 84122", lat: 40.7899, lng: -111.9791 },
+  MSP: { name: "Minneapolis-Saint Paul International Airport (MSP)", address: "4300 Glumack Dr, St Paul, MN 55111", lat: 44.8848, lng: -93.2223 },
+  DTW: { name: "Detroit Metropolitan Airport (DTW)", address: "11050 Rogell Dr, Detroit, MI 48242", lat: 42.2162, lng: -83.3554 },
+  DFW: { name: "Dallas/Fort Worth International Airport (DFW)", address: "2400 Aviation Dr, DFW Airport, TX 75261", lat: 32.8998, lng: -97.0403 },
+  IAH: { name: "George Bush Intercontinental Airport (IAH)", address: "2800 N Terminal Rd, Houston, TX 77032", lat: 29.9902, lng: -95.3368 },
+  AUS: { name: "Austin-Bergstrom International Airport (AUS)", address: "3600 Presidential Blvd, Austin, TX 78719", lat: 30.1975, lng: -97.6664 },
+  ATL: { name: "Hartsfield-Jackson Atlanta International Airport (ATL)", address: "6000 N Terminal Pkwy, Atlanta, GA 30320", lat: 33.6407, lng: -84.4277 },
+  MIA: { name: "Miami International Airport (MIA)", address: "2100 NW 42nd Ave, Miami, FL 33142", lat: 25.7959, lng: -80.2870 },
+  JFK: { name: "John F. Kennedy International Airport (JFK)", address: "Queens, NY 11430", lat: 40.6413, lng: -73.7781 },
+  LGA: { name: "LaGuardia Airport (LGA)", address: "Queens, NY 11371", lat: 40.7769, lng: -73.8740 },
+  EWR: { name: "Newark Liberty International Airport (EWR)", address: "3 Brewster Rd, Newark, NJ 07114", lat: 40.6895, lng: -74.1745 },
+  BOS: { name: "Boston Logan International Airport (BOS)", address: "1 Harborside Dr, Boston, MA 02128", lat: 42.3656, lng: -71.0096 },
+  DCA: { name: "Reagan National Airport (DCA)", address: "2401 Smith Blvd, Arlington, VA 22202", lat: 38.8512, lng: -77.0402 },
+  IAD: { name: "Washington Dulles International Airport (IAD)", address: "1 Saarinen Cir, Dulles, VA 20166", lat: 38.9531, lng: -77.4565 },
+  HNL: { name: "Honolulu International Airport (HNL)", address: "300 Rodgers Blvd, Honolulu, HI 96819", lat: 21.3187, lng: -157.9225 },
+  LHR: { name: "London Heathrow Airport (LHR)", address: "Longford TW6, United Kingdom", lat: 51.4700, lng: -0.4543 },
+  LGW: { name: "London Gatwick Airport (LGW)", address: "Horley, Gatwick RH6 0NP, United Kingdom", lat: 51.1537, lng: -0.1821 },
+  LCY: { name: "London City Airport (LCY)", address: "Hartmann Rd, London E16 2PX, United Kingdom", lat: 51.5048, lng: 0.0495 },
+  STN: { name: "London Stansted Airport (STN)", address: "Bassingbourn Rd, Stansted CM24 1QW, UK", lat: 51.8860, lng: 0.2389 },
+  LTN: { name: "London Luton Airport (LTN)", address: "Airport Way, Luton LU2 9LY, United Kingdom", lat: 51.8747, lng: -0.3683 },
+  ZRH: { name: "Zurich Airport (ZRH)", address: "8058 Kloten, Switzerland", lat: 47.4647, lng: 8.5492 },
+  GVA: { name: "Geneva Airport (GVA)", address: "Route de l'Aéroport 21, 1215 Le Grand-Saconnex", lat: 46.2381, lng: 6.1089 },
+  CDG: { name: "Paris Charles de Gaulle Airport (CDG)", address: "95700 Roissy-en-France, France", lat: 49.0097, lng: 2.5479 },
+  AMS: { name: "Amsterdam Airport Schiphol (AMS)", address: "1118 CP Schiphol, Netherlands", lat: 52.3105, lng: 4.7683 },
+  FRA: { name: "Frankfurt Airport (FRA)", address: "60549 Frankfurt am Main, Germany", lat: 50.0379, lng: 8.5622 },
+  MUC: { name: "Munich Airport (MUC)", address: "85356 München, Germany", lat: 48.3537, lng: 11.7750 },
+  LIS: { name: "Lisbon Humberto Delgado Airport (LIS)", address: "1700-111 Lisboa, Portugal", lat: 38.7742, lng: -9.1342 },
+  FCO: { name: "Rome Fiumicino Airport (FCO)", address: "00054 Fiumicino, Italy", lat: 41.8003, lng: 12.2389 },
+  HND: { name: "Tokyo Haneda Airport (HND)", address: "Hanedakuko, Ota City, Tokyo, Japan", lat: 35.5494, lng: 139.7798 },
+  NRT: { name: "Tokyo Narita International Airport (NRT)", address: "Narita, Chiba 282-0004, Japan", lat: 35.7720, lng: 140.3929 },
+  KIX: { name: "Kansai International Airport (KIX)", address: "Izumisano, Osaka, Japan", lat: 34.4347, lng: 135.2441 },
+  YVR: { name: "Vancouver International Airport (YVR)", address: "Richmond, BC, Canada", lat: 49.1967, lng: -123.1815 },
+  YYZ: { name: "Toronto Pearson International Airport (YYZ)", address: "Mississauga, ON, Canada", lat: 43.6777, lng: -79.6248 },
+};
+
+function airportLocation(code: string, fallbackName?: string): LocationPoint {
+  const clean = code.trim().toUpperCase();
+  if (AIRPORT_DIRECTORY[clean]) return { ...AIRPORT_DIRECTORY[clean] };
+  return {
+    name: fallbackName || `${clean} Airport`,
+    address: `${fallbackName || clean} Airport`,
+  };
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -158,18 +222,23 @@ function extractAllTimes(text: string): string[] {
   return times;
 }
 
-function extractAllDates(text: string, fallbackYear: number): string[] {
-  const results: Array<{ index: number; iso: string }> = [];
+interface ParsedDateHit {
+  index: number;
+  iso: string;
+  explicitYear: boolean;
+}
 
-  // ISO: 2026-10-14
+function extractAllDatesDetailed(text: string, fallbackYear: number): ParsedDateHit[] {
+  const results: ParsedDateHit[] = [];
+
   for (const m of text.matchAll(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/g)) {
     results.push({
       index: m.index ?? 0,
       iso: `${m[1]}-${pad2(Number(m[2]))}-${pad2(Number(m[3]))}`,
+      explicitYear: true,
     });
   }
 
-  // Month DD, YYYY or Month DD
   const mdyRegex =
     /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/gi;
   for (const m of text.matchAll(mdyRegex)) {
@@ -177,11 +246,14 @@ function extractAllDates(text: string, fallbackYear: number): string[] {
     const day = Number(m[2]);
     const year = m[3] ? Number(m[3]) : fallbackYear;
     if (month && day >= 1 && day <= 31) {
-      results.push({ index: m.index ?? 0, iso: `${year}-${pad2(month)}-${pad2(day)}` });
+      results.push({
+        index: m.index ?? 0,
+        iso: `${year}-${pad2(month)}-${pad2(day)}`,
+        explicitYear: Boolean(m[3]),
+      });
     }
   }
 
-  // DD Month YYYY
   const dmyRegex =
     /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:,?\s+(20\d{2}))?\b/gi;
   for (const m of text.matchAll(dmyRegex)) {
@@ -189,22 +261,49 @@ function extractAllDates(text: string, fallbackYear: number): string[] {
     const month = MONTHS[m[2].toLowerCase().replace(/\.$/, "")];
     const year = m[3] ? Number(m[3]) : fallbackYear;
     if (month && day >= 1 && day <= 31) {
-      results.push({ index: m.index ?? 0, iso: `${year}-${pad2(month)}-${pad2(day)}` });
+      results.push({
+        index: m.index ?? 0,
+        iso: `${year}-${pad2(month)}-${pad2(day)}`,
+        explicitYear: Boolean(m[3]),
+      });
     }
   }
 
-  // MM/DD/YYYY
   for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/g)) {
     const month = Number(m[1]);
     const day = Number(m[2]);
     const year = Number(m[3]);
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      results.push({ index: m.index ?? 0, iso: `${year}-${pad2(month)}-${pad2(day)}` });
+      results.push({
+        index: m.index ?? 0,
+        iso: `${year}-${pad2(month)}-${pad2(day)}`,
+        explicitYear: true,
+      });
     }
   }
 
   results.sort((a, b) => a.index - b.index);
-  return results.map((r) => r.iso);
+  return results;
+}
+
+function extractConfirmationCode(text: string): string | undefined {
+  const patterns = [
+    /(?:confirmation\s*(?:code|number|#)|record\s*locator|booking\s*(?:ref(?:erence)?|code|#)|pnr)\s*[:#-]?\s*[\r\n\s]{0,24}([A-Z0-9]{5,8})\b/gi,
+    /(?:reservation\s*(?:#|number|code)|order\s*(?:#|number))\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{4,14})\b/gi,
+  ];
+
+  for (const pattern of patterns) {
+    for (const m of text.matchAll(pattern)) {
+      const candidate = m[1]?.trim().toUpperCase();
+      if (!candidate) continue;
+      if (BAD_CONFIRMATION_WORDS.has(candidate)) continue;
+      // Reject pure lowercase English words that got uppercased unless all-uppercase in source
+      const rawToken = m[1];
+      if (rawToken !== rawToken.toUpperCase() && !/\d/.test(rawToken)) continue;
+      return candidate;
+    }
+  }
+  return undefined;
 }
 
 function detectCategory(text: string): ItemCategory {
@@ -270,7 +369,7 @@ function parseIcsEvents(icsList: string[]): ItineraryItem[] {
 
       const combined = `${summary}\n${locationStr || ""}\n${description || ""}`;
       const category = detectCategory(combined);
-      const codeMatch = combined.match(/(?:confirmation(?:\s*code)?|booking\s*(?:ref|code|#)|pnr|order\s*#?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,16})\b/i);
+      const confirmationCode = extractConfirmationCode(combined);
 
       items.push({
         id: `item_${crypto.randomUUID().slice(0, 10)}`,
@@ -280,12 +379,28 @@ function parseIcsEvents(icsList: string[]): ItineraryItem[] {
         category,
         title: summary.slice(0, 80),
         location: locationStr ? { name: summary.slice(0, 60), address: locationStr } : undefined,
-        confirmationCode: codeMatch?.[1]?.toUpperCase(),
+        confirmationCode,
         notes: description ? description.slice(0, 240) : undefined,
       });
     }
   }
   return items;
+}
+
+function applyYearRollover(segments: Array<{ item: ItineraryItem; explicitYear: boolean }>): ItineraryItem[] {
+  let prevDate = "";
+  return segments.map(({ item, explicitYear }) => {
+    let date = item.date;
+    if (prevDate && !explicitYear && date < prevDate) {
+      const prevYear = Number(prevDate.slice(0, 4));
+      const rolled = `${prevYear + 1}${date.slice(4)}`;
+      if (rolled >= prevDate) {
+        date = rolled;
+      }
+    }
+    prevDate = date;
+    return { ...item, date };
+  });
 }
 
 function extractFlightSegments(
@@ -294,12 +409,83 @@ function extractFlightSegments(
   confirmationCode: string | undefined,
   fallbackYear: number
 ): ItineraryItem[] {
-  const segments: ItineraryItem[] = [];
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  // Strategy 1: Match airport-to-airport pairs like "Seattle (SEA) ... Chicago (ORD)" or "SEA -> ORD" or "Flight 1 ... Flight 2"
+  // Strategy 1: Repeated airline flight-row blocks (e.g. "Alaska 324 ... Alaska 325", "Delta 124 ... Delta 125")
+  // Strictly scan FORWARD from each flight header so Flight 2 NEVER bleeds into Flight 1's dates/times!
+  const flightBlockRegex =
+    /(?:^|\n)[ \t]*(?:Flight\s+#?|Alaska(?:\s+Airlines)?\s+|Delta\s+|United\s+|American\s+|Southwest\s+|JetBlue\s+|British\s+Airways\s+|AS\s+|DL\s+|UA\s+|AA\s+)(\d{2,4})\b/gi;
+  const blockMatches = Array.from(text.matchAll(flightBlockRegex));
+
+  if (blockMatches.length >= 1) {
+    const rawSegments: Array<{ item: ItineraryItem; explicitYear: boolean }> = [];
+
+    blockMatches.forEach((bm, idx) => {
+      const startPos = bm.index ?? 0;
+      const nextPos = blockMatches[idx + 1]?.index ?? Math.min(text.length, startPos + 900);
+      const chunk = text.slice(startPos, nextPos);
+
+      // Extract parenthesized IATA codes like "( PDX)" and "( ORD)" first!
+      const parenCodes = Array.from(chunk.matchAll(/\(\s*([A-Z]{3})\s*\)/g))
+        .map((x) => x[1])
+        .filter((c) => c && !NON_AIRPORT_CODES.has(c));
+
+      const fallbackCodes =
+        parenCodes.length >= 2
+          ? parenCodes
+          : Array.from(chunk.matchAll(/\b([A-Z]{3})\b/g))
+              .map((x) => x[1])
+              .filter((c) => c && !NON_AIRPORT_CODES.has(c));
+
+      const uniqueCodes: string[] = [];
+      for (const c of fallbackCodes) {
+        if (uniqueCodes[uniqueCodes.length - 1] !== c) uniqueCodes.push(c);
+      }
+
+      const dep = uniqueCodes[0];
+      const dest = uniqueCodes[1];
+      const dates = extractAllDatesDetailed(chunk, fallbackYear);
+      const times = extractAllTimes(chunk);
+
+      if (!dep || !dest) return;
+
+      // Seat like "8F★" or "12F*" or "Seat 14A"
+      const seatMatch =
+        chunk.match(/\bseat(?:s)?\s*[:#]?\s*([1-9]\d?[A-K])\b/i) ||
+        chunk.match(/(?:^|\n)[ \t]*([1-9]\d?[A-K])[★*]?[ \t]*(?:$|\n)/m);
+
+      const routeNumber = `Flight ${bm[1]}`;
+      const depLoc = airportLocation(dep);
+      const destLoc = airportLocation(dest);
+
+      rawSegments.push({
+        explicitYear: dates[0]?.explicitYear ?? false,
+        item: {
+          id: `item_${crypto.randomUUID().slice(0, 10)}`,
+          date: dates[0]?.iso || todayIso,
+          startTime: times[0] || "09:00",
+          endTime: times[1] && times[1] !== times[0] ? times[1] : undefined,
+          category: "flight",
+          title: `${dep} → ${dest}`,
+          subtitle: [carrier, routeNumber].filter(Boolean).join(" · "),
+          carrier,
+          routeNumber,
+          confirmationCode,
+          seat: seatMatch?.[1]?.toUpperCase(),
+          location: depLoc,
+          arrivalLocation: destLoc,
+        },
+      });
+    });
+
+    if (rawSegments.length > 0) {
+      return applyYearRollover(rawSegments);
+    }
+  }
+
+  // Strategy 2: Explicit "SEA -> ORD" or "Seattle (SEA) to Chicago (ORD)" pairs
   const pairRegex =
-    /(?:([A-Za-z][A-Za-z .'-]{1,28})\s*\(([A-Z]{3})\)|\b([A-Z]{3})\b)\s*(?:→|->|–|-|\bto\b)\s*(?:([A-Za-z][A-Za-z .'-]{1,28})\s*\(([A-Z]{3})\)|\b([A-Z]{3})\b)/g;
+    /(?:([A-Za-z][A-Za-z .'-]{1,28})\s*\(\s*([A-Z]{3})\s*\)|\b([A-Z]{3})\b)\s*(?:→|->|–|-|\bto\b)\s*(?:([A-Za-z][A-Za-z .'-]{1,28})\s*\(\s*([A-Z]{3})\s*\)|\b([A-Z]{3})\b)/g;
 
   const matches = Array.from(text.matchAll(pairRegex)).filter((m) => {
     const c1 = m[2] || m[3];
@@ -314,89 +500,43 @@ function extractFlightSegments(
   });
 
   if (matches.length > 0) {
+    const rawSegments: Array<{ item: ItineraryItem; explicitYear: boolean }> = [];
     matches.forEach((m, idx) => {
       const depCode = (m[2] || m[3])!;
       const destCode = (m[5] || m[6])!;
-      const depLabel = m[1] ? `${m[1].trim()} (${depCode})` : depCode;
-      const destLabel = m[4] ? `${m[4].trim()} (${destCode})` : destCode;
 
-      const startPos = Math.max(0, (m.index ?? 0) - 220);
-      const nextMatchPos = matches[idx + 1]?.index ?? text.length;
-      const endPos = Math.min(nextMatchPos, (m.index ?? 0) + 450);
-      const windowText = text.slice(startPos, endPos);
+      const startPos = m.index ?? 0;
+      const nextMatchPos = matches[idx + 1]?.index ?? Math.min(text.length, startPos + 500);
+      const windowText = text.slice(startPos, nextMatchPos);
 
-      const dates = extractAllDates(windowText, fallbackYear);
+      const dates = extractAllDatesDetailed(windowText, fallbackYear);
       const times = extractAllTimes(windowText);
-      const fnMatch = windowText.match(
-        /\b(?:flight\s*#?\s*|Alaska\s+|Delta\s+|United\s+|American\s+)?([A-Z]{2}\s?\d{1,4}|\bFlight\s+\d{1,4})\b/i
-      );
-      const seatMatch = windowText.match(/\b(?:seat(?:s)?)\s*[:#]?\s*([0-9]{1,3}[A-K])\b/i);
+      const fnMatch = windowText.match(/\b(?:flight\s*#?\s*)?([A-Z]{2}\s?\d{1,4})\b/);
+      const seatMatch = windowText.match(/\b(?:seat(?:s)?)\s*[:#]?\s*([1-9]\d?[A-K])\b/i);
 
       const routeNumber = fnMatch?.[1]?.replace(/\s+/g, " ");
       const subtitle = [carrier, routeNumber].filter(Boolean).join(" · ") || undefined;
 
-      segments.push({
-        id: `item_${crypto.randomUUID().slice(0, 10)}`,
-        date: dates[0] || todayIso,
-        startTime: times[0] || "09:00",
-        endTime: times[1] && times[1] !== times[0] ? times[1] : undefined,
-        category: "flight",
-        title: `${depLabel} → ${destLabel}`,
-        subtitle,
-        carrier,
-        routeNumber,
-        confirmationCode,
-        seat: seatMatch?.[1]?.toUpperCase(),
-        location: { name: depLabel, address: `${depLabel} Airport` },
-        arrivalLocation: { name: destLabel, address: `${destLabel} Airport` },
+      rawSegments.push({
+        explicitYear: dates[0]?.explicitYear ?? false,
+        item: {
+          id: `item_${crypto.randomUUID().slice(0, 10)}`,
+          date: dates[0]?.iso || todayIso,
+          startTime: times[0] || "09:00",
+          endTime: times[1] && times[1] !== times[0] ? times[1] : undefined,
+          category: "flight",
+          title: `${depCode} → ${destCode}`,
+          subtitle,
+          carrier,
+          routeNumber,
+          confirmationCode,
+          seat: seatMatch?.[1]?.toUpperCase(),
+          location: airportLocation(depCode, m[1]?.trim()),
+          arrivalLocation: airportLocation(destCode, m[4]?.trim()),
+        },
       });
     });
-    return segments;
-  }
-
-  // Strategy 2: Match repeated "Flight <number>" blocks (very common in Alaska / Delta / United HTML emails)
-  const flightBlockRegex =
-    /(?:^|\n)[^\n]{0,40}\b(?:Flight\s+#?|Alaska\s+|AS\s*|DL\s*|UA\s*|AA\s*)(\d{2,4})\b/gi;
-  const blockMatches = Array.from(text.matchAll(flightBlockRegex));
-
-  if (blockMatches.length >= 2) {
-    blockMatches.forEach((bm, idx) => {
-      const startPos = Math.max(0, (bm.index ?? 0) - 160);
-      const endPos = blockMatches[idx + 1]?.index ?? Math.min(text.length, startPos + 600);
-      const chunk = text.slice(startPos, endPos);
-
-      const dates = extractAllDates(chunk, fallbackYear);
-      const times = extractAllTimes(chunk);
-      const iataMatches = Array.from(chunk.matchAll(/\(([A-Z]{3})\)|\b([A-Z]{3})\b/g))
-        .map((x) => x[1] || x[2])
-        .filter((c) => c && !NON_AIRPORT_CODES.has(c));
-
-      const uniqueCodes: string[] = [];
-      for (const c of iataMatches) {
-        if (uniqueCodes[uniqueCodes.length - 1] !== c) uniqueCodes.push(c);
-      }
-
-      const dep = uniqueCodes[0];
-      const dest = uniqueCodes[1];
-      if (!dep && !dest && dates.length === 0) return;
-
-      const routeNumber = `Flight ${bm[1]}`;
-      segments.push({
-        id: `item_${crypto.randomUUID().slice(0, 10)}`,
-        date: dates[0] || todayIso,
-        startTime: times[0] || "09:00",
-        endTime: times[1] && times[1] !== times[0] ? times[1] : undefined,
-        category: "flight",
-        title: dep && dest ? `${dep} → ${dest}` : `${carrier || "Flight"} ${bm[1]}`,
-        subtitle: [carrier, routeNumber].filter(Boolean).join(" · "),
-        carrier,
-        routeNumber,
-        confirmationCode,
-        location: dep ? { name: dep, address: `${dep} Airport` } : undefined,
-        arrivalLocation: dest ? { name: dest, address: `${dest} Airport` } : undefined,
-      });
-    });
-    if (segments.length > 0) return segments;
+    return applyYearRollover(rawSegments);
   }
 
   return [];
@@ -410,11 +550,7 @@ function parseEmailBody(subject: string, body: string): ItineraryItem[] {
   const fallbackYear = Number(todayIso.slice(0, 4));
   const category = detectCategory(combined);
   const lower = combined.toLowerCase();
-
-  const codeMatch = combined.match(
-    /(?:confirmation(?:\s*code|\s*#|\s*number)?|booking\s*(?:ref(?:erence)?|code|id|#)|record\s*locator|pnr|reservation\s*(?:#|number|code|id)|order\s*(?:#|number|id))\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,16})\b/i
-  );
-  const confirmationCode = codeMatch?.[1]?.toUpperCase();
+  const confirmationCode = extractConfirmationCode(combined);
 
   if (category === "flight") {
     const carrier = AIRLINES.find((a) => lower.includes(a.toLowerCase()));
@@ -424,8 +560,8 @@ function parseEmailBody(subject: string, body: string): ItineraryItem[] {
     }
   }
 
-  const dates = extractAllDates(combined, fallbackYear);
-  const date = dates[0] || todayIso;
+  const dates = extractAllDatesDetailed(combined, fallbackYear);
+  const date = dates[0]?.iso || todayIso;
   const times = extractAllTimes(combined);
   const startTime = times[0] || (category === "stay" ? "15:00" : "10:00");
   const endTime = times.length >= 2 && times[1] !== times[0] ? times[1] : undefined;
@@ -452,7 +588,7 @@ function parseEmailBody(subject: string, body: string): ItineraryItem[] {
     title = [carrier, routeNumber].filter(Boolean).join(" ") || "Imported Booking";
   }
 
-  const seatMatch = combined.match(/\b(?:seat(?:s)?)\s*[:#]?\s*([0-9]{1,3}[A-K]|[A-Z]?\d{1,3})\b/i);
+  const seatMatch = combined.match(/\b(?:seat(?:s)?)\s*[:#]?\s*([1-9]\d?[A-K])\b/i);
   const addrMatch = combined.match(/(?:address|location|venue|station)\s*:\s*([^\n\r]+)/i);
   const subtitle = [carrier, routeNumber].filter(Boolean).join(" · ") || undefined;
 
@@ -595,7 +731,6 @@ Deno.serve(async (req: Request) => {
     parsedItems = parseEmailBody(subject, textBody);
   }
 
-  // Geocode up to 4 locations best-effort
   for (const item of parsedItems.slice(0, 4)) {
     if (item.location?.address && item.location.lat === undefined) {
       const coords = await geocodeAddress(item.location.address);
@@ -603,9 +738,14 @@ Deno.serve(async (req: Request) => {
         item.location = { ...item.location, lat: coords.lat, lng: coords.lng };
       }
     }
+    if (item.arrivalLocation?.address && item.arrivalLocation.lat === undefined) {
+      const coords = await geocodeAddress(item.arrivalLocation.address);
+      if (coords) {
+        item.arrivalLocation = { ...item.arrivalLocation, lat: coords.lat, lng: coords.lng };
+      }
+    }
   }
 
-  // Determine full date span across all parsed items
   const allDates = parsedItems.map((i) => i.date).filter(Boolean).sort();
   const firstDate = allDates[0] || new Date().toISOString().slice(0, 10);
   const lastDate = allDates[allDates.length - 1] || firstDate;
@@ -616,7 +756,6 @@ Deno.serve(async (req: Request) => {
     .eq("user_id", userId)
     .order("start_date", { ascending: true });
 
-  // Match an existing trip if its date range overlaps [firstDate - 2d, lastDate + 2d]
   const matchedTrip = (userTrips || []).find((t) => {
     const windowStart = addDaysIso(t.start_date, -2);
     const windowEnd = addDaysIso(t.end_date, 2);

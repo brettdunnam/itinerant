@@ -1,0 +1,241 @@
+import type { ItemCategory } from '../types';
+
+export interface TransitHub {
+  code?: string;
+  name: string;
+  city: string;
+  country: string;
+  kind: 'airport' | 'train' | 'bus';
+  address: string;
+  lat: number;
+  lng: number;
+  aliases?: string[];
+}
+
+export const AIRPORTS: TransitHub[] = [
+  // United States — West & Pacific
+  { code: 'PDX', name: 'Portland International Airport', city: 'Portland', country: 'USA', kind: 'airport', address: '7000 NE Airport Way, Portland, OR 97218', lat: 45.5898, lng: -122.5951 },
+  { code: 'SEA', name: 'Seattle-Tacoma International Airport', city: 'Seattle', country: 'USA', kind: 'airport', address: '17801 International Blvd, SeaTac, WA 98158', lat: 47.4502, lng: -122.3088, aliases: ['Sea-Tac', 'Tacoma'] },
+  { code: 'PAE', name: 'Seattle Paine Field International Airport', city: 'Seattle', country: 'USA', kind: 'airport', address: '3220 100th St SW, Everett, WA 98204', lat: 47.9063, lng: -122.2816, aliases: ['Everett'] },
+  { code: 'SFO', name: 'San Francisco International Airport', city: 'San Francisco', country: 'USA', kind: 'airport', address: 'San Francisco, CA 94128', lat: 37.6213, lng: -122.3790, aliases: ['Bay Area'] },
+  { code: 'OAK', name: 'Oakland International Airport', city: 'San Francisco', country: 'USA', kind: 'airport', address: '1 Airport Dr, Oakland, CA 94621', lat: 37.7126, lng: -122.2197, aliases: ['Oakland', 'Bay Area'] },
+  { code: 'SJC', name: 'San Jose Mineta International Airport', city: 'San Jose', country: 'USA', kind: 'airport', address: '1701 Airport Blvd, San Jose, CA 95110', lat: 37.3639, lng: -121.9289, aliases: ['San Francisco', 'Bay Area'] },
+  { code: 'LAX', name: 'Los Angeles International Airport', city: 'Los Angeles', country: 'USA', kind: 'airport', address: '1 World Way, Los Angeles, CA 90045', lat: 33.9416, lng: -118.4085, aliases: ['LA'] },
+  { code: 'BUR', name: 'Hollywood Burbank Airport', city: 'Los Angeles', country: 'USA', kind: 'airport', address: '2627 N Hollywood Way, Burbank, CA 91505', lat: 34.2007, lng: -118.3587, aliases: ['Burbank', 'LA'] },
+  { code: 'SNA', name: 'John Wayne Airport', city: 'Los Angeles', country: 'USA', kind: 'airport', address: '18601 Airport Way, Santa Ana, CA 92707', lat: 33.6757, lng: -117.8682, aliases: ['Orange County', 'Santa Ana'] },
+  { code: 'LGB', name: 'Long Beach Airport', city: 'Los Angeles', country: 'USA', kind: 'airport', address: '4100 Donald Douglas Dr, Long Beach, CA 90808', lat: 33.8177, lng: -118.1516, aliases: ['Long Beach'] },
+  { code: 'SAN', name: 'San Diego International Airport', city: 'San Diego', country: 'USA', kind: 'airport', address: '3225 N Harbor Dr, San Diego, CA 92101', lat: 32.7338, lng: -117.1933 },
+  { code: 'LAS', name: 'Harry Reid International Airport', city: 'Las Vegas', country: 'USA', kind: 'airport', address: '5757 Wayne Newton Blvd, Las Vegas, NV 89119', lat: 36.0840, lng: -115.1537 },
+  { code: 'PHX', name: 'Phoenix Sky Harbor International Airport', city: 'Phoenix', country: 'USA', kind: 'airport', address: '3400 E Sky Harbor Blvd, Phoenix, AZ 85034', lat: 33.4373, lng: -112.0078 },
+  { code: 'SLC', name: 'Salt Lake City International Airport', city: 'Salt Lake City', country: 'USA', kind: 'airport', address: '3920 W Terminal Dr, Salt Lake City, UT 84122', lat: 40.7899, lng: -111.9791 },
+  { code: 'DEN', name: 'Denver International Airport', city: 'Denver', country: 'USA', kind: 'airport', address: '8500 Peña Blvd, Denver, CO 80249', lat: 39.8561, lng: -104.6737 },
+  { code: 'ANC', name: 'Ted Stevens Anchorage International Airport', city: 'Anchorage', country: 'USA', kind: 'airport', address: '5000 W International Airport Rd, Anchorage, AK 99502', lat: 61.1743, lng: -149.9982 },
+  { code: 'HNL', name: 'Daniel K. Inouye International Airport', city: 'Honolulu', country: 'USA', kind: 'airport', address: '300 Rodgers Blvd, Honolulu, HI 96819', lat: 21.3187, lng: -157.9225, aliases: ['Hawaii', 'Oahu'] },
+  { code: 'OGG', name: 'Kahului Airport', city: 'Maui', country: 'USA', kind: 'airport', address: '1 Keolani Pl, Kahului, HI 96732', lat: 20.8986, lng: -156.4305, aliases: ['Hawaii'] },
+  { code: 'BOI', name: 'Boise Airport', city: 'Boise', country: 'USA', kind: 'airport', address: '3201 W Airport Way, Boise, ID 83705', lat: 43.5644, lng: -116.2228 },
+  { code: 'SMF', name: 'Sacramento International Airport', city: 'Sacramento', country: 'USA', kind: 'airport', address: '6900 Airport Blvd, Sacramento, CA 95837', lat: 38.6957, lng: -121.5908 },
+
+  // United States — Midwest & South
+  { code: 'ORD', name: "Chicago O'Hare International Airport", city: 'Chicago', country: 'USA', kind: 'airport', address: '10000 W Balmoral Ave, Chicago, IL 60666', lat: 41.9742, lng: -87.9073, aliases: ['OHare', "O'Hare", 'Wisconsin'] },
+  { code: 'MDW', name: 'Chicago Midway International Airport', city: 'Chicago', country: 'USA', kind: 'airport', address: '5700 S Cicero Ave, Chicago, IL 60638', lat: 41.7868, lng: -87.7522, aliases: ['Midway'] },
+  { code: 'MKE', name: 'Milwaukee Mitchell International Airport', city: 'Milwaukee', country: 'USA', kind: 'airport', address: '5300 S Howell Ave, Milwaukee, WI 53207', lat: 42.9472, lng: -87.8966, aliases: ['Wisconsin'] },
+  { code: 'MSN', name: 'Dane County Regional Airport', city: 'Madison', country: 'USA', kind: 'airport', address: '4000 International Ln, Madison, WI 53704', lat: 43.1399, lng: -89.3375, aliases: ['Wisconsin'] },
+  { code: 'MSP', name: 'Minneapolis-Saint Paul International Airport', city: 'Minneapolis', country: 'USA', kind: 'airport', address: '4300 Glumack Dr, St Paul, MN 55111', lat: 44.8848, lng: -93.2223, aliases: ['Saint Paul'] },
+  { code: 'DTW', name: 'Detroit Metropolitan Airport', city: 'Detroit', country: 'USA', kind: 'airport', address: '11050 Rogell Dr, Detroit, MI 48242', lat: 42.2162, lng: -83.3554 },
+  { code: 'STL', name: 'St. Louis Lambert International Airport', city: 'St. Louis', country: 'USA', kind: 'airport', address: '10701 Lambert International Blvd, St. Louis, MO 63145', lat: 38.7487, lng: -90.3700 },
+  { code: 'MCI', name: 'Kansas City International Airport', city: 'Kansas City', country: 'USA', kind: 'airport', address: '1 International Sq, Kansas City, MO 64153', lat: 39.2976, lng: -94.7139 },
+  { code: 'DFW', name: 'Dallas/Fort Worth International Airport', city: 'Dallas', country: 'USA', kind: 'airport', address: '2400 Aviation Dr, DFW Airport, TX 75261', lat: 32.8998, lng: -97.0403, aliases: ['Fort Worth'] },
+  { code: 'DAL', name: 'Dallas Love Field', city: 'Dallas', country: 'USA', kind: 'airport', address: '8008 Herb Kelleher Way, Dallas, TX 75235', lat: 32.8471, lng: -96.8518 },
+  { code: 'IAH', name: 'George Bush Intercontinental Airport', city: 'Houston', country: 'USA', kind: 'airport', address: '2800 N Terminal Rd, Houston, TX 77032', lat: 29.9902, lng: -95.3368 },
+  { code: 'HOU', name: 'William P. Hobby Airport', city: 'Houston', country: 'USA', kind: 'airport', address: '7800 Airport Blvd, Houston, TX 77061', lat: 29.6454, lng: -95.2789 },
+  { code: 'AUS', name: 'Austin-Bergstrom International Airport', city: 'Austin', country: 'USA', kind: 'airport', address: '3600 Presidential Blvd, Austin, TX 78719', lat: 30.1975, lng: -97.6664 },
+  { code: 'MSY', name: 'Louis Armstrong New Orleans International Airport', city: 'New Orleans', country: 'USA', kind: 'airport', address: '1 Terminal Dr, Kenner, LA 70062', lat: 29.9934, lng: -90.2580 },
+  { code: 'BNA', name: 'Nashville International Airport', city: 'Nashville', country: 'USA', kind: 'airport', address: '1 Terminal Dr, Nashville, TN 37214', lat: 36.1263, lng: -86.6774 },
+  { code: 'ATL', name: 'Hartsfield-Jackson Atlanta International Airport', city: 'Atlanta', country: 'USA', kind: 'airport', address: '6000 N Terminal Pkwy, Atlanta, GA 30320', lat: 33.6407, lng: -84.4277 },
+  { code: 'MIA', name: 'Miami International Airport', city: 'Miami', country: 'USA', kind: 'airport', address: '2100 NW 42nd Ave, Miami, FL 33142', lat: 25.7959, lng: -80.2870 },
+  { code: 'FLL', name: 'Fort Lauderdale-Hollywood International Airport', city: 'Miami', country: 'USA', kind: 'airport', address: '100 Terminal Dr, Fort Lauderdale, FL 33315', lat: 26.0742, lng: -80.1506, aliases: ['Fort Lauderdale'] },
+  { code: 'MCO', name: 'Orlando International Airport', city: 'Orlando', country: 'USA', kind: 'airport', address: '1 Jeff Fuqua Blvd, Orlando, FL 32827', lat: 28.4312, lng: -81.3081 },
+  { code: 'CLT', name: 'Charlotte Douglas International Airport', city: 'Charlotte', country: 'USA', kind: 'airport', address: '5501 Josh Birmingham Pkwy, Charlotte, NC 28208', lat: 35.2144, lng: -80.9473 },
+
+  // United States — East Coast
+  { code: 'JFK', name: 'John F. Kennedy International Airport', city: 'New York', country: 'USA', kind: 'airport', address: 'Queens, NY 11430', lat: 40.6413, lng: -73.7781, aliases: ['NYC'] },
+  { code: 'LGA', name: 'LaGuardia Airport', city: 'New York', country: 'USA', kind: 'airport', address: 'Queens, NY 11371', lat: 40.7769, lng: -73.8740, aliases: ['NYC'] },
+  { code: 'EWR', name: 'Newark Liberty International Airport', city: 'New York', country: 'USA', kind: 'airport', address: '3 Brewster Rd, Newark, NJ 07114', lat: 40.6895, lng: -74.1745, aliases: ['Newark', 'NYC'] },
+  { code: 'BOS', name: 'Boston Logan International Airport', city: 'Boston', country: 'USA', kind: 'airport', address: '1 Harborside Dr, Boston, MA 02128', lat: 42.3656, lng: -71.0096 },
+  { code: 'PHL', name: 'Philadelphia International Airport', city: 'Philadelphia', country: 'USA', kind: 'airport', address: '8000 Essington Ave, Philadelphia, PA 19153', lat: 39.8744, lng: -75.2424 },
+  { code: 'DCA', name: 'Ronald Reagan Washington National Airport', city: 'Washington, D.C.', country: 'USA', kind: 'airport', address: '2401 Smith Blvd, Arlington, VA 22202', lat: 38.8512, lng: -77.0402, aliases: ['Washington', 'DC'] },
+  { code: 'IAD', name: 'Washington Dulles International Airport', city: 'Washington, D.C.', country: 'USA', kind: 'airport', address: '1 Saarinen Cir, Dulles, VA 20166', lat: 38.9531, lng: -77.4565, aliases: ['Washington', 'DC', 'Dulles'] },
+  { code: 'BWI', name: 'Baltimore/Washington International Airport', city: 'Washington, D.C.', country: 'USA', kind: 'airport', address: '7050 Friendship Rd, Baltimore, MD 21240', lat: 39.1774, lng: -76.6684, aliases: ['Baltimore', 'Washington', 'DC'] },
+
+  // Canada & Mexico
+  { code: 'YVR', name: 'Vancouver International Airport', city: 'Vancouver', country: 'Canada', kind: 'airport', address: '3211 Grant McConachie Way, Richmond, BC', lat: 49.1967, lng: -123.1815 },
+  { code: 'YYZ', name: 'Toronto Pearson International Airport', city: 'Toronto', country: 'Canada', kind: 'airport', address: '6301 Silver Dart Dr, Mississauga, ON', lat: 43.6777, lng: -79.6248 },
+  { code: 'YTZ', name: 'Billy Bishop Toronto City Airport', city: 'Toronto', country: 'Canada', kind: 'airport', address: '2 Eireann Quay, Toronto, ON', lat: 43.6285, lng: -79.3962 },
+  { code: 'YUL', name: 'Montréal-Trudeau International Airport', city: 'Montreal', country: 'Canada', kind: 'airport', address: '975 Roméo-Vachon Blvd N, Dorval, QC', lat: 45.4706, lng: -73.7408 },
+  { code: 'YYC', name: 'Calgary International Airport', city: 'Calgary', country: 'Canada', kind: 'airport', address: '2000 Airport Rd NE, Calgary, AB', lat: 51.1215, lng: -114.0076 },
+  { code: 'MEX', name: 'Mexico City International Airport', city: 'Mexico City', country: 'Mexico', kind: 'airport', address: 'Av. Capitán Carlos León s/n, CDMX', lat: 19.4363, lng: -99.0721, aliases: ['CDMX'] },
+  { code: 'CUN', name: 'Cancún International Airport', city: 'Cancún', country: 'Mexico', kind: 'airport', address: 'Carretera Cancún-Chetumal Km 22, Cancún', lat: 21.0365, lng: -86.8771, aliases: ['Cancun'] },
+
+  // United Kingdom & Ireland
+  { code: 'LHR', name: 'London Heathrow Airport', city: 'London', country: 'UK', kind: 'airport', address: 'Longford TW6, United Kingdom', lat: 51.4700, lng: -0.4543, aliases: ['Heathrow'] },
+  { code: 'LGW', name: 'London Gatwick Airport', city: 'London', country: 'UK', kind: 'airport', address: 'Horley, Gatwick RH6 0NP, United Kingdom', lat: 51.1537, lng: -0.1821, aliases: ['Gatwick'] },
+  { code: 'LCY', name: 'London City Airport', city: 'London', country: 'UK', kind: 'airport', address: 'Hartmann Rd, London E16 2PX, United Kingdom', lat: 51.5048, lng: 0.0495 },
+  { code: 'STN', name: 'London Stansted Airport', city: 'London', country: 'UK', kind: 'airport', address: 'Bassingbourn Rd, Stansted CM24 1QW, UK', lat: 51.8860, lng: 0.2389, aliases: ['Stansted'] },
+  { code: 'LTN', name: 'London Luton Airport', city: 'London', country: 'UK', kind: 'airport', address: 'Airport Way, Luton LU2 9LY, United Kingdom', lat: 51.8747, lng: -0.3683, aliases: ['Luton'] },
+  { code: 'MAN', name: 'Manchester Airport', city: 'Manchester', country: 'UK', kind: 'airport', address: 'Manchester M90 1QX, United Kingdom', lat: 53.3588, lng: -2.2727 },
+  { code: 'EDI', name: 'Edinburgh Airport', city: 'Edinburgh', country: 'UK', kind: 'airport', address: 'Edinburgh EH12 9DN, United Kingdom', lat: 55.9508, lng: -3.3615 },
+  { code: 'DUB', name: 'Dublin Airport', city: 'Dublin', country: 'Ireland', kind: 'airport', address: 'Dublin, K67 T625, Ireland', lat: 53.4264, lng: -6.2499 },
+
+  // Europe
+  { code: 'ZRH', name: 'Zurich Airport', city: 'Zurich', country: 'Switzerland', kind: 'airport', address: '8058 Kloten, Switzerland', lat: 47.4647, lng: 8.5492, aliases: ['Zürich'] },
+  { code: 'GVA', name: 'Geneva Airport', city: 'Geneva', country: 'Switzerland', kind: 'airport', address: 'Route de l’Aéroport 21, 1215 Le Grand-Saconnex', lat: 46.2381, lng: 6.1089 },
+  { code: 'BSL', name: 'EuroAirport Basel Mulhouse Freiburg', city: 'Basel', country: 'Switzerland', kind: 'airport', address: '68304 Saint-Louis, France', lat: 47.5900, lng: 7.5299 },
+  { code: 'CDG', name: 'Paris Charles de Gaulle Airport', city: 'Paris', country: 'France', kind: 'airport', address: '95700 Roissy-en-France, France', lat: 49.0097, lng: 2.5479 },
+  { code: 'ORY', name: 'Paris Orly Airport', city: 'Paris', country: 'France', kind: 'airport', address: '94390 Orly, France', lat: 48.7262, lng: 2.3652 },
+  { code: 'AMS', name: 'Amsterdam Airport Schiphol', city: 'Amsterdam', country: 'Netherlands', kind: 'airport', address: 'Evert van de Beekstraat 202, 1118 CP Schiphol', lat: 52.3105, lng: 4.7683, aliases: ['Schiphol'] },
+  { code: 'FRA', name: 'Frankfurt Airport', city: 'Frankfurt', country: 'Germany', kind: 'airport', address: '60549 Frankfurt am Main, Germany', lat: 50.0379, lng: 8.5622 },
+  { code: 'MUC', name: 'Munich Airport', city: 'Munich', country: 'Germany', kind: 'airport', address: 'Nordallee 25, 85356 München, Germany', lat: 48.3537, lng: 11.7750 },
+  { code: 'BER', name: 'Berlin Brandenburg Airport', city: 'Berlin', country: 'Germany', kind: 'airport', address: 'Melli-Beese-Ring 1, 12529 Schönefeld, Germany', lat: 52.3667, lng: 13.5033 },
+  { code: 'MAD', name: 'Adolfo Suárez Madrid-Barajas Airport', city: 'Madrid', country: 'Spain', kind: 'airport', address: 'Av de la Hispanidad, 28042 Madrid, Spain', lat: 40.4983, lng: -3.5676 },
+  { code: 'BCN', name: 'Josep Tarradellas Barcelona-El Prat Airport', city: 'Barcelona', country: 'Spain', kind: 'airport', address: '08820 El Prat de Llobregat, Barcelona, Spain', lat: 41.2974, lng: 2.0833 },
+  { code: 'LIS', name: 'Lisbon Humberto Delgado Airport', city: 'Lisbon', country: 'Portugal', kind: 'airport', address: 'Alameda das Comunidades Portuguesas, 1700-111 Lisboa', lat: 38.7742, lng: -9.1342 },
+  { code: 'OPO', name: 'Porto Francisco Sá Carneiro Airport', city: 'Porto', country: 'Portugal', kind: 'airport', address: '4470-558 Maia, Portugal', lat: 41.2481, lng: -8.6814 },
+  { code: 'FCO', name: 'Rome Fiumicino Leonardo da Vinci Airport', city: 'Rome', country: 'Italy', kind: 'airport', address: 'Via dell’Aeroporto di Fiumicino, 00054 Fiumicino', lat: 41.8003, lng: 12.2389, aliases: ['Fiumicino'] },
+  { code: 'MXP', name: 'Milan Malpensa Airport', city: 'Milan', country: 'Italy', kind: 'airport', address: '21010 Ferno VA, Italy', lat: 45.6301, lng: 8.7255, aliases: ['Malpensa'] },
+  { code: 'LIN', name: 'Milan Linate Airport', city: 'Milan', country: 'Italy', kind: 'airport', address: 'Viale Enrico Forlanini, 20054 Segrate MI, Italy', lat: 45.4451, lng: 9.2767 },
+  { code: 'VCE', name: 'Venice Marco Polo Airport', city: 'Venice', country: 'Italy', kind: 'airport', address: 'Viale Galileo Galilei 30, 30173 Venezia', lat: 45.5053, lng: 12.3519 },
+  { code: 'FLR', name: 'Florence Peretola Airport', city: 'Florence', country: 'Italy', kind: 'airport', address: 'Via del Termine 11, 50127 Firenze', lat: 43.8100, lng: 11.2051 },
+  { code: 'VIE', name: 'Vienna International Airport', city: 'Vienna', country: 'Austria', kind: 'airport', address: '1300 Schwechat, Austria', lat: 48.1103, lng: 16.5697 },
+  { code: 'PRG', name: 'Václav Havel Airport Prague', city: 'Prague', country: 'Czechia', kind: 'airport', address: 'Aviatická, 161 00 Praha 6, Czechia', lat: 50.1008, lng: 14.2600 },
+  { code: 'CPH', name: 'Copenhagen Airport', city: 'Copenhagen', country: 'Denmark', kind: 'airport', address: 'Lufthavnsboulevarden 6, 2770 Kastrup', lat: 55.6180, lng: 12.6508 },
+  { code: 'ARN', name: 'Stockholm Arlanda Airport', city: 'Stockholm', country: 'Sweden', kind: 'airport', address: '190 45 Stockholm-Arlanda, Sweden', lat: 59.6519, lng: 17.9186 },
+  { code: 'OSL', name: 'Oslo Gardermoen Airport', city: 'Oslo', country: 'Norway', kind: 'airport', address: 'Edvard Munchs veg, 2061 Gardermoen', lat: 60.1976, lng: 11.1004 },
+  { code: 'KEF', name: 'Keflavík International Airport', city: 'Reykjavik', country: 'Iceland', kind: 'airport', address: '235 Keflavíkurflugvöllur, Iceland', lat: 63.9850, lng: -22.6056 },
+  { code: 'ATH', name: 'Athens International Airport', city: 'Athens', country: 'Greece', kind: 'airport', address: 'Attiki Odos, Spata 190 04, Greece', lat: 37.9364, lng: 23.9445 },
+  { code: 'IST', name: 'Istanbul Airport', city: 'Istanbul', country: 'Turkey', kind: 'airport', address: 'Tayakadın, Terminal Caddesi No:1, 34283 Arnavutköy', lat: 41.2753, lng: 28.7519 },
+  { code: 'BRU', name: 'Brussels Airport', city: 'Brussels', country: 'Belgium', kind: 'airport', address: 'Leopoldlaan, 1930 Zaventem, Belgium', lat: 50.9010, lng: 4.4856 },
+
+  // Asia, Middle East & Oceania
+  { code: 'HND', name: 'Tokyo Haneda Airport', city: 'Tokyo', country: 'Japan', kind: 'airport', address: 'Hanedakuko, Ota City, Tokyo 144-0041, Japan', lat: 35.5494, lng: 139.7798, aliases: ['Haneda'] },
+  { code: 'NRT', name: 'Tokyo Narita International Airport', city: 'Tokyo', country: 'Japan', kind: 'airport', address: '1-1 Furugome, Narita, Chiba 282-0004, Japan', lat: 35.7720, lng: 140.3929, aliases: ['Narita'] },
+  { code: 'KIX', name: 'Kansai International Airport', city: 'Osaka', country: 'Japan', kind: 'airport', address: '1 Senshukukokita, Izumisano, Osaka, Japan', lat: 34.4347, lng: 135.2441, aliases: ['Kyoto', 'Kansai'] },
+  { code: 'ITM', name: 'Osaka International Airport (Itami)', city: 'Osaka', country: 'Japan', kind: 'airport', address: '3-555 Hotarugaike Nishimachi, Toyonaka, Osaka', lat: 34.7855, lng: 135.4382, aliases: ['Kyoto', 'Itami'] },
+  { code: 'ICN', name: 'Incheon International Airport', city: 'Seoul', country: 'South Korea', kind: 'airport', address: '272 Gonghang-ro, Jung-gu, Incheon', lat: 37.4602, lng: 126.4407 },
+  { code: 'GMP', name: 'Gimpo International Airport', city: 'Seoul', country: 'South Korea', kind: 'airport', address: '112 Haneul-gil, Gangseo-gu, Seoul', lat: 37.5587, lng: 126.7945 },
+  { code: 'HKG', name: 'Hong Kong International Airport', city: 'Hong Kong', country: 'Hong Kong', kind: 'airport', address: '1 Sky Plaza Rd, Chek Lap Kok, Hong Kong', lat: 22.3080, lng: 113.9185 },
+  { code: 'TPE', name: 'Taiwan Taoyuan International Airport', city: 'Taipei', country: 'Taiwan', kind: 'airport', address: 'No. 9, Hangzhan S Rd, Dayuan District, Taoyuan', lat: 25.0797, lng: 121.2342 },
+  { code: 'SIN', name: 'Singapore Changi Airport', city: 'Singapore', country: 'Singapore', kind: 'airport', address: 'Airport Blvd, Singapore 819643', lat: 1.3644, lng: 103.9915, aliases: ['Changi'] },
+  { code: 'BKK', name: 'Suvarnabhumi Airport', city: 'Bangkok', country: 'Thailand', kind: 'airport', address: '999 Nong Prue, Bang Phli, Samut Prakan 10540', lat: 13.6900, lng: 100.7501 },
+  { code: 'DXB', name: 'Dubai International Airport', city: 'Dubai', country: 'UAE', kind: 'airport', address: 'Dubai, United Arab Emirates', lat: 25.2532, lng: 55.3657 },
+  { code: 'DOH', name: 'Hamad International Airport', city: 'Doha', country: 'Qatar', kind: 'airport', address: 'Doha, Qatar', lat: 25.2731, lng: 51.6081 },
+  { code: 'SYD', name: 'Sydney Kingsford Smith Airport', city: 'Sydney', country: 'Australia', kind: 'airport', address: 'Mascot NSW 2020, Australia', lat: -33.9399, lng: 151.1753 },
+  { code: 'MEL', name: 'Melbourne Airport', city: 'Melbourne', country: 'Australia', kind: 'airport', address: 'Departure Dr, Melbourne Airport VIC 3045', lat: -37.6690, lng: 144.8410 },
+  { code: 'AKL', name: 'Auckland Airport', city: 'Auckland', country: 'New Zealand', kind: 'airport', address: 'Ray Emery Dr, Māngere, Auckland 2022', lat: -37.0082, lng: 174.7850 },
+];
+
+export const RAIL_AND_BUS_HUBS: TransitHub[] = [
+  // Europe Rail & Coach
+  { code: 'STP', name: 'London St Pancras International', city: 'London', country: 'UK', kind: 'train', address: 'Euston Rd, London N1C 4QP, UK', lat: 51.5319, lng: -0.1263, aliases: ['Eurostar'] },
+  { code: 'PAD', name: 'London Paddington Station', city: 'London', country: 'UK', kind: 'train', address: 'Praed St, London W2 1HQ, UK', lat: 51.5154, lng: -0.1755 },
+  { code: 'KGX', name: "London King's Cross Station", city: 'London', country: 'UK', kind: 'train', address: 'Euston Rd, London N1 9AL, UK', lat: 51.5320, lng: -0.1233 },
+  { code: 'VCS', name: 'London Victoria Coach Station', city: 'London', country: 'UK', kind: 'bus', address: '164 Buckingham Palace Rd, London SW1W 9TP, UK', lat: 51.4926, lng: -0.1490 },
+  { code: 'ZHB', name: 'Zürich HB (Main Station)', city: 'Zurich', country: 'Switzerland', kind: 'train', address: 'Bahnhofplatz, 8001 Zürich, Switzerland', lat: 47.3779, lng: 8.5402, aliases: ['Zurich Hauptbahnhof'] },
+  { code: 'GVE', name: 'Genève Cornavin Station', city: 'Geneva', country: 'Switzerland', kind: 'train', address: 'Place de Cornavin, 1201 Genève, Switzerland', lat: 46.2102, lng: 6.1424 },
+  { code: 'GDU', name: 'Paris Gare du Nord', city: 'Paris', country: 'France', kind: 'train', address: '18 Rue de Dunkerque, 75010 Paris, France', lat: 48.8809, lng: 2.3553, aliases: ['Eurostar'] },
+  { code: 'PLY', name: 'Paris Gare de Lyon', city: 'Paris', country: 'France', kind: 'train', address: 'Place Louis-Armand, 75012 Paris, France', lat: 48.8443, lng: 2.3744, aliases: ['TGV'] },
+  { code: 'AMS-C', name: 'Amsterdam Centraal', city: 'Amsterdam', country: 'Netherlands', kind: 'train', address: 'Stationsplein, 1012 AB Amsterdam', lat: 52.3791, lng: 4.9003 },
+  { code: 'RMT', name: 'Roma Termini', city: 'Rome', country: 'Italy', kind: 'train', address: 'Piazza dei Cinquecento, 00185 Roma', lat: 41.9009, lng: 12.5020 },
+  { code: 'SMN', name: 'Firenze Santa Maria Novella', city: 'Florence', country: 'Italy', kind: 'train', address: 'Piazza della Stazione, 50123 Firenze', lat: 43.7764, lng: 11.2478 },
+  { code: 'MLC', name: 'Milano Centrale', city: 'Milan', country: 'Italy', kind: 'train', address: 'Piazza Duca d’Aosta 1, 20124 Milano', lat: 45.4859, lng: 9.2043 },
+  { code: 'MAD-A', name: 'Madrid Puerta de Atocha', city: 'Madrid', country: 'Spain', kind: 'train', address: 'Plaza del Emperador Carlos V, 28045 Madrid', lat: 40.4065, lng: -3.6908 },
+  { code: 'BCN-S', name: 'Barcelona Sants', city: 'Barcelona', country: 'Spain', kind: 'train', address: 'Plaça dels Països Catalans, 08014 Barcelona', lat: 41.3790, lng: 2.1402 },
+  { code: 'LIS-O', name: 'Lisboa Oriente Station', city: 'Lisbon', country: 'Portugal', kind: 'train', address: 'Av. Dom João II, 1900-233 Lisboa', lat: 38.7678, lng: -9.0992 },
+  { code: 'BER-H', name: 'Berlin Hauptbahnhof', city: 'Berlin', country: 'Germany', kind: 'train', address: 'Europaplatz 1, 10557 Berlin, Germany', lat: 52.5251, lng: 13.3694 },
+  { code: 'MUC-H', name: 'München Hauptbahnhof', city: 'Munich', country: 'Germany', kind: 'train', address: 'Bayerstraße 10A, 80335 München, Germany', lat: 48.1402, lng: 11.5583 },
+
+  // Japan Rail & Bus
+  { code: 'TYO', name: 'Tokyo Station', city: 'Tokyo', country: 'Japan', kind: 'train', address: '1-9-1 Marunouchi, Chiyoda-ku, Tokyo 100-0005', lat: 35.6812, lng: 139.7671, aliases: ['Shinkansen'] },
+  { code: 'SHJ', name: 'Shinjuku Station & Busta Shinjuku', city: 'Tokyo', country: 'Japan', kind: 'bus', address: '5-24-55 Sendagaya, Shibuya-ku, Tokyo', lat: 35.6887, lng: 139.7007 },
+  { code: 'KYO', name: 'Kyoto Station', city: 'Kyoto', country: 'Japan', kind: 'train', address: 'Higashishiokoji Kamadonocho, Shimogyo Ward, Kyoto', lat: 34.9858, lng: 135.7588, aliases: ['Shinkansen'] },
+  { code: 'OSA', name: 'Shin-Osaka Station', city: 'Osaka', country: 'Japan', kind: 'train', address: '5-16-1 Nishinakajima, Yodogawa Ward, Osaka', lat: 34.7335, lng: 135.5003, aliases: ['Shinkansen'] },
+
+  // North America Rail & Bus
+  { code: 'PDX-U', name: 'Portland Union Station', city: 'Portland', country: 'USA', kind: 'train', address: '800 NW 6th Ave, Portland, OR 97209', lat: 45.5290, lng: -122.6766, aliases: ['Amtrak'] },
+  { code: 'SEA-K', name: 'Seattle King Street Station', city: 'Seattle', country: 'USA', kind: 'train', address: '303 S Jackson St, Seattle, WA 98104', lat: 47.5984, lng: -122.3299, aliases: ['Amtrak'] },
+  { code: 'CHI-U', name: 'Chicago Union Station', city: 'Chicago', country: 'USA', kind: 'train', address: '225 S Canal St, Chicago, IL 60606', lat: 41.8787, lng: -87.6403, aliases: ['Amtrak'] },
+  { code: 'MKE-I', name: 'Milwaukee Intermodal Station', city: 'Milwaukee', country: 'USA', kind: 'train', address: '433 W St Paul Ave, Milwaukee, WI 53203', lat: 43.0342, lng: -87.9173, aliases: ['Amtrak', 'Wisconsin'] },
+  { code: 'NYP', name: 'New York Penn Station', city: 'New York', country: 'USA', kind: 'train', address: '234 W 31st St, New York, NY 10001', lat: 40.7506, lng: -73.9935, aliases: ['Amtrak', 'NYC'] },
+  { code: 'PABT', name: 'Port Authority Bus Terminal', city: 'New York', country: 'USA', kind: 'bus', address: '625 8th Ave, New York, NY 10018', lat: 40.7569, lng: -73.9903, aliases: ['NYC'] },
+  { code: 'WAS-U', name: 'Washington Union Station', city: 'Washington, D.C.', country: 'USA', kind: 'train', address: '50 Massachusetts Ave NE, Washington, DC 20002', lat: 38.8971, lng: -77.0064, aliases: ['Amtrak', 'DC'] },
+  { code: 'BOS-S', name: 'Boston South Station', city: 'Boston', country: 'USA', kind: 'train', address: '700 Atlantic Ave, Boston, MA 02110', lat: 42.3519, lng: -71.0552, aliases: ['Amtrak'] },
+  { code: 'LAX-U', name: 'Los Angeles Union Station', city: 'Los Angeles', country: 'USA', kind: 'train', address: '800 N Alameda St, Los Angeles, CA 90012', lat: 34.0562, lng: -118.2365, aliases: ['Amtrak'] },
+];
+
+export function searchTransitHubs(
+  query: string,
+  category: ItemCategory
+): TransitHub[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+
+  const pool =
+    category === 'flight'
+      ? AIRPORTS
+      : category === 'train'
+        ? RAIL_AND_BUS_HUBS.filter((h) => h.kind === 'train' || h.kind === 'bus')
+        : category === 'bus'
+          ? [...RAIL_AND_BUS_HUBS, ...AIRPORTS]
+          : [];
+
+  const scored: Array<{ hub: TransitHub; score: number }> = [];
+
+  for (const hub of pool) {
+    const code = (hub.code || '').toLowerCase();
+    const city = hub.city.toLowerCase();
+    const name = hub.name.toLowerCase();
+    const country = hub.country.toLowerCase();
+    const aliases = (hub.aliases || []).map((a) => a.toLowerCase());
+
+    let score = 0;
+    if (code && code === q) score = 100;
+    else if (code && code.startsWith(q)) score = 85;
+    else if (city === q) score = 80;
+    else if (city.startsWith(q)) score = 70;
+    else if (name.startsWith(q)) score = 60;
+    else if (aliases.some((a) => a === q || a.startsWith(q))) score = 55;
+    else if (
+      name.includes(q) ||
+      city.includes(q) ||
+      country.includes(q) ||
+      aliases.some((a) => a.includes(q))
+    ) {
+      score = 40;
+    }
+
+    if (score > 0) {
+      if (category === 'bus' && hub.kind === 'bus') score += 15;
+      if (category === 'train' && hub.kind === 'train') score += 10;
+      scored.push({ hub, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.hub.name.localeCompare(b.hub.name));
+  return scored.slice(0, 7).map((s) => s.hub);
+}
+
+export function findAirportByCode(code: string): TransitHub | undefined {
+  const clean = code.trim().toUpperCase();
+  return AIRPORTS.find((a) => a.code === clean);
+}
+
+export function formatHubDisplay(hub: TransitHub): string {
+  return hub.code && hub.kind === 'airport'
+    ? `${hub.name} (${hub.code})`
+    : hub.name;
+}
+
+export function formatHubShort(hub: TransitHub): string {
+  return hub.code && hub.kind === 'airport'
+    ? `${hub.city} (${hub.code})`
+    : hub.name;
+}
