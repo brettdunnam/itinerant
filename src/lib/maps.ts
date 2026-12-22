@@ -56,6 +56,92 @@ export function getDirectionsUrl(
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
+export function getRouteBetweenUrl(
+  from: LocationPoint,
+  to: LocationPoint,
+  mode: 'drive' | 'walk' | 'transit' = 'drive',
+  pref: MapsProvider = 'auto'
+): string {
+  const provider = resolveMapsProvider(pref);
+  const fromStr =
+    from.address ||
+    (from.lat != null && from.lng != null ? `${from.lat},${from.lng}` : from.name || '');
+  const toStr =
+    to.address ||
+    (to.lat != null && to.lng != null ? `${to.lat},${to.lng}` : to.name || '');
+
+  if (provider === 'apple') {
+    const params = new URLSearchParams();
+    if (fromStr) params.set('saddr', fromStr);
+    if (toStr) params.set('daddr', toStr);
+    params.set('dirflg', mode === 'walk' ? 'w' : mode === 'transit' ? 'r' : 'd');
+    return `https://maps.apple.com/?${params.toString()}`;
+  }
+
+  const params = new URLSearchParams({ api: '1' });
+  if (fromStr) params.set('origin', fromStr);
+  if (toStr) params.set('destination', toStr);
+  params.set(
+    'travelmode',
+    mode === 'walk' ? 'walking' : mode === 'transit' ? 'transit' : 'driving'
+  );
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
+export interface TravelEstimate {
+  miles: number;
+  mode: 'walk' | 'drive';
+  durationLabel: string;
+  distanceLabel: string;
+}
+
+export function estimateTravelBetween(
+  from: LocationPoint,
+  to: LocationPoint
+): TravelEstimate | null {
+  if (
+    typeof from.lat !== 'number' ||
+    typeof from.lng !== 'number' ||
+    typeof to.lat !== 'number' ||
+    typeof to.lng !== 'number'
+  ) {
+    return null;
+  }
+
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 3958.8; // Earth radius in miles
+  const dLat = toRad(to.lat - from.lat);
+  const dLng = toRad(to.lng - from.lng);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.sin(dLng / 2) ** 2;
+  const straightMiles = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  // Ignore virtually identical coordinates or intercontinental hops
+  if (straightMiles < 0.08 || straightMiles > 800) return null;
+
+  // Approximate road/walking distance from straight-line distance
+  const roadMiles = straightMiles * 1.24;
+  const isWalkable = roadMiles <= 1.2;
+
+  const avgMph = isWalkable ? 3.0 : roadMiles < 8 ? 22 : roadMiles < 30 ? 38 : 56;
+  const totalMinutes = Math.max(3, Math.round((roadMiles / avgMph) * 60));
+
+  const hrs = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  const durationLabel =
+    hrs === 0 ? `${mins} min` : mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+  const distanceLabel =
+    roadMiles < 10 ? `${roadMiles.toFixed(1)} mi` : `${Math.round(roadMiles)} mi`;
+
+  return {
+    miles: roadMiles,
+    mode: isWalkable ? 'walk' : 'drive',
+    durationLabel,
+    distanceLabel,
+  };
+}
+
 export function getMapSearchUrl(
   point: LocationPoint,
   pref: MapsProvider = 'auto'

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, MapPin, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronRight, MapPin, Trash2, X } from 'lucide-react';
 import {
   CATEGORY_META,
   type AppSettings,
@@ -90,6 +90,20 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   );
   const [seat, setSeat] = useState(initialItem?.seat || '');
   const [notes, setNotes] = useState(initialItem?.notes || '');
+  const [isRentalCar, setIsRentalCar] = useState(
+    Boolean(
+      initialItem?.category === 'car' &&
+        (initialItem.confirmationCode || initialItem.subtitle)
+    )
+  );
+  const [showMoreDetails, setShowMoreDetails] = useState(
+    Boolean(
+      initialItem?.confirmationCode ||
+        initialItem?.gateOrPlatform ||
+        initialItem?.seat ||
+        initialItem?.notes
+    )
+  );
   const [locating, setLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
 
@@ -259,10 +273,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       endTime: endTime || undefined,
       category,
       title: derivedTitle,
-      subtitle: subtitle.trim() || undefined,
-      confirmationCode: confirmationCode.trim().toUpperCase() || undefined,
-      gateOrPlatform: gateOrPlatform.trim() || undefined,
-      seat: seat.trim() || undefined,
+      subtitle:
+        category === 'car' && !isRentalCar
+          ? undefined
+          : subtitle.trim() || undefined,
+      confirmationCode:
+        category === 'car' && !isRentalCar
+          ? undefined
+          : confirmationCode.trim().toUpperCase() || undefined,
+      gateOrPlatform:
+        category === 'car' ? undefined : gateOrPlatform.trim() || undefined,
+      seat: category === 'car' ? undefined : seat.trim() || undefined,
       notes: notes.trim() || undefined,
       location: primaryAddress
         ? {
@@ -484,228 +505,319 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               )}
 
+              {/* Date on its own row + Start / End cleanly 50/50 so PM never clips */}
               <div className="field">
-                <label className="field-label" htmlFor="item-subtitle">
-                  {category === 'car'
-                    ? 'Rental Agency / Vehicle'
-                    : isTransit
-                      ? 'Carrier & Flight / Train Number'
-                      : 'Details / Subtitle'}
+                <label className="field-label" htmlFor="item-date">
+                  Date
                 </label>
                 <input
-                  id="item-subtitle"
-                  className="field-input"
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder={
-                    category === 'car'
-                      ? 'Enterprise · Midsize SUV'
-                      : isTransit
-                        ? 'Japan Airlines · JL 001'
-                        : 'Timed entry · 2 Guests'
-                  }
+                  id="item-date"
+                  type="date"
+                  className="field-input tabular"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
                 />
               </div>
 
               <div className="form-grid-2">
                 <div className="field">
-                  <label className="field-label" htmlFor="item-date">
-                    Date
+                  <label className="field-label" htmlFor="item-start">
+                    Start
                   </label>
                   <input
-                    id="item-date"
-                    type="date"
+                    id="item-start"
+                    type="time"
                     className="field-input tabular"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
                     required
                   />
                 </div>
-                <div className="form-grid-2">
-                  <div className="field">
-                    <label className="field-label" htmlFor="item-start">
-                      Start
-                    </label>
-                    <input
-                      id="item-start"
-                      type="time"
-                      className="field-input tabular"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="field">
-                    <label className="field-label" htmlFor="item-end">
-                      End
-                    </label>
-                    <input
-                      id="item-end"
-                      type="time"
-                      className="field-input tabular"
-                      value={endTime}
-                      onChange={(e) => setEndTime(e.target.value)}
-                    />
-                  </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="item-end">
+                    End
+                  </label>
+                  <input
+                    id="item-end"
+                    type="time"
+                    className="field-input tabular"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                  />
                 </div>
               </div>
 
-              <div className="field autocomplete-wrap">
-                <label className="field-label" htmlFor="item-address">
-                  Address / Location (clickable in Maps)
-                </label>
-                <input
-                  id="item-address"
-                  className="field-input"
-                  autoComplete="off"
-                  value={address}
-                  onFocus={() => setActiveDropdown('addr')}
-                  onBlur={() =>
-                    setTimeout(
-                      () => setActiveDropdown((c) => (c === 'addr' ? null : c)),
-                      160
-                    )
-                  }
-                  onChange={(e) => {
-                    setAddress(e.target.value);
-                    setLat(undefined);
-                    setLng(undefined);
-                    setGeoStatus(null);
-                    setActiveDropdown('addr');
-                  }}
-                  placeholder="Street address, airport, station, or venue"
-                />
-                {getDropdownOptions('addr').length > 0 && (
-                  <div className="autocomplete-menu" role="listbox">
-                    {getDropdownOptions('addr').map((opt) => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        className="autocomplete-option"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setAddress(opt.address);
-                          setLat(opt.lat);
-                          setLng(opt.lng);
-                          setGeoStatus(`Pinned ${opt.title}`);
-                          setActiveDropdown(null);
-                        }}
-                      >
-                        {opt.code && (
-                          <span className="autocomplete-code">{opt.code}</span>
-                        )}
-                        <div className="autocomplete-main">
-                          <div className="autocomplete-title">{opt.title}</div>
-                          <div className="autocomplete-sub">{opt.subtitle}</div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {address.trim() && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      marginTop: 4,
-                      flexWrap: 'wrap',
+              {/* Address field only for non-transit stops (flights/trains/buses/cars already have From & To) */}
+              {!isTransit && (
+                <div className="field autocomplete-wrap">
+                  <label className="field-label" htmlFor="item-address">
+                    Address / Location (clickable in Maps)
+                  </label>
+                  <input
+                    id="item-address"
+                    className="field-input"
+                    autoComplete="off"
+                    value={address}
+                    onFocus={() => setActiveDropdown('addr')}
+                    onBlur={() =>
+                      setTimeout(
+                        () => setActiveDropdown((c) => (c === 'addr' ? null : c)),
+                        160
+                      )
+                    }
+                    onChange={(e) => {
+                      setAddress(e.target.value);
+                      setLat(undefined);
+                      setLng(undefined);
+                      setGeoStatus(null);
+                      setActiveDropdown('addr');
                     }}
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 11px', fontSize: 12.5 }}
-                      onClick={handleGeocode}
-                      disabled={locating}
-                    >
-                      <MapPin size={13} />
-                      {locating
-                        ? 'Locating…'
-                        : lat !== undefined
-                          ? 'Re-pin on Map'
-                          : 'Pin on Map'}
-                    </button>
-
-                    <a
-                      href={getDirectionsUrl(
-                        { address: address.trim(), lat, lng },
-                        settings.mapsProvider
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="address-link"
-                      style={{ marginTop: 0, fontSize: 12.5 }}
-                    >
-                      <span>Open in Maps</span>
-                      <ArrowUpRight size={13} />
-                    </a>
-                  </div>
-                )}
-                {geoStatus && (
-                  <span style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-                    {geoStatus}
-                  </span>
-                )}
-              </div>
-
-              <div className="form-grid-2">
-                <div className="field">
-                  <label className="field-label" htmlFor="item-code">
-                    Confirmation / Booking #
-                  </label>
-                  <input
-                    id="item-code"
-                    className="field-input"
-                    style={{ fontFamily: 'var(--font-mono)' }}
-                    value={confirmationCode}
-                    onChange={(e) => setConfirmationCode(e.target.value)}
-                    placeholder="JL84K2"
+                    placeholder="Street address, airport, station, or venue"
                   />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="item-gate">
-                    {isTransit ? 'Terminal / Gate / Platform' : 'Room / Entry'}
-                  </label>
-                  <input
-                    id="item-gate"
-                    className="field-input"
-                    value={gateOrPlatform}
-                    onChange={(e) => setGateOrPlatform(e.target.value)}
-                    placeholder={isTransit ? 'Platform 16 · Car 7' : 'Main Entrance'}
-                  />
-                </div>
-              </div>
+                  {getDropdownOptions('addr').length > 0 && (
+                    <div className="autocomplete-menu" role="listbox">
+                      {getDropdownOptions('addr').map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          className="autocomplete-option"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setAddress(opt.address);
+                            setLat(opt.lat);
+                            setLng(opt.lng);
+                            setGeoStatus(`Pinned ${opt.title}`);
+                            setActiveDropdown(null);
+                          }}
+                        >
+                          {opt.code && (
+                            <span className="autocomplete-code">{opt.code}</span>
+                          )}
+                          <div className="autocomplete-main">
+                            <div className="autocomplete-title">{opt.title}</div>
+                            <div className="autocomplete-sub">{opt.subtitle}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {address.trim() && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        marginTop: 4,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '6px 11px', fontSize: 12.5 }}
+                        onClick={handleGeocode}
+                        disabled={locating}
+                      >
+                        <MapPin size={13} />
+                        {locating
+                          ? 'Locating…'
+                          : lat !== undefined
+                            ? 'Re-pin on Map'
+                            : 'Pin on Map'}
+                      </button>
 
-              {isTransit && (
+                      <a
+                        href={getDirectionsUrl(
+                          { address: address.trim(), lat, lng },
+                          settings.mapsProvider
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="address-link"
+                        style={{ marginTop: 0, fontSize: 12.5 }}
+                      >
+                        <span>Open in Maps</span>
+                        <ArrowUpRight size={13} />
+                      </a>
+                    </div>
+                  )}
+                  {geoStatus && (
+                    <span style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                      {geoStatus}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Contextual primary carrier/flight # for Flight/Train/Bus */}
+              {(category === 'flight' || category === 'train' || category === 'bus') && (
                 <div className="field">
-                  <label className="field-label" htmlFor="item-seat">
-                    Seat
+                  <label className="field-label" htmlFor="item-subtitle">
+                    {category === 'flight'
+                      ? 'Airline & Flight #'
+                      : category === 'train'
+                        ? 'Rail Line & Train #'
+                        : 'Bus Carrier & Route'}
                   </label>
                   <input
-                    id="item-seat"
+                    id="item-subtitle"
                     className="field-input"
-                    value={seat}
-                    onChange={(e) => setSeat(e.target.value)}
-                    placeholder="12A"
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    placeholder={
+                      category === 'flight'
+                        ? 'Alaska Airlines · Flight 324'
+                        : category === 'train'
+                          ? 'Shinkansen · Nozomi 27'
+                          : 'FlixBus · Route 402'
+                    }
                   />
                 </div>
               )}
 
-              <div className="field">
-                <label className="field-label" htmlFor="item-notes">
-                  Notes
-                </label>
-                <textarea
-                  id="item-notes"
-                  className="field-textarea"
-                  style={{ minHeight: 76 }}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional reminders, baggage notes, or dress code"
-                />
-              </div>
+              {/* Contextual Rental Car toggle for Car / Drive */}
+              {category === 'car' && (
+                <>
+                  <label className="inline-check-row">
+                    <input
+                      type="checkbox"
+                      checked={isRentalCar}
+                      onChange={(e) => setIsRentalCar(e.target.checked)}
+                    />
+                    <span>Rental car (add agency &amp; confirmation #)</span>
+                  </label>
+
+                  {isRentalCar && (
+                    <div className="form-grid-2">
+                      <div className="field">
+                        <label className="field-label" htmlFor="item-subtitle">
+                          Rental Agency / Vehicle
+                        </label>
+                        <input
+                          id="item-subtitle"
+                          className="field-input"
+                          value={subtitle}
+                          onChange={(e) => setSubtitle(e.target.value)}
+                          placeholder="Enterprise · Midsize SUV"
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="item-code">
+                          Confirmation #
+                        </label>
+                        <input
+                          id="item-code"
+                          className="field-input"
+                          style={{ fontFamily: 'var(--font-mono)' }}
+                          value={confirmationCode}
+                          onChange={(e) => setConfirmationCode(e.target.value)}
+                          placeholder="ENT8492"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Progressive disclosure for optional booking metadata & notes */}
+              <button
+                type="button"
+                className="disclosure-toggle"
+                onClick={() => setShowMoreDetails((v) => !v)}
+              >
+                {showMoreDetails ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                <span>
+                  {showMoreDetails
+                    ? 'Hide extra details'
+                    : category === 'car'
+                      ? 'Add notes'
+                      : 'Add booking details & notes'}
+                </span>
+              </button>
+
+              {showMoreDetails && (
+                <div className="form-stack">
+                  {!isTransit && (
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-subtitle">
+                        Details / Subtitle
+                      </label>
+                      <input
+                        id="item-subtitle"
+                        className="field-input"
+                        value={subtitle}
+                        onChange={(e) => setSubtitle(e.target.value)}
+                        placeholder="Timed entry · 2 Guests"
+                      />
+                    </div>
+                  )}
+
+                  {category !== 'car' && (
+                    <div className="form-grid-2">
+                      <div className="field">
+                        <label className="field-label" htmlFor="item-code">
+                          Confirmation / Booking #
+                        </label>
+                        <input
+                          id="item-code"
+                          className="field-input"
+                          style={{ fontFamily: 'var(--font-mono)' }}
+                          value={confirmationCode}
+                          onChange={(e) => setConfirmationCode(e.target.value)}
+                          placeholder="QKQKGV"
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="field-label" htmlFor="item-gate">
+                          {isTransit ? 'Terminal / Gate / Platform' : 'Room / Entry'}
+                        </label>
+                        <input
+                          id="item-gate"
+                          className="field-input"
+                          value={gateOrPlatform}
+                          onChange={(e) => setGateOrPlatform(e.target.value)}
+                          placeholder={isTransit ? 'Terminal 2 · Gate G9' : 'Main Entrance'}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {(category === 'flight' || category === 'train' || category === 'bus') && (
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-seat">
+                        Seat
+                      </label>
+                      <input
+                        id="item-seat"
+                        className="field-input"
+                        value={seat}
+                        onChange={(e) => setSeat(e.target.value)}
+                        placeholder="12A"
+                      />
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-notes">
+                      Notes
+                    </label>
+                    <textarea
+                      id="item-notes"
+                      className="field-textarea"
+                      style={{ minHeight: 76 }}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder={
+                        category === 'car'
+                          ? 'e.g. Parents picking up at Terminal 2 arrivals'
+                          : 'Optional reminders, baggage notes, or dress code'
+                      }
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
