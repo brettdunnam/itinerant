@@ -1,0 +1,795 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  Clock,
+  FileInput,
+  Map as MapIcon,
+  Menu,
+  Monitor,
+  Moon,
+  Pencil,
+  Plus,
+  Share2,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
+import type {
+  AppSettings,
+  ItineraryItem,
+  ThemePreference,
+  Trip,
+  ViewMode,
+} from './types';
+import {
+  formatDateRange,
+  formatDayHeading,
+  getTripDates,
+} from './lib/dates';
+import {
+  clearShareHash,
+  loadSettings,
+  loadTrips,
+  mergeImportedTrips,
+  readSharedTripFromHash,
+  saveSettings,
+  saveTrips,
+} from './lib/storage';
+import { BrandMark, getAccentCssVar } from './components/GeometricMark';
+import { AgendaView } from './components/AgendaView';
+import { HourlyView } from './components/HourlyView';
+import { MapView } from './components/MapView';
+import { ItemModal } from './components/ItemModal';
+import { ImportModal } from './components/ImportModal';
+import { TripModal } from './components/TripModal';
+import { SyncSettingsModal } from './components/SyncSettingsModal';
+
+function useResolvedTheme(pref: ThemePreference): 'light' | 'dark' {
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  if (pref === 'dark') return 'dark';
+  if (pref === 'light') return 'light';
+  return systemDark ? 'dark' : 'light';
+}
+
+export const App: React.FC = () => {
+  const [trips, setTrips] = useState<Trip[]>(() => loadTrips());
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [activeTripId, setActiveTripId] = useState<string>(
+    () => loadTrips()[0]?.id || ''
+  );
+  const [viewMode, setViewMode] = useState<ViewMode>('agenda');
+  const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
+
+  // Desktop collapsible sidebar vs Mobile slide-over drawer
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  // Modals
+  const [editingItem, setEditingItem] = useState<ItineraryItem | null>(null);
+  const [creatingItemDefaults, setCreatingItemDefaults] = useState<{
+    date: string;
+    startTime?: string;
+  } | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [tripModalState, setTripModalState] = useState<{
+    open: boolean;
+    trip?: Trip;
+  }>({ open: false });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Incoming shared trip via URL hash
+  const [incomingSharedTrip, setIncomingSharedTrip] = useState<Trip | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const resolvedTheme = useResolvedTheme(settings.theme);
+
+  // Persist trips & settings
+  useEffect(() => {
+    saveTrips(trips);
+  }, [trips]);
+
+  useEffect(() => {
+    saveSettings(settings);
+  }, [settings]);
+
+  // Apply theme to document & iOS status bar theme-color
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+    const metaTags = document.querySelectorAll('meta[name="theme-color"]');
+    metaTags.forEach((tag) => {
+      tag.setAttribute('content', resolvedTheme === 'dark' ? '#131312' : '#FAFAF7');
+    });
+  }, [resolvedTheme]);
+
+  // Detect shared trip in URL hash (#share=...)
+  useEffect(() => {
+    const checkHash = () => {
+      const shared = readSharedTripFromHash();
+      if (shared) setIncomingSharedTrip(shared);
+    };
+    checkHash();
+    window.addEventListener('hashchange', checkHash);
+    return () => window.removeEventListener('hashchange', checkHash);
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 2600);
+  };
+
+  const activeTrip = useMemo(
+    () => trips.find((t) => t.id === activeTripId) || trips[0] || null,
+    [trips, activeTripId]
+  );
+
+  const tripDates = useMemo(() => {
+    if (!activeTrip) return [];
+    return getTripDates(activeTrip.startDate, activeTrip.endDate, activeTrip.items);
+  }, [activeTrip]);
+
+  // Ensure selectedDay stays valid when switching trips
+  useEffect(() => {
+    if (selectedDay !== 'all' && !tripDates.includes(selectedDay)) {
+      setSelectedDay('all');
+    }
+  }, [tripDates, selectedDay]);
+
+  const hourlyDate = useMemo(() => {
+    if (selectedDay !== 'all' && tripDates.includes(selectedDay)) return selectedDay;
+    return tripDates[0] || activeTrip?.startDate || '';
+  }, [selectedDay, tripDates, activeTrip]);
+
+  const handleToggleSidebar = () => {
+    if (window.innerWidth < 900) {
+      setMobileDrawerOpen((v) => !v);
+    } else {
+      setDesktopSidebarOpen((v) => !v);
+    }
+  };
+
+  const updateActiveTrip = (updater: (trip: Trip) => Trip) => {
+    if (!activeTrip) return;
+    setTrips((prev) =>
+      prev.map((t) =>
+        t.id === activeTrip.id
+          ? { ...updater(t), updatedAt: new Date().toISOString() }
+          : t
+      )
+    );
+  };
+
+  const handleSaveItem = (item: ItineraryItem) => {
+    updateActiveTrip((trip) => {
+      const exists = trip.items.some((i) => i.id === item.id);
+      const nextItems = exists
+        ? trip.items.map((i) => (i.id === item.id ? item : i))
+        : [...trip.items, item];
+      const nextStart = item.date < trip.startDate ? item.date : trip.startDate;
+      const nextEnd = item.date > trip.endDate ? item.date : trip.endDate;
+      return { ...trip, startDate: nextStart, endDate: nextEnd, items: nextItems };
+    });
+    setEditingItem(null);
+    setCreatingItemDefaults(null);
+    showToast(editingItem ? 'Stop updated' : 'Stop added');
+  };
+
+  const handleDeleteItem = (itemId: string) => {
+    updateActiveTrip((trip) => ({
+      ...trip,
+      items: trip.items.filter((i) => i.id !== itemId),
+    }));
+    setEditingItem(null);
+    showToast('Stop removed');
+  };
+
+  const handleUpdateItemCoords = (itemId: string, lat: number, lng: number) => {
+    updateActiveTrip((trip) => ({
+      ...trip,
+      items: trip.items.map((i) =>
+        i.id === itemId && i.location
+          ? { ...i, location: { ...i.location, lat, lng } }
+          : i
+      ),
+    }));
+  };
+
+  const handleImportItems = (newItems: ItineraryItem[]) => {
+    updateActiveTrip((trip) => {
+      let nextStart = trip.startDate;
+      let nextEnd = trip.endDate;
+      for (const item of newItems) {
+        if (item.date < nextStart) nextStart = item.date;
+        if (item.date > nextEnd) nextEnd = item.date;
+      }
+      return {
+        ...trip,
+        startDate: nextStart,
+        endDate: nextEnd,
+        items: [...trip.items, ...newItems],
+      };
+    });
+    setImportOpen(false);
+    showToast(
+      `Imported ${newItems.length} ${newItems.length === 1 ? 'stop' : 'stops'}`
+    );
+  };
+
+  const handleSaveTrip = (trip: Trip) => {
+    setTrips((prev) => {
+      const exists = prev.some((t) => t.id === trip.id);
+      const next = exists
+        ? prev.map((t) => (t.id === trip.id ? trip : t))
+        : [...prev, trip];
+      return next.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    });
+    setActiveTripId(trip.id);
+    setSelectedDay('all');
+    setTripModalState({ open: false });
+    setMobileDrawerOpen(false);
+    showToast(tripModalState.trip ? 'Trip updated' : 'Trip created');
+  };
+
+  const handleDeleteTrip = (tripId: string) => {
+    const remaining = trips.filter((t) => t.id !== tripId);
+    setTrips(remaining);
+    if (activeTripId === tripId) {
+      setActiveTripId(remaining[0]?.id || '');
+    }
+    setTripModalState({ open: false });
+    showToast('Trip deleted');
+  };
+
+  const handleAcceptSharedTrip = (mode: 'merge' | 'copy') => {
+    if (!incomingSharedTrip) return;
+    const next = mergeImportedTrips(trips, [incomingSharedTrip], mode);
+    setTrips(next);
+    const matched =
+      mode === 'merge'
+        ? incomingSharedTrip.id
+        : next[next.length - 1]?.id || incomingSharedTrip.id;
+    setActiveTripId(matched);
+    setIncomingSharedTrip(null);
+    clearShareHash();
+    showToast(`Imported “${incomingSharedTrip.title}”`);
+  };
+
+  const handleCopyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast(`Copied ${code}`);
+    } catch {
+      showToast(code);
+    }
+  };
+
+  const defaultAddDate =
+    selectedDay !== 'all' ? selectedDay : tripDates[0] || activeTrip?.startDate || '';
+
+  return (
+    <div className="app-shell">
+      {/* Mobile Drawer Backdrop */}
+      <div
+        className={`sidebar-backdrop ${mobileDrawerOpen ? 'visible' : ''}`}
+        onClick={() => setMobileDrawerOpen(false)}
+      />
+
+      {/* Collapsible Sidebar (Desktop) / Slide-Over Drawer (Mobile) */}
+      <aside
+        className={`sidebar ${!desktopSidebarOpen ? 'collapsed' : ''} ${
+          mobileDrawerOpen ? 'mobile-open' : ''
+        }`}
+        aria-label="Trips and navigation"
+      >
+        <div className="sidebar-header">
+          <div className="brand-lockup">
+            <BrandMark size={28} />
+            <span className="brand-name">Itinerant</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="sidebar-new-trip-btn"
+          onClick={() => setTripModalState({ open: true })}
+        >
+          <Plus size={16} />
+          <span>New Trip</span>
+        </button>
+
+        <div className="sidebar-section-label" style={{ paddingLeft: 22 }}>
+          Saved Trips
+        </div>
+
+        <nav className="sidebar-trips">
+          {trips.map((trip) => {
+            const isActive = activeTrip?.id === trip.id;
+            return (
+              <button
+                key={trip.id}
+                type="button"
+                className={`trip-nav-item ${isActive ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTripId(trip.id);
+                  setSelectedDay('all');
+                  setMobileDrawerOpen(false);
+                }}
+              >
+                <span
+                  className="trip-accent-dot"
+                  style={{ background: getAccentCssVar(trip.accent) }}
+                />
+                <div className="trip-nav-meta">
+                  <div className="trip-nav-title">{trip.title}</div>
+                  <div className="trip-nav-dates tabular">
+                    {formatDateRange(trip.startDate, trip.endDate)}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-action-btn"
+            onClick={() => {
+              setImportOpen(true);
+              setMobileDrawerOpen(false);
+            }}
+          >
+            <FileInput size={16} />
+            <span>Import Confirmation</span>
+          </button>
+
+          <button
+            type="button"
+            className="sidebar-action-btn"
+            onClick={() => {
+              setSettingsOpen(true);
+              setMobileDrawerOpen(false);
+            }}
+          >
+            <SlidersHorizontal size={16} />
+            <span>Transfer &amp; Preferences</span>
+          </button>
+
+          <div className="theme-segment" role="group" aria-label="Color theme">
+            <button
+              type="button"
+              className={settings.theme === 'light' ? 'active' : ''}
+              onClick={() => setSettings((s) => ({ ...s, theme: 'light' }))}
+              title="Light mode"
+            >
+              <Sun size={13} />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              className={settings.theme === 'dark' ? 'active' : ''}
+              onClick={() => setSettings((s) => ({ ...s, theme: 'dark' }))}
+              title="Dark mode"
+            >
+              <Moon size={13} />
+              <span>Dark</span>
+            </button>
+            <button
+              type="button"
+              className={settings.theme === 'system' ? 'active' : ''}
+              onClick={() => setSettings((s) => ({ ...s, theme: 'system' }))}
+              title="System theme"
+            >
+              <Monitor size={13} />
+              <span>Auto</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Workspace */}
+      <div className="main-area">
+        {/* Shared Trip Banner */}
+        {incomingSharedTrip && (
+          <div className="banner-bar">
+            <span>
+              Shared trip ready: <strong>{incomingSharedTrip.title}</strong> (
+              {incomingSharedTrip.items.length} stops)
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn"
+                style={{
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--ink-primary)',
+                  padding: '6px 12px',
+                  fontSize: 12.5,
+                }}
+                onClick={() => handleAcceptSharedTrip('merge')}
+              >
+                Save to Itinerant
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{
+                  color: 'var(--ink-inverse)',
+                  opacity: 0.8,
+                  padding: '6px 10px',
+                  fontSize: 12.5,
+                }}
+                onClick={() => {
+                  setIncomingSharedTrip(null);
+                  clearShareHash();
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Top Navigation Bar */}
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={handleToggleSidebar}
+              aria-label="Toggle sidebar menu"
+              title="Toggle sidebar"
+            >
+              <Menu size={20} />
+            </button>
+
+            <span className="topbar-mobile-title">
+              {activeTrip ? activeTrip.title : 'Itinerant'}
+            </span>
+
+            {/* Desktop Segmented View Switcher */}
+            <div className="segmented-control topbar-desktop-nav" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'agenda'}
+                className={viewMode === 'agenda' ? 'active' : ''}
+                onClick={() => setViewMode('agenda')}
+              >
+                <CalendarDays size={14} />
+                <span>Agenda</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'hours'}
+                className={viewMode === 'hours' ? 'active' : ''}
+                onClick={() => {
+                  if (selectedDay === 'all' && tripDates[0]) {
+                    setSelectedDay(tripDates[0]);
+                  }
+                  setViewMode('hours');
+                }}
+              >
+                <Clock size={14} />
+                <span>Hour by Hour</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'map'}
+                className={viewMode === 'map' ? 'active' : ''}
+                onClick={() => setViewMode('map')}
+              >
+                <MapIcon size={14} />
+                <span>Map</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="btn btn-ghost topbar-desktop-only"
+              onClick={() => setImportOpen(true)}
+            >
+              <FileInput size={15} />
+              <span>Import</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Share and transfer"
+              title="Share & Transfer"
+            >
+              <Share2 size={18} />
+            </button>
+            {activeTrip && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ padding: '8px 13px' }}
+                aria-label="Add stop"
+                onClick={() =>
+                  setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+                }
+              >
+                <Plus size={16} />
+                <span className="topbar-desktop-only">Add Stop</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Workspace Content */}
+        {!activeTrip ? (
+          <main className="workspace-scroll">
+            <div className="workspace-inner" style={{ paddingTop: 80 }}>
+              <BrandMark size={44} />
+              <h1 className="trip-title" style={{ marginTop: 20 }}>
+                Plan your next journey.
+              </h1>
+              <p className="trip-notes-line">
+                Create a trip to organize flights, trains, museum tickets, dining, and
+                hour-by-hour days.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ marginTop: 24 }}
+                onClick={() => setTripModalState({ open: true })}
+              >
+                <Plus size={16} />
+                Create First Trip
+              </button>
+            </div>
+          </main>
+        ) : viewMode === 'map' ? (
+          <MapView
+            tripDates={tripDates}
+            selectedDay={selectedDay}
+            onSelectDay={setSelectedDay}
+            items={activeTrip.items}
+            resolvedTheme={resolvedTheme}
+            settings={settings}
+            onEditItem={setEditingItem}
+            onUpdateItemCoords={handleUpdateItemCoords}
+          />
+        ) : (
+          <main className="workspace-scroll">
+            <div className="workspace-inner">
+              {/* Editorial Trip Header */}
+              <header className="trip-hero">
+                <div className="trip-kicker">
+                  <span
+                    className="trip-kicker-bar"
+                    style={{ background: getAccentCssVar(activeTrip.accent) }}
+                  />
+                  <span>{activeTrip.destination}</span>
+                </div>
+
+                <div className="trip-title-row">
+                  <h1 className="trip-title">{activeTrip.title}</h1>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ padding: '6px 10px', fontSize: 13 }}
+                    onClick={() =>
+                      setTripModalState({ open: true, trip: activeTrip })
+                    }
+                  >
+                    <Pencil size={13} />
+                    <span>Edit trip</span>
+                  </button>
+                </div>
+
+                <div className="trip-subtitle-row tabular">
+                  <span>{formatDateRange(activeTrip.startDate, activeTrip.endDate)}</span>
+                  <span>·</span>
+                  <span>
+                    {tripDates.length} {tripDates.length === 1 ? 'day' : 'days'}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {activeTrip.items.length}{' '}
+                    {activeTrip.items.length === 1 ? 'stop' : 'stops'}
+                  </span>
+                </div>
+
+                {activeTrip.notes && (
+                  <p className="trip-notes-line">{activeTrip.notes}</p>
+                )}
+              </header>
+
+              {/* Horizontal Day Picker */}
+              <div className="day-strip-wrap">
+                <div className="day-strip">
+                  {viewMode === 'agenda' && (
+                    <button
+                      type="button"
+                      className={`day-tab ${selectedDay === 'all' ? 'active' : ''}`}
+                      onClick={() => setSelectedDay('all')}
+                    >
+                      <span className="day-tab-label">Overview</span>
+                      <span className="day-tab-date">All Days</span>
+                    </button>
+                  )}
+
+                  {tripDates.map((date, idx) => {
+                    const h = formatDayHeading(date);
+                    const isActive =
+                      viewMode === 'hours'
+                        ? hourlyDate === date
+                        : selectedDay === date;
+                    return (
+                      <button
+                        key={date}
+                        type="button"
+                        className={`day-tab ${isActive ? 'active' : ''}`}
+                        onClick={() => setSelectedDay(date)}
+                      >
+                        <span className="day-tab-label tabular">
+                          Day {idx + 1} · {h.weekdayShort}
+                        </span>
+                        <span className="day-tab-date tabular">{h.compact}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {viewMode === 'agenda' ? (
+                <AgendaView
+                  tripDates={tripDates}
+                  selectedDay={selectedDay}
+                  items={activeTrip.items}
+                  settings={settings}
+                  onEditItem={setEditingItem}
+                  onDeleteItem={handleDeleteItem}
+                  onAddForDay={(date) =>
+                    setCreatingItemDefaults({ date, startTime: '10:00' })
+                  }
+                  onCopyCode={handleCopyCode}
+                />
+              ) : (
+                <HourlyView
+                  date={hourlyDate}
+                  dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
+                  items={activeTrip.items}
+                  settings={settings}
+                  onEditItem={setEditingItem}
+                  onAddAtHour={(date, hour) =>
+                    setCreatingItemDefaults({
+                      date,
+                      startTime: `${String(hour).padStart(2, '0')}:00`,
+                    })
+                  }
+                />
+              )}
+            </div>
+          </main>
+        )}
+
+        {/* Native iPhone Bottom Tab Bar (Auto-visible on Mobile < 900px) */}
+        <nav className="mobile-tabbar" aria-label="Mobile view navigation">
+          <button
+            type="button"
+            className={`mobile-tab-btn ${viewMode === 'agenda' ? 'active' : ''}`}
+            onClick={() => setViewMode('agenda')}
+          >
+            <CalendarDays size={20} strokeWidth={viewMode === 'agenda' ? 2.3 : 1.8} />
+            <span>Agenda</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-tab-btn ${viewMode === 'hours' ? 'active' : ''}`}
+            onClick={() => {
+              if (selectedDay === 'all' && tripDates[0]) {
+                setSelectedDay(tripDates[0]);
+              }
+              setViewMode('hours');
+            }}
+          >
+            <Clock size={20} strokeWidth={viewMode === 'hours' ? 2.3 : 1.8} />
+            <span>Hours</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-tab-btn ${viewMode === 'map' ? 'active' : ''}`}
+            onClick={() => setViewMode('map')}
+          >
+            <MapIcon size={20} strokeWidth={viewMode === 'map' ? 2.3 : 1.8} />
+            <span>Map</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-tab-btn ${importOpen ? 'active' : ''}`}
+            onClick={() => setImportOpen(true)}
+          >
+            <FileInput size={20} strokeWidth={importOpen ? 2.3 : 1.8} />
+            <span>Import</span>
+          </button>
+        </nav>
+      </div>
+
+      {/* Add / Edit Stop Sheet */}
+      {(editingItem || creatingItemDefaults) && (
+        <ItemModal
+          initialItem={editingItem || undefined}
+          defaultDate={creatingItemDefaults?.date || defaultAddDate}
+          defaultStartTime={creatingItemDefaults?.startTime || '10:00'}
+          settings={settings}
+          onSave={handleSaveItem}
+          onDelete={editingItem ? handleDeleteItem : undefined}
+          onClose={() => {
+            setEditingItem(null);
+            setCreatingItemDefaults(null);
+          }}
+        />
+      )}
+
+      {/* Smart Paste Import Sheet */}
+      {importOpen && (
+        <ImportModal
+          defaultDate={defaultAddDate}
+          onImportItems={handleImportItems}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      {/* New / Edit Trip Sheet */}
+      {tripModalState.open && (
+        <TripModal
+          initialTrip={tripModalState.trip}
+          canDelete={trips.length > 1}
+          onSave={handleSaveTrip}
+          onDelete={handleDeleteTrip}
+          onClose={() => setTripModalState({ open: false })}
+        />
+      )}
+
+      {/* Transfer & Settings Sheet */}
+      {settingsOpen && (
+        <SyncSettingsModal
+          activeTrip={activeTrip}
+          allTrips={trips}
+          settings={settings}
+          onUpdateSettings={(patch) =>
+            setSettings((prev) => ({ ...prev, ...patch }))
+          }
+          onImportTrips={(incoming) => {
+            const next = mergeImportedTrips(trips, incoming, 'merge');
+            setTrips(next);
+            if (incoming[0]) setActiveTripId(incoming[0].id);
+          }}
+          onToast={showToast}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default App;

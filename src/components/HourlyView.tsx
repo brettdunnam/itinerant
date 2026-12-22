@@ -1,0 +1,212 @@
+import React, { useMemo } from 'react';
+import { Plus } from 'lucide-react';
+import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
+import {
+  formatDayHeading,
+  formatTime,
+  sortItemsByTime,
+  timeToMinutes,
+} from '../lib/dates';
+
+interface HourlyViewProps {
+  date: string;
+  dayNumber: number;
+  items: ItineraryItem[];
+  settings: AppSettings;
+  onEditItem: (item: ItineraryItem) => void;
+  onAddAtHour: (date: string, hour: number) => void;
+}
+
+const HOUR_HEIGHT = 64;
+
+function getCategoryAccent(category: ItemCategory): { border: string; bg: string } {
+  switch (category) {
+    case 'flight':
+      return { border: 'var(--accent-vermilion)', bg: 'var(--wash-vermilion)' };
+    case 'train':
+    case 'bus':
+      return { border: 'var(--accent-cobalt)', bg: 'var(--wash-cobalt)' };
+    case 'stay':
+      return { border: 'var(--accent-ochre)', bg: 'var(--wash-ochre)' };
+    case 'dining':
+      return { border: 'var(--accent-terracotta)', bg: 'var(--wash-terracotta)' };
+    case 'ticket':
+      return { border: 'var(--accent-pine)', bg: 'var(--wash-pine)' };
+    default:
+      return { border: 'var(--ink-primary)', bg: 'var(--wash-neutral)' };
+  }
+}
+
+interface PositionedEvent {
+  item: ItineraryItem;
+  startMin: number;
+  endMin: number;
+  col: number;
+  totalCols: number;
+}
+
+function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
+  const sorted = sortItemsByTime(items);
+  const events = sorted.map((item) => {
+    const startMin = timeToMinutes(item.startTime);
+    let endMin = item.endTime ? timeToMinutes(item.endTime) : startMin + 60;
+    if (endMin <= startMin) endMin = Math.min(24 * 60, startMin + 60);
+    return { item, startMin, endMin, col: 0, totalCols: 1 };
+  });
+
+  // Simple greedy column packing for overlapping items
+  const active: PositionedEvent[] = [];
+  for (const ev of events) {
+    for (let i = active.length - 1; i >= 0; i--) {
+      if (active[i].endMin <= ev.startMin) {
+        active.splice(i, 1);
+      }
+    }
+    const usedCols = new Set(active.map((a) => a.col));
+    let col = 0;
+    while (usedCols.has(col)) col++;
+    ev.col = col;
+    active.push(ev);
+
+    const maxCols = Math.max(...active.map((a) => a.col + 1));
+    for (const a of active) {
+      a.totalCols = Math.max(a.totalCols, maxCols);
+    }
+  }
+
+  return events;
+}
+
+export const HourlyView: React.FC<HourlyViewProps> = ({
+  date,
+  dayNumber,
+  items,
+  settings,
+  onEditItem,
+  onAddAtHour,
+}) => {
+  const dayItems = useMemo(
+    () => sortItemsByTime(items.filter((i) => i.date === date)),
+    [items, date]
+  );
+
+  const startHour = useMemo(() => {
+    if (dayItems.length === 0) return 7;
+    const earliest = Math.floor(timeToMinutes(dayItems[0].startTime) / 60);
+    return Math.max(0, Math.min(7, earliest));
+  }, [dayItems]);
+
+  const endHour = 23;
+  const hours = useMemo(() => {
+    const arr: number[] = [];
+    for (let h = startHour; h <= endHour; h++) arr.push(h);
+    return arr;
+  }, [startHour]);
+
+  const positioned = useMemo(() => layoutEvents(dayItems), [dayItems]);
+  const heading = formatDayHeading(date);
+
+  return (
+    <div>
+      <div className="hourly-header">
+        <div className="agenda-day-title-group">
+          <span className="agenda-day-num tabular">Day {dayNumber}</span>
+          <h2 className="agenda-day-date">
+            {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
+          </h2>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => onAddAtHour(date, 10)}
+        >
+          <Plus size={14} />
+          Add slot
+        </button>
+      </div>
+
+      <div className="hourly-grid-container">
+        <div
+          className="hourly-gutter"
+          style={{ height: hours.length * HOUR_HEIGHT }}
+        >
+          {hours.map((h, idx) => (
+            <div
+              key={h}
+              className="hourly-label tabular"
+              style={{ top: idx * HOUR_HEIGHT }}
+            >
+              {formatTime(`${String(h).padStart(2, '0')}:00`, settings.timeFormat)}
+            </div>
+          ))}
+        </div>
+
+        <div
+          className="hourly-canvas"
+          style={{ height: hours.length * HOUR_HEIGHT }}
+        >
+          {hours.map((h) => (
+            <div
+              key={h}
+              className="hourly-slot"
+              style={{ height: HOUR_HEIGHT }}
+              onClick={() => onAddAtHour(date, h)}
+            >
+              <span className="hourly-slot-add-hint">+ Add</span>
+            </div>
+          ))}
+
+          {positioned.map((ev) => {
+            const topPx = ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT;
+            const heightPx = Math.max(
+              38,
+              ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 3
+            );
+            const palette = getCategoryAccent(ev.item.category);
+            const widthPct = 100 / ev.totalCols;
+            const leftPct = ev.col * widthPct;
+
+            return (
+              <div
+                key={ev.item.id}
+                className="hourly-event"
+                style={{
+                  top: Math.max(0, topPx + 1),
+                  height: heightPx,
+                  left: `calc(${leftPct}% + 4px)`,
+                  width: `calc(${widthPct}% - 8px)`,
+                  borderLeftColor: palette.border,
+                  background: palette.bg,
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditItem(ev.item);
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onEditItem(ev.item);
+                  }
+                }}
+              >
+                <div className="hourly-event-top">
+                  <span className="hourly-event-title">{ev.item.title}</span>
+                  <span className="hourly-event-time tabular">
+                    {formatTime(ev.item.startTime, settings.timeFormat)}
+                  </span>
+                </div>
+                {heightPx >= 52 && (ev.item.subtitle || ev.item.location?.address) && (
+                  <div className="hourly-event-sub">
+                    {ev.item.subtitle || ev.item.location?.address}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

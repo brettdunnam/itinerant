@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#141413" />
+  <!-- Paul Rand inspired geometric 'i' + wayfinding path mark -->
+  <circle cx="192" cy="146" r="46" fill="#D63B2F" />
+  <rect x="148" y="224" width="88" height="184" fill="#FAFAF7" />
+  <path d="M276 224 L364 224 L364 408 L276 408 Z" fill="#1F4E8C" opacity="0" />
+  <path d="M276 224 C346 224 388 266 388 316 C388 366 346 408 276 408 L276 344 C308 344 324 332 324 316 C324 300 308 288 276 288 Z" fill="#FAFAF7" />
+  <rect x="276" y="100" width="88" height="88" fill="#B87D14" />
+</svg>
