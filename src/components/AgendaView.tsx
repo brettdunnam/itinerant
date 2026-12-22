@@ -12,7 +12,7 @@ import {
   sortItemsByTime,
 } from '../lib/dates';
 import { getDirectionsUrl } from '../lib/maps';
-import { CategoryGlyph } from './GeometricMark';
+import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 
 interface AgendaViewProps {
   tripDates: string[];
@@ -111,7 +111,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                       </div>
 
                       <div className="agenda-glyph-col" title={meta.label}>
-                        <CategoryGlyph category={item.category} size={12} />
+                        <CategoryGlyph
+                          category={item.category}
+                          size={isTravelCategory(item.category) ? 16 : 12}
+                        />
                       </div>
 
                       <div className="agenda-body">

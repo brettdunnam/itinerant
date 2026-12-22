@@ -26,6 +26,7 @@ const CATEGORIES: ItemCategory[] = [
   'flight',
   'train',
   'bus',
+  'car',
   'stay',
   'dining',
   'ticket',

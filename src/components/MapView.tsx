@@ -9,6 +9,7 @@ import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import { geocodeAddress, getDirectionsUrl } from '../lib/maps';
 import { findAirportByCode } from '../data/transitHubs';
+import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 import type { LocationPoint } from '../types';
 
 interface MapViewProps {
@@ -78,6 +79,7 @@ function getPinHex(category: ItemCategory, dark: boolean): string {
       return dark ? '#E25B4F' : '#D63B2F';
     case 'train':
     case 'bus':
+    case 'car':
       return dark ? '#6293D6' : '#1F4E8C';
     case 'stay':
       return dark ? '#D8A03C' : '#B87D14';
@@ -502,9 +504,15 @@ export const MapView: React.FC<MapViewProps> = ({
                         fontSize: 14,
                         fontWeight: 600,
                         letterSpacing: '-0.01em',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
                       }}
                     >
-                      {pin.label}
+                      {isTravelCategory(pin.item.category) && (
+                        <CategoryGlyph category={pin.item.category} size={14} />
+                      )}
+                      <span>{pin.label}</span>
                     </div>
                     <div
                       className="tabular"

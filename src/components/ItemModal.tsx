@@ -30,6 +30,7 @@ const CATEGORIES: ItemCategory[] = [
   'flight',
   'train',
   'bus',
+  'car',
   'stay',
   'dining',
   'ticket',
@@ -102,7 +103,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const isTransitMode =
-      category === 'flight' || category === 'train' || category === 'bus';
+      category === 'flight' ||
+      category === 'train' ||
+      category === 'bus' ||
+      category === 'car';
     const dep = departureCity.trim();
     const dest = destinationCity.trim();
     const resolveTransitHub = (text: string, chosen: TransitHub | null): TransitHub | null => {
@@ -184,7 +188,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     onSave(item);
   };
 
-  const isTransit = category === 'flight' || category === 'train' || category === 'bus';
+  const isTransit =
+    category === 'flight' ||
+    category === 'train' ||
+    category === 'bus' ||
+    category === 'car';
   const itemNoun = CATEGORY_META[category].noun;
   const headingText = initialItem ? `Edit ${itemNoun}` : `Add ${itemNoun}`;
   const submitText = initialItem ? `Save ${itemNoun}` : `Add ${itemNoun}`;
@@ -234,7 +242,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         ? 'Departure City / Airport'
                         : category === 'train'
                           ? 'Departure Station / City'
-                          : 'Departure Terminal / City'}
+                          : category === 'car'
+                            ? 'Pick-up / Starting Location'
+                            : 'Departure Terminal / City'}
                     </label>
                     <input
                       id="item-departure"
@@ -298,7 +308,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         ? 'Destination City / Airport'
                         : category === 'train'
                           ? 'Destination Station / City'
-                          : 'Destination Terminal / City'}
+                          : category === 'car'
+                            ? 'Drop-off / Destination'
+                            : 'Destination Terminal / City'}
                     </label>
                     <input
                       id="item-destination"
@@ -378,7 +390,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
               <div className="field">
                 <label className="field-label" htmlFor="item-subtitle">
-                  {isTransit ? 'Carrier & Flight / Train Number' : 'Details / Subtitle'}
+                  {category === 'car'
+                    ? 'Rental Agency / Vehicle'
+                    : isTransit
+                      ? 'Carrier & Flight / Train Number'
+                      : 'Details / Subtitle'}
                 </label>
                 <input
                   id="item-subtitle"
@@ -386,7 +402,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
                   placeholder={
-                    isTransit ? 'Japan Airlines · JL 001' : 'Timed entry · 2 Guests'
+                    category === 'car'
+                      ? 'Enterprise · Midsize SUV'
+                      : isTransit
+                        ? 'Japan Airlines · JL 001'
+                        : 'Timed entry · 2 Guests'
                   }
                 />
               </div>

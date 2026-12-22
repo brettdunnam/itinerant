@@ -1,4 +1,5 @@
 import React from 'react';
+import { Bus, Car, Plane, TrainFront } from 'lucide-react';
 import type { ItemCategory, TripAccent } from '../types';
 
 export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => (
@@ -21,53 +22,81 @@ export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => (
   </svg>
 );
 
+export function isTravelCategory(category: ItemCategory): boolean {
+  return (
+    category === 'flight' ||
+    category === 'train' ||
+    category === 'bus' ||
+    category === 'car'
+  );
+}
+
 export const CategoryGlyph: React.FC<{
   category: ItemCategory;
   size?: number;
-}> = ({ category, size = 12 }) => {
+}> = ({ category, size = 14 }) => {
+  const travelSize = Math.max(size, 14);
+
   switch (category) {
     case 'flight':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
-          <circle cx="6" cy="6" r="5" fill="var(--accent-vermilion)" />
-        </svg>
+        <Plane
+          size={travelSize}
+          strokeWidth={2.1}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-vermilion)', flexShrink: 0 }}
+        />
       );
     case 'train':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
-          <rect x="1" y="2.5" width="10" height="2.75" fill="var(--accent-cobalt)" />
-          <rect x="1" y="6.75" width="10" height="2.75" fill="var(--accent-cobalt)" />
-        </svg>
+        <TrainFront
+          size={travelSize}
+          strokeWidth={2.1}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-cobalt)', flexShrink: 0 }}
+        />
       );
     case 'bus':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
-          <rect x="1" y="3" width="10" height="6" rx="3" fill="var(--accent-cobalt)" />
-        </svg>
+        <Bus
+          size={travelSize}
+          strokeWidth={2.1}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-cobalt)', flexShrink: 0 }}
+        />
+      );
+    case 'car':
+      return (
+        <Car
+          size={travelSize}
+          strokeWidth={2.1}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-cobalt)', flexShrink: 0 }}
+        />
       );
     case 'stay':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
           <rect x="1.5" y="1.5" width="9" height="9" fill="var(--accent-ochre)" />
         </svg>
       );
     case 'dining':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
           <path d="M1 6A5 5 0 0 1 11 6Z" fill="var(--accent-terracotta)" />
           <rect x="1" y="7.5" width="10" height="2" fill="var(--accent-terracotta)" />
         </svg>
       );
     case 'ticket':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
           <polygon points="6,1 11,10.5 1,10.5" fill="var(--accent-pine)" />
         </svg>
       );
     case 'activity':
     default:
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
           <polygon points="6,1 11,6 6,11 1,6" fill="var(--ink-primary)" />
         </svg>
       );

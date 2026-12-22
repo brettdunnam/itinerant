@@ -7,6 +7,7 @@ import {
   sortItemsByTime,
   timeToMinutes,
 } from '../lib/dates';
+import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 
 interface HourlyViewProps {
   date: string;
@@ -25,6 +26,7 @@ function getCategoryAccent(category: ItemCategory): { border: string; bg: string
       return { border: 'var(--accent-vermilion)', bg: 'var(--wash-vermilion)' };
     case 'train':
     case 'bus':
+    case 'car':
       return { border: 'var(--accent-cobalt)', bg: 'var(--wash-cobalt)' };
     case 'stay':
       return { border: 'var(--accent-ochre)', bg: 'var(--wash-ochre)' };
@@ -192,7 +194,17 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                 }}
               >
                 <div className="hourly-event-top">
-                  <span className="hourly-event-title">{ev.item.title}</span>
+                  <span
+                    className="hourly-event-title"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    {isTravelCategory(ev.item.category) && (
+                      <CategoryGlyph category={ev.item.category} size={13} />
+                    )}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {ev.item.title}
+                    </span>
+                  </span>
                   <span className="hourly-event-time tabular">
                     {formatTime(ev.item.startTime, settings.timeFormat)}
                   </span>

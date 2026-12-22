@@ -2,6 +2,7 @@ export type ItemCategory =
   | 'flight'
   | 'train'
   | 'bus'
+  | 'car'
   | 'stay'
   | 'dining'
   | 'ticket'
@@ -86,6 +87,13 @@ export const CATEGORY_META: Record<
     label: 'Bus / Transit',
     shortLabel: 'Bus',
     noun: 'Bus',
+    accentVar: 'var(--accent-cobalt)',
+    shape: 'pill',
+  },
+  car: {
+    label: 'Car / Drive',
+    shortLabel: 'Car',
+    noun: 'Drive',
     accentVar: 'var(--accent-cobalt)',
     shape: 'pill',
   },

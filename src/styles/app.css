@@ -708,9 +708,10 @@ a {
 }
 
 .agenda-glyph-col {
-  padding-top: 6px;
+  padding-top: 3px;
   display: flex;
   justify-content: center;
+  align-items: center;
 }
 
 .agenda-body {
@@ -1304,6 +1305,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   background: var(--ink-primary);
   color: var(--ink-inverse);
   font-weight: 600;
+}
+
+.category-pill-btn.active svg {
+  color: var(--ink-inverse) !important;
 }
 
 .accent-swatches {

@@ -150,6 +150,14 @@ function detectCategory(text: string): ItemCategory {
   }
 
   if (
+    /\b(car rental|rental car|hertz|avis|enterprise|national car|alamo|budget car|sixt|turo|dollar rent|thrifty|pick-?up location|drop-?off location)\b/i.test(
+      text
+    )
+  ) {
+    return 'car';
+  }
+
+  if (
     /\b(check-?in|check-?out|hotel|ryokan|airbnb|vrbo|hostel|resort|suite|nights? stay|lodging|room type)\b/i.test(
       text
     )
@@ -322,6 +330,7 @@ function extractTitle(
     flight: 'Flight',
     train: 'Train',
     bus: 'Bus',
+    car: 'Drive / Car Rental',
     stay: 'Hotel Check-in',
     dining: 'Dining Reservation',
     ticket: 'Museum / Ticket',

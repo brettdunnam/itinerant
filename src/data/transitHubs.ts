@@ -183,7 +183,7 @@ export function searchTransitHubs(
       ? AIRPORTS
       : category === 'train'
         ? RAIL_AND_BUS_HUBS.filter((h) => h.kind === 'train' || h.kind === 'bus')
-        : category === 'bus'
+        : category === 'bus' || category === 'car'
           ? [...RAIL_AND_BUS_HUBS, ...AIRPORTS]
           : [];
 
