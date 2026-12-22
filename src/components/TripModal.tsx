@@ -76,7 +76,6 @@ export const TripModal: React.FC<TripModalProps> = ({
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Rome & Florence"
                   required
-                  autoFocus
                 />
               </div>
 

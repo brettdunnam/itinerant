@@ -121,7 +121,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
           onClick={() => onAddAtHour(date, 10)}
         >
           <Plus size={14} />
-          Add slot
+          Add
         </button>
       </div>
 

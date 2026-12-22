@@ -11,15 +11,22 @@ import {
   Plus,
   Share2,
   SlidersHorizontal,
+  Smartphone,
   Sun,
 } from 'lucide-react';
-import type {
-  AppSettings,
-  ItineraryItem,
-  ThemePreference,
-  Trip,
-  ViewMode,
+import {
+  CATEGORY_META,
+  type AppSettings,
+  type ItineraryItem,
+  type ThemePreference,
+  type Trip,
+  type ViewMode,
 } from './types';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 import {
   formatDateRange,
   formatDayHeading,
@@ -91,8 +98,48 @@ export const App: React.FC = () => {
   // Incoming shared trip via URL hash
   const [incomingSharedTrip, setIncomingSharedTrip] = useState<Trip | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
+    );
+  });
 
   const resolvedTheme = useResolvedTheme(settings.theme);
+
+  // Listen for PWA install prompt (Chrome / Edge desktop & Android)
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handlePromptInstall = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+        setIsStandalone(true);
+      }
+    } else {
+      setSettingsOpen(true);
+      setMobileDrawerOpen(false);
+    }
+  };
 
   // Persist trips & settings
   useEffect(() => {
@@ -172,6 +219,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveItem = (item: ItineraryItem) => {
+    const noun = CATEGORY_META[item.category].noun;
     updateActiveTrip((trip) => {
       const exists = trip.items.some((i) => i.id === item.id);
       const nextItems = exists
@@ -183,7 +231,7 @@ export const App: React.FC = () => {
     });
     setEditingItem(null);
     setCreatingItemDefaults(null);
-    showToast(editingItem ? 'Stop updated' : 'Stop added');
+    showToast(editingItem ? `${noun} updated` : `${noun} added`);
   };
 
   const handleDeleteItem = (itemId: string) => {
@@ -192,7 +240,7 @@ export const App: React.FC = () => {
       items: trip.items.filter((i) => i.id !== itemId),
     }));
     setEditingItem(null);
-    showToast('Stop removed');
+    showToast('Removed from itinerary');
   };
 
   const handleUpdateItemCoords = (itemId: string, lat: number, lng: number) => {
@@ -367,6 +415,17 @@ export const App: React.FC = () => {
             <span>Transfer &amp; Preferences</span>
           </button>
 
+          {!isStandalone && (
+            <button
+              type="button"
+              className="sidebar-action-btn"
+              onClick={handlePromptInstall}
+            >
+              <Smartphone size={16} />
+              <span>Install App</span>
+            </button>
+          )}
+
           <div className="theme-segment" role="group" aria-label="Color theme">
             <button
               type="button"
@@ -522,13 +581,13 @@ export const App: React.FC = () => {
                 type="button"
                 className="btn btn-primary"
                 style={{ padding: '8px 13px' }}
-                aria-label="Add stop"
+                aria-label="Add to itinerary"
                 onClick={() =>
                   setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
                 }
               >
                 <Plus size={16} />
-                <span className="topbar-desktop-only">Add Stop</span>
+                <span className="topbar-desktop-only">Add</span>
               </button>
             )}
           </div>
@@ -770,6 +829,9 @@ export const App: React.FC = () => {
           activeTrip={activeTrip}
           allTrips={trips}
           settings={settings}
+          isStandalone={isStandalone}
+          canPromptInstall={Boolean(installPrompt)}
+          onPromptInstall={handlePromptInstall}
           onUpdateSettings={(patch) =>
             setSettings((prev) => ({ ...prev, ...patch }))
           }

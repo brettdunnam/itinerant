@@ -108,6 +108,7 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
   background: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
@@ -1135,6 +1136,7 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
 .sheet-body {
   padding: 4px 24px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   flex: 1;
 }
@@ -1155,18 +1157,30 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .form-grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.form-grid-2 > *,
+.form-stack > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field-label {
@@ -1180,7 +1194,10 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
 .field-input,
 .field-select,
 .field-textarea {
+  display: block;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 11px 13px;
   border-radius: var(--radius-md);
   border: 1.5px solid transparent;
@@ -1188,7 +1205,15 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
   color: var(--ink-primary);
   font-size: 15px;
   outline: none;
+  -webkit-appearance: none;
+  appearance: none;
   transition: border-color 140ms ease, background 140ms ease;
+}
+
+.field-input[type='date'],
+.field-input[type='time'] {
+  min-height: 44px;
+  line-height: 1.25;
 }
 
 .field-input:focus,
@@ -1329,11 +1354,18 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
     width: min(84vw, 310px);
     margin-left: 0 !important;
     transform: translateX(-100%);
-    box-shadow: 16px 0 48px rgba(0, 0, 0, 0.22);
+    box-shadow: none;
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 260ms var(--ease-out), visibility 0s linear 260ms;
   }
 
   .sidebar.mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+    box-shadow: 16px 0 48px rgba(0, 0, 0, 0.22);
+    transition: transform 260ms var(--ease-out), visibility 0s linear 0s;
   }
 
   .sidebar-backdrop.visible {
@@ -1458,9 +1490,13 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
   }
 
   .sheet-panel {
+    width: 100%;
     max-width: 100%;
     max-height: 92dvh;
     border-radius: 20px 20px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
     animation: sheetSlideUp 240ms var(--ease-out);
   }
 
@@ -1475,19 +1511,26 @@ html[data-theme='dark'] .map-canvas .leaflet-tile-pane {
   }
 
   .sheet-header {
-    padding: 14px 20px 10px;
+    padding: 14px 18px 10px;
   }
 
   .sheet-body {
-    padding: 4px 20px 20px;
+    padding: 4px 18px 20px;
   }
 
   .sheet-footer {
-    padding: 12px 20px calc(16px + var(--safe-bottom));
+    padding: 12px 18px calc(16px + var(--safe-bottom));
   }
 
   .form-grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .field-input,
+  .field-select,
+  .field-textarea {
+    font-size: 16px;
   }
 
   .toast {

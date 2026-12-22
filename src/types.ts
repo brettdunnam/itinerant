@@ -60,47 +60,60 @@ export interface AppSettings {
 
 export const CATEGORY_META: Record<
   ItemCategory,
-  { label: string; shortLabel: string; accentVar: string; shape: 'circle' | 'bars' | 'pill' | 'square' | 'half' | 'triangle' | 'diamond' }
+  {
+    label: string;
+    shortLabel: string;
+    noun: string;
+    accentVar: string;
+    shape: 'circle' | 'bars' | 'pill' | 'square' | 'half' | 'triangle' | 'diamond';
+  }
 > = {
   flight: {
     label: 'Flight',
     shortLabel: 'Flight',
+    noun: 'Flight',
     accentVar: 'var(--accent-vermilion)',
     shape: 'circle',
   },
   train: {
     label: 'Train',
     shortLabel: 'Train',
+    noun: 'Train',
     accentVar: 'var(--accent-cobalt)',
     shape: 'bars',
   },
   bus: {
     label: 'Bus / Transit',
     shortLabel: 'Bus',
+    noun: 'Bus',
     accentVar: 'var(--accent-cobalt)',
     shape: 'pill',
   },
   stay: {
     label: 'Stay',
     shortLabel: 'Stay',
+    noun: 'Stay',
     accentVar: 'var(--accent-ochre)',
     shape: 'square',
   },
   dining: {
     label: 'Dining',
     shortLabel: 'Dining',
+    noun: 'Reservation',
     accentVar: 'var(--accent-terracotta)',
     shape: 'half',
   },
   ticket: {
     label: 'Museum / Ticket',
     shortLabel: 'Ticket',
+    noun: 'Ticket',
     accentVar: 'var(--accent-pine)',
     shape: 'triangle',
   },
   activity: {
     label: 'Activity',
-    shortLabel: 'Place',
+    shortLabel: 'Activity',
+    noun: 'Activity',
     accentVar: 'var(--ink-primary)',
     shape: 'diamond',
   },

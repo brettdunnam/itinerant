@@ -116,6 +116,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   };
 
   const isTransit = category === 'flight' || category === 'train' || category === 'bus';
+  const itemNoun = CATEGORY_META[category].noun;
+  const headingText = initialItem ? `Edit ${itemNoun}` : `Add ${itemNoun}`;
+  const submitText = initialItem ? `Save ${itemNoun}` : `Add ${itemNoun}`;
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -124,11 +127,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={initialItem ? 'Edit stop' : 'Add stop'}
+        aria-label={headingText}
       >
         <div className="sheet-grabber" />
         <div className="sheet-header">
-          <h2 className="sheet-title">{initialItem ? 'Edit Stop' : 'New Stop'}</h2>
+          <h2 className="sheet-title">{headingText}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={20} />
           </button>
@@ -168,10 +171,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       ? 'SFO → HND'
                       : category === 'train'
                         ? 'Tokyo → Kyoto'
-                        : 'Nezu Museum'
+                        : category === 'bus'
+                          ? 'Airport Express Bus'
+                          : category === 'stay'
+                            ? 'Hotel Check-in'
+                            : category === 'dining'
+                              ? 'Dinner at Monk'
+                              : category === 'ticket'
+                                ? 'Nezu Museum'
+                                : 'Morning Walk'
                   }
                   required
-                  autoFocus
                 />
               </div>
 
@@ -374,7 +384,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary">
-                {initialItem ? 'Save Changes' : 'Add Stop'}
+                {submitText}
               </button>
             </div>
           </div>

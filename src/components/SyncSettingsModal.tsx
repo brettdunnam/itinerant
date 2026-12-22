@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Download, Link2, Share2, Upload, X } from 'lucide-react';
+import { Download, Link2, Share2, Smartphone, Upload, X } from 'lucide-react';
 import type { AppSettings, MapsProvider, ThemePreference, TimeFormat, Trip } from '../types';
 import {
   createShareLink,
@@ -11,6 +11,9 @@ interface SyncSettingsModalProps {
   activeTrip: Trip | null;
   allTrips: Trip[];
   settings: AppSettings;
+  isStandalone: boolean;
+  canPromptInstall: boolean;
+  onPromptInstall: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onImportTrips: (trips: Trip[]) => void;
   onToast: (message: string) => void;
@@ -21,6 +24,9 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   activeTrip,
   allTrips,
   settings,
+  isStandalone,
+  canPromptInstall,
+  onPromptInstall,
   onUpdateSettings,
   onImportTrips,
   onToast,
@@ -89,6 +95,39 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
 
         <div className="sheet-body">
           <div className="form-stack" style={{ gap: 26 }}>
+            {/* Install as App (only shown when running inside a browser tab) */}
+            {!isStandalone && (
+              <section className="form-stack" style={{ gap: 10 }}>
+                <span className="field-label">Install on Home Screen / Desktop</span>
+                {canPromptInstall ? (
+                  <div>
+                    <p style={{ margin: '0 0 10px', fontSize: 14, color: 'var(--ink-secondary)' }}>
+                      Install Itinerant as a standalone app for offline access and full-screen mode.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={onPromptInstall}
+                    >
+                      <Smartphone size={15} />
+                      Install Itinerant
+                    </button>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-secondary)', lineHeight: 1.55 }}>
+                    <strong>On iPhone Safari:</strong> Tap Safari’s <strong>Share</strong> button
+                    (square with upward arrow at the bottom), scroll down (or tap{' '}
+                    <strong>More</strong>), and choose <strong>Add to Home Screen</strong>.
+                    <br />
+                    <span style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+                      If you opened this link inside another app (like Messages or Mail), tap the
+                      Safari compass icon first to open it directly in Safari.
+                    </span>
+                  </p>
+                )}
+              </section>
+            )}
+
             {/* Cross-device Trip Transfer */}
             <section className="form-stack" style={{ gap: 10 }}>
               <span className="field-label">Move Trips Between Desktop &amp; iPhone</span>

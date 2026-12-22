@@ -132,11 +132,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
               <textarea
                 className="field-textarea"
-                style={{ minHeight: 138, fontFamily: 'var(--font-mono)', fontSize: 13 }}
+                style={{ minHeight: 138, fontFamily: 'var(--font-mono)' }}
                 value={rawText}
                 onChange={(e) => handleParse(e.target.value)}
                 placeholder={`Paste confirmation email or booking text here…\n\nExample:\nEurostar Train 9014\nLondon St Pancras to Paris Gare du Nord\nOct 15, 2026 · 09:31 - 12:47\nCoach 8 Seat 61 · Ref: EUR902`}
-                autoFocus
               />
             </div>
 
@@ -292,7 +291,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <Check size={15} />
               {importing
                 ? 'Adding…'
-                : `Add ${drafts.length || ''} ${drafts.length === 1 ? 'Stop' : 'Stops'}`}
+                : drafts.length === 1
+                  ? `Add ${CATEGORY_META[drafts[0].category].noun}`
+                  : drafts.length > 1
+                    ? `Add ${drafts.length} Items`
+                    : 'Add to Trip'}
             </button>
           </div>
         </div>
