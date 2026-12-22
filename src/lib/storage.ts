@@ -3,7 +3,6 @@ import {
   decompressFromEncodedURIComponent,
 } from 'lz-string';
 import type { AppSettings, Trip } from '../types';
-import { SAMPLE_TRIPS } from '../data/sampleTrips';
 
 const TRIPS_KEY = 'itinerant:v1:trips';
 const SETTINGS_KEY = 'itinerant:v1:settings';
@@ -28,16 +27,15 @@ export function loadTrips(): Trip[] {
   try {
     const raw = localStorage.getItem(TRIPS_KEY);
     if (!raw) {
-      saveTrips(SAMPLE_TRIPS);
-      return SAMPLE_TRIPS;
+      return [];
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       return parsed as Trip[];
     }
-    return SAMPLE_TRIPS;
+    return [];
   } catch {
-    return SAMPLE_TRIPS;
+    return [];
   }
 }
 

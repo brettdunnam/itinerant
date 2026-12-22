@@ -135,9 +135,14 @@ export async function deleteCloudTrip(userId: string, tripId: string): Promise<b
   return !error;
 }
 
+const SAMPLE_TRIP_IDS = new Set([
+  'trip_kyoto_tokyo_2026',
+  'trip_lisbon_2026',
+]);
+
 /**
  * Merges local trips with cloud trips by latest updatedAt timestamp,
- * uploading any local-only or newer local trips to Supabase.
+ * ignoring legacy sample trips so deleting them stays permanent across devices.
  */
 export async function syncLocalAndCloudTrips(
   userId: string,
@@ -154,6 +159,7 @@ export async function syncLocalAndCloudTrips(
   }
 
   for (const lt of localTrips) {
+    if (SAMPLE_TRIP_IDS.has(lt.id)) continue;
     const existing = merged.get(lt.id);
     if (!existing) {
       merged.set(lt.id, lt);
