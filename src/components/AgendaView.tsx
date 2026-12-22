@@ -54,11 +54,22 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                   {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
                 </h2>
               </div>
-              <span className="agenda-day-count tabular">
-                {dayItems.length === 0
-                  ? 'Open day'
-                  : `${dayItems.length} ${dayItems.length === 1 ? 'stop' : 'stops'}`}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="agenda-day-count tabular">
+                  {dayItems.length === 0
+                    ? 'Open day'
+                    : `${dayItems.length} ${dayItems.length === 1 ? 'stop' : 'stops'}`}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: 12.5 }}
+                  onClick={() => onAddForDay(date)}
+                >
+                  <Plus size={13} />
+                  Add
+                </button>
+              </div>
             </div>
 
             {dayItems.length === 0 ? (

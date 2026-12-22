@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, MapPin, Trash2, X } from 'lucide-react';
 import {
   CATEGORY_META,
@@ -7,12 +7,17 @@ import {
   type ItineraryItem,
 } from '../types';
 import { createId } from '../lib/dates';
-import { geocodeAddress, getDirectionsUrl } from '../lib/maps';
+import {
+  geocodeAddress,
+  getDirectionsUrl,
+  searchLocalPlaces,
+  searchRemoteAddresses,
+  type PlaceSuggestion,
+} from '../lib/maps';
 import {
   findAirportByCode,
   formatHubDisplay,
   searchTransitHubs,
-  type TransitHub,
 } from '../data/transitHubs';
 import { CategoryGlyph } from './GeometricMark';
 
@@ -63,9 +68,12 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [destinationCity, setDestinationCity] = useState(
     initialItem?.arrivalLocation?.name || initDest
   );
-  const [selectedDepHub, setSelectedDepHub] = useState<TransitHub | null>(null);
-  const [selectedDestHub, setSelectedDestHub] = useState<TransitHub | null>(null);
-  const [activeDropdown, setActiveDropdown] = useState<'dep' | 'dest' | null>(null);
+  const [selectedDepPlace, setSelectedDepPlace] = useState<PlaceSuggestion | null>(null);
+  const [selectedDestPlace, setSelectedDestPlace] = useState<PlaceSuggestion | null>(null);
+  const [activeDropdown, setActiveDropdown] = useState<'dep' | 'dest' | 'addr' | null>(
+    null
+  );
+  const [remoteSuggestions, setRemoteSuggestions] = useState<PlaceSuggestion[]>([]);
   const [title, setTitle] = useState(initialItem?.title || '');
   const [subtitle, setSubtitle] = useState(initialItem?.subtitle || '');
   const [date, setDate] = useState(initialItem?.date || defaultDate);
@@ -84,6 +92,73 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [notes, setNotes] = useState(initialItem?.notes || '');
   const [locating, setLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+
+  // Live debounced street-address & place autocomplete for Address, Car, Train, and Bus fields
+  const activeQuery =
+    activeDropdown === 'dep'
+      ? departureCity
+      : activeDropdown === 'dest'
+        ? destinationCity
+        : activeDropdown === 'addr'
+          ? address
+          : '';
+
+  const allowRemoteForDropdown =
+    activeDropdown === 'addr' ||
+    ((activeDropdown === 'dep' || activeDropdown === 'dest') && category !== 'flight');
+
+  useEffect(() => {
+    if (!activeDropdown || !allowRemoteForDropdown || activeQuery.trim().length < 3) {
+      setRemoteSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchRemoteAddresses(activeQuery, controller.signal).then((hits) => {
+        if (!controller.signal.aborted) {
+          setRemoteSuggestions(hits);
+        }
+      });
+    }, 240);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeDropdown, allowRemoteForDropdown, activeQuery]);
+
+  const getDropdownOptions = (field: 'dep' | 'dest' | 'addr'): PlaceSuggestion[] => {
+    if (activeDropdown !== field) return [];
+    const q = field === 'dep' ? departureCity : field === 'dest' ? destinationCity : address;
+    if (!q.trim()) return [];
+
+    const local: PlaceSuggestion[] =
+      field === 'addr'
+        ? searchLocalPlaces(q)
+        : searchTransitHubs(q, category).map((h) => ({
+            key: `hub-${h.kind}-${h.code || h.name}`,
+            code: h.code,
+            title: h.name,
+            subtitle: `${h.city}, ${h.country}`,
+            address: h.address,
+            lat: h.lat,
+            lng: h.lng,
+          }));
+
+    if (field !== 'addr' && category === 'flight') {
+      return local;
+    }
+
+    const seen = new Set(local.map((l) => l.title.toLowerCase()));
+    const combined = [...local];
+    for (const r of remoteSuggestions) {
+      if (!seen.has(r.title.toLowerCase())) {
+        combined.push(r);
+      }
+    }
+    return combined.slice(0, 7);
+  };
 
   const handleGeocode = async () => {
     if (!address.trim()) return;
@@ -109,21 +184,34 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       category === 'car';
     const dep = departureCity.trim();
     const dest = destinationCity.trim();
-    const resolveTransitHub = (text: string, chosen: TransitHub | null): TransitHub | null => {
+    const resolvePlace = (
+      text: string,
+      chosen: PlaceSuggestion | null
+    ): PlaceSuggestion | null => {
       if (chosen) return chosen;
       if (category !== 'flight') return null;
       const codeMatch =
         text.match(/^\s*([A-Z]{3})\s*$/i) || text.match(/\(\s*([A-Z]{3})\s*\)/);
-      return codeMatch?.[1] ? findAirportByCode(codeMatch[1]) || null : null;
+      const hub = codeMatch?.[1] ? findAirportByCode(codeMatch[1]) : undefined;
+      if (!hub) return null;
+      return {
+        key: `hub-${hub.code}`,
+        code: hub.code,
+        title: formatHubDisplay(hub),
+        subtitle: `${hub.city}, ${hub.country}`,
+        address: hub.address,
+        lat: hub.lat,
+        lng: hub.lng,
+      };
     };
 
-    const depHub = resolveTransitHub(dep, selectedDepHub);
-    const destHub = resolveTransitHub(dest, selectedDestHub);
+    const depPlace = resolvePlace(dep, selectedDepPlace);
+    const destPlace = resolvePlace(dest, selectedDestPlace);
 
-    const depLabel = depHub ? formatHubDisplay(depHub) : dep;
-    const destLabel = destHub ? formatHubDisplay(destHub) : dest;
-    const shortDep = depHub?.code || dep;
-    const shortDest = destHub?.code || dest;
+    const depLabel = depPlace ? depPlace.title : dep;
+    const destLabel = destPlace ? destPlace.title : dest;
+    const shortDep = depPlace?.code || dep;
+    const shortDest = destPlace?.code || dest;
 
     const derivedTitle =
       isTransitMode && shortDep && shortDest
@@ -134,9 +222,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     if (!derivedTitle) return;
 
     const primaryAddress =
-      address.trim() || (isTransitMode ? depHub?.address || depLabel || destLabel : '');
-    let finalLat = depHub?.lat ?? lat;
-    let finalLng = depHub?.lng ?? lng;
+      address.trim() || (isTransitMode ? depPlace?.address || depLabel || destLabel : '');
+    let finalLat = depPlace?.lat ?? lat;
+    let finalLng = depPlace?.lng ?? lng;
     if (primaryAddress && (finalLat === undefined || finalLng === undefined)) {
       const quick = await geocodeAddress(primaryAddress);
       if (quick) {
@@ -147,9 +235,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
     let arrivalLoc = initialItem?.arrivalLocation;
     if (isTransitMode && destLabel) {
-      let arrLat = destHub?.lat ?? (arrivalLoc?.address === destLabel ? arrivalLoc.lat : undefined);
-      let arrLng = destHub?.lng ?? (arrivalLoc?.address === destLabel ? arrivalLoc.lng : undefined);
-      const arrAddr = destHub?.address || destLabel;
+      let arrLat =
+        destPlace?.lat ?? (arrivalLoc?.address === destLabel ? arrivalLoc.lat : undefined);
+      let arrLng =
+        destPlace?.lng ?? (arrivalLoc?.address === destLabel ? arrivalLoc.lng : undefined);
+      const arrAddr = destPlace?.address || destLabel;
       if (arrLat === undefined || arrLng === undefined) {
         const arrCoords = await geocodeAddress(arrAddr);
         if (arrCoords) {
@@ -256,50 +346,53 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       onChange={(e) => {
                         const val = e.target.value;
                         setDepartureCity(val);
-                        setSelectedDepHub(null);
+                        setSelectedDepPlace(null);
                         setActiveDropdown('dep');
                         if (val.trim() && destinationCity.trim()) {
                           setTitle(`${val.trim()} → ${destinationCity.trim()}`);
                         }
                       }}
                       placeholder={
-                        category === 'flight' ? 'London or LHR' : 'London St Pancras'
+                        category === 'flight'
+                          ? 'London or LHR'
+                          : category === 'car'
+                            ? "O'Hare Airport or street address"
+                            : 'London St Pancras'
                       }
                       required
                     />
-                    {activeDropdown === 'dep' &&
-                      searchTransitHubs(departureCity, category).length > 0 && (
-                        <div className="autocomplete-menu" role="listbox">
-                          {searchTransitHubs(departureCity, category).map((hub) => (
-                            <button
-                              key={`${hub.kind}-${hub.code || hub.name}`}
-                              type="button"
-                              className="autocomplete-option"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                const display = formatHubDisplay(hub);
-                                setDepartureCity(display);
-                                setSelectedDepHub(hub);
-                                setAddress(hub.address);
-                                setLat(hub.lat);
-                                setLng(hub.lng);
-                                setGeoStatus(`Pinned ${hub.name}`);
-                                setActiveDropdown(null);
-                              }}
-                            >
-                              {hub.code && (
-                                <span className="autocomplete-code">{hub.code}</span>
-                              )}
-                              <div className="autocomplete-main">
-                                <div className="autocomplete-title">{hub.name}</div>
-                                <div className="autocomplete-sub">
-                                  {hub.city}, {hub.country}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                    {getDropdownOptions('dep').length > 0 && (
+                      <div className="autocomplete-menu" role="listbox">
+                        {getDropdownOptions('dep').map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            className="autocomplete-option"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              const display = opt.code
+                                ? `${opt.title} (${opt.code})`
+                                : opt.title;
+                              setDepartureCity(display);
+                              setSelectedDepPlace({ ...opt, title: display });
+                              setAddress(opt.address);
+                              setLat(opt.lat);
+                              setLng(opt.lng);
+                              setGeoStatus(`Pinned ${opt.title}`);
+                              setActiveDropdown(null);
+                            }}
+                          >
+                            {opt.code && (
+                              <span className="autocomplete-code">{opt.code}</span>
+                            )}
+                            <div className="autocomplete-main">
+                              <div className="autocomplete-title">{opt.title}</div>
+                              <div className="autocomplete-sub">{opt.subtitle}</div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="field autocomplete-wrap">
@@ -322,46 +415,49 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       onChange={(e) => {
                         const val = e.target.value;
                         setDestinationCity(val);
-                        setSelectedDestHub(null);
+                        setSelectedDestPlace(null);
                         setActiveDropdown('dest');
                         if (departureCity.trim() && val.trim()) {
                           setTitle(`${departureCity.trim()} → ${val.trim()}`);
                         }
                       }}
                       placeholder={
-                        category === 'flight' ? 'Tokyo or HND' : 'Paris Gare du Nord'
+                        category === 'flight'
+                          ? 'Tokyo or HND'
+                          : category === 'car'
+                            ? 'Street address or city'
+                            : 'Paris Gare du Nord'
                       }
                       required
                     />
-                    {activeDropdown === 'dest' &&
-                      searchTransitHubs(destinationCity, category).length > 0 && (
-                        <div className="autocomplete-menu" role="listbox">
-                          {searchTransitHubs(destinationCity, category).map((hub) => (
-                            <button
-                              key={`${hub.kind}-${hub.code || hub.name}`}
-                              type="button"
-                              className="autocomplete-option"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                const display = formatHubDisplay(hub);
-                                setDestinationCity(display);
-                                setSelectedDestHub(hub);
-                                setActiveDropdown(null);
-                              }}
-                            >
-                              {hub.code && (
-                                <span className="autocomplete-code">{hub.code}</span>
-                              )}
-                              <div className="autocomplete-main">
-                                <div className="autocomplete-title">{hub.name}</div>
-                                <div className="autocomplete-sub">
-                                  {hub.city}, {hub.country}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                    {getDropdownOptions('dest').length > 0 && (
+                      <div className="autocomplete-menu" role="listbox">
+                        {getDropdownOptions('dest').map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            className="autocomplete-option"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              const display = opt.code
+                                ? `${opt.title} (${opt.code})`
+                                : opt.title;
+                              setDestinationCity(display);
+                              setSelectedDestPlace({ ...opt, title: display });
+                              setActiveDropdown(null);
+                            }}
+                          >
+                            {opt.code && (
+                              <span className="autocomplete-code">{opt.code}</span>
+                            )}
+                            <div className="autocomplete-main">
+                              <div className="autocomplete-title">{opt.title}</div>
+                              <div className="autocomplete-sub">{opt.subtitle}</div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -454,22 +550,58 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               </div>
 
-              <div className="field">
+              <div className="field autocomplete-wrap">
                 <label className="field-label" htmlFor="item-address">
                   Address / Location (clickable in Maps)
                 </label>
                 <input
                   id="item-address"
                   className="field-input"
+                  autoComplete="off"
                   value={address}
+                  onFocus={() => setActiveDropdown('addr')}
+                  onBlur={() =>
+                    setTimeout(
+                      () => setActiveDropdown((c) => (c === 'addr' ? null : c)),
+                      160
+                    )
+                  }
                   onChange={(e) => {
                     setAddress(e.target.value);
                     setLat(undefined);
                     setLng(undefined);
                     setGeoStatus(null);
+                    setActiveDropdown('addr');
                   }}
-                  placeholder="Street address, station, or airport"
+                  placeholder="Street address, airport, station, or venue"
                 />
+                {getDropdownOptions('addr').length > 0 && (
+                  <div className="autocomplete-menu" role="listbox">
+                    {getDropdownOptions('addr').map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className="autocomplete-option"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setAddress(opt.address);
+                          setLat(opt.lat);
+                          setLng(opt.lng);
+                          setGeoStatus(`Pinned ${opt.title}`);
+                          setActiveDropdown(null);
+                        }}
+                      >
+                        {opt.code && (
+                          <span className="autocomplete-code">{opt.code}</span>
+                        )}
+                        <div className="autocomplete-main">
+                          <div className="autocomplete-title">{opt.title}</div>
+                          <div className="autocomplete-sub">{opt.subtitle}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {address.trim() && (
                   <div
                     style={{

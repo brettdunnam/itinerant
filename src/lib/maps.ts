@@ -1,5 +1,15 @@
 import type { LocationPoint, MapsProvider } from '../types';
-import { findAirportByCode } from '../data/transitHubs';
+import { AIRPORTS, findAirportByCode, RAIL_AND_BUS_HUBS } from '../data/transitHubs';
+
+export interface PlaceSuggestion {
+  key: string;
+  code?: string;
+  title: string;
+  subtitle: string;
+  address: string;
+  lat: number;
+  lng: number;
+}
 
 const GEOCODE_CACHE_KEY = 'itinerant:v1:geocode-cache';
 
@@ -134,5 +144,129 @@ export async function geocodeAddress(
     return { lat, lng };
   } catch {
     return null;
+  }
+}
+
+export function searchLocalPlaces(query: string): PlaceSuggestion[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+
+  const allHubs = [...AIRPORTS, ...RAIL_AND_BUS_HUBS];
+  const scored: Array<{ s: PlaceSuggestion; score: number }> = [];
+
+  for (const h of allHubs) {
+    const code = (h.code || '').toLowerCase();
+    const name = h.name.toLowerCase();
+    const city = h.city.toLowerCase();
+    const aliases = (h.aliases || []).map((a) => a.toLowerCase());
+
+    let score = 0;
+    if (code && code === q) score = 100;
+    else if (code && code.startsWith(q)) score = 85;
+    else if (aliases.some((a) => a === q || a.startsWith(q))) score = 80;
+    else if (city === q || name.startsWith(q)) score = 75;
+    else if (city.startsWith(q) || name.includes(q) || aliases.some((a) => a.includes(q))) {
+      score = 55;
+    }
+
+    if (score > 0) {
+      scored.push({
+        score,
+        s: {
+          key: `local-${h.kind}-${h.code || h.name}`,
+          code: h.code,
+          title: h.name,
+          subtitle: h.address,
+          address: h.address,
+          lat: h.lat,
+          lng: h.lng,
+        },
+      });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.s.title.localeCompare(b.s.title));
+  return scored.slice(0, 4).map((x) => x.s);
+}
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: {
+    osm_id?: number;
+    name?: string;
+    housenumber?: string;
+    street?: string;
+    city?: string;
+    state?: string;
+    postcode?: string;
+    country?: string;
+  };
+}
+
+export async function searchRemoteAddresses(
+  query: string,
+  signal?: AbortSignal
+): Promise<PlaceSuggestion[]> {
+  const q = query.trim();
+  if (q.length < 3) return [];
+
+  try {
+    const url = new URL('https://photon.komoot.io/api/');
+    url.searchParams.set('q', q);
+    url.searchParams.set('limit', '5');
+    url.searchParams.set('lang', 'en');
+
+    const res = await fetch(url.toString(), {
+      signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    const features = data.features || [];
+
+    const results: PlaceSuggestion[] = [];
+    const seen = new Set<string>();
+
+    for (const f of features) {
+      const coords = f.geometry?.coordinates;
+      const p = f.properties;
+      if (!coords || !p) continue;
+      const [lng, lat] = coords;
+
+      const streetLine = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
+      const regionLine = [p.city, p.state, p.postcode].filter(Boolean).join(', ').trim();
+      const fullAddress = [
+        p.name && p.name !== streetLine ? p.name : '',
+        streetLine,
+        regionLine,
+        p.country,
+      ]
+        .filter(Boolean)
+        .join(', ');
+
+      const title = p.name || streetLine || regionLine || q;
+      const subtitle =
+        (p.name && streetLine
+          ? [streetLine, regionLine, p.country].filter(Boolean).join(', ')
+          : [regionLine, p.country].filter(Boolean).join(', ')) || fullAddress;
+
+      const dedupKey = `${title}|${subtitle}`.toLowerCase();
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+
+      results.push({
+        key: `photon-${p.osm_id || results.length}-${lat.toFixed(4)}`,
+        title,
+        subtitle,
+        address: fullAddress || title,
+        lat,
+        lng,
+      });
+    }
+
+    return results;
+  } catch {
+    return [];
   }
 }
