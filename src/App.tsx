@@ -28,9 +28,11 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 import {
+  createId,
   formatDateRange,
   formatDayHeading,
   getTripDates,
+  toIsoDate,
 } from './lib/dates';
 import {
   clearShareHash,
@@ -220,6 +222,25 @@ export const App: React.FC = () => {
 
   const handleSaveItem = (item: ItineraryItem) => {
     const noun = CATEGORY_META[item.category].noun;
+    if (!activeTrip) {
+      const newTrip: Trip = {
+        id: createId('trip'),
+        title: item.title || 'New Trip',
+        destination: item.location?.name || item.location?.address || 'Upcoming Trip',
+        startDate: item.date,
+        endDate: item.date,
+        accent: 'vermilion',
+        items: [item],
+        updatedAt: new Date().toISOString(),
+      };
+      setTrips([newTrip]);
+      setActiveTripId(newTrip.id);
+      setSelectedDay('all');
+      setEditingItem(null);
+      setCreatingItemDefaults(null);
+      showToast(`Created trip with ${noun.toLowerCase()}`);
+      return;
+    }
     updateActiveTrip((trip) => {
       const exists = trip.items.some((i) => i.id === item.id);
       const nextItems = exists
@@ -255,6 +276,28 @@ export const App: React.FC = () => {
   };
 
   const handleImportItems = (newItems: ItineraryItem[]) => {
+    if (!activeTrip && newItems.length > 0) {
+      const dates = newItems.map((i) => i.date).sort();
+      const first = newItems[0];
+      const newTrip: Trip = {
+        id: createId('trip'),
+        title: first.title || 'New Trip',
+        destination: first.location?.name || 'Upcoming Trip',
+        startDate: dates[0],
+        endDate: dates[dates.length - 1],
+        accent: 'vermilion',
+        items: newItems,
+        updatedAt: new Date().toISOString(),
+      };
+      setTrips([newTrip]);
+      setActiveTripId(newTrip.id);
+      setSelectedDay('all');
+      setImportOpen(false);
+      showToast(
+        `Created trip with ${newItems.length} ${newItems.length === 1 ? 'item' : 'items'}`
+      );
+      return;
+    }
     updateActiveTrip((trip) => {
       let nextStart = trip.startDate;
       let nextEnd = trip.endDate;
@@ -271,7 +314,7 @@ export const App: React.FC = () => {
     });
     setImportOpen(false);
     showToast(
-      `Imported ${newItems.length} ${newItems.length === 1 ? 'stop' : 'stops'}`
+      `Imported ${newItems.length} ${newItems.length === 1 ? 'item' : 'items'}`
     );
   };
 
@@ -324,7 +367,9 @@ export const App: React.FC = () => {
   };
 
   const defaultAddDate =
-    selectedDay !== 'all' ? selectedDay : tripDates[0] || activeTrip?.startDate || '';
+    selectedDay !== 'all'
+      ? selectedDay
+      : tripDates[0] || activeTrip?.startDate || toIsoDate(new Date());
 
   return (
     <div className="app-shell">
@@ -596,24 +641,40 @@ export const App: React.FC = () => {
         {/* Workspace Content */}
         {!activeTrip ? (
           <main className="workspace-scroll">
-            <div className="workspace-inner" style={{ paddingTop: 80 }}>
+            <div className="workspace-inner" style={{ paddingTop: 72 }}>
               <BrandMark size={44} />
-              <h1 className="trip-title" style={{ marginTop: 20 }}>
-                Plan your next journey.
+              <h1 className="trip-title" style={{ marginTop: 22 }}>
+                Let&apos;s Plan Something!
               </h1>
-              <p className="trip-notes-line">
-                Create a trip to organize flights, trains, museum tickets, dining, and
-                hour-by-hour days.
+              <p className="trip-notes-line" style={{ fontSize: 16 }}>
+                Add a flight, train, or reservation to get started—or create a new trip.
               </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ marginTop: 24 }}
-                onClick={() => setTripModalState({ open: true })}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  marginTop: 28,
+                }}
               >
-                <Plus size={16} />
-                Create First Trip
-              </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setTripModalState({ open: true })}
+                >
+                  <Plus size={16} />
+                  Add a Trip
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() =>
+                    setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+                  }
+                >
+                  Add Flight or Reservation
+                </button>
+              </div>
             </div>
           </main>
         ) : viewMode === 'map' ? (
@@ -816,7 +877,7 @@ export const App: React.FC = () => {
       {tripModalState.open && (
         <TripModal
           initialTrip={tripModalState.trip}
-          canDelete={trips.length > 1}
+          canDelete={true}
           onSave={handleSaveTrip}
           onDelete={handleDeleteTrip}
           onClose={() => setTripModalState({ open: false })}
