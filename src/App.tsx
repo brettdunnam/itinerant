@@ -347,7 +347,7 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
     const metaTags = document.querySelectorAll('meta[name="theme-color"]');
     metaTags.forEach((tag) => {
-      tag.setAttribute('content', resolvedTheme === 'dark' ? '#131312' : '#FAFAF7');
+      tag.setAttribute('content', resolvedTheme === 'dark' ? '#131312' : '#FFFFFF');
     });
   }, [resolvedTheme]);
 

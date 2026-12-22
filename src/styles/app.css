@@ -4,20 +4,20 @@
    ========================================================================== */
 
 :root {
-  /* Light mode — Archival warm paper & carbon ink */
-  --bg-canvas: #fafaf7;
-  --bg-sidebar: #f2f1ec;
+  /* Light mode — Pure crisp true white & carbon ink */
+  --bg-canvas: #ffffff;
+  --bg-sidebar: #f7f7f7;
   --bg-surface: #ffffff;
-  --bg-subtle: #efeee8;
-  --bg-hover: rgba(17, 17, 16, 0.045);
-  --bg-active: rgba(17, 17, 16, 0.08);
-  --bg-bar: rgba(250, 250, 247, 0.88);
-  --bg-sheet: #fafaf7;
+  --bg-subtle: #f3f3f3;
+  --bg-hover: rgba(17, 17, 17, 0.045);
+  --bg-active: rgba(17, 17, 17, 0.08);
+  --bg-bar: #ffffff;
+  --bg-sheet: #ffffff;
 
-  --ink-primary: #121211;
-  --ink-secondary: #565550;
-  --ink-muted: #8a8881;
-  --ink-inverse: #fafaf7;
+  --ink-primary: #111111;
+  --ink-secondary: #555555;
+  --ink-muted: #8a8a8a;
+  --ink-inverse: #ffffff;
 
   --rule-structural: rgba(18, 18, 17, 0.1);
   --rule-faint: rgba(18, 18, 17, 0.06);
@@ -66,7 +66,7 @@ html[data-theme='dark'] {
   --bg-subtle: #242421;
   --bg-hover: rgba(243, 242, 236, 0.06);
   --bg-active: rgba(243, 242, 236, 0.11);
-  --bg-bar: rgba(19, 19, 18, 0.88);
+  --bg-bar: #131312;
   --bg-sheet: #1a1a18;
 
   --ink-primary: #f3f2ec;
@@ -364,8 +364,6 @@ a {
   justify-content: space-between;
   gap: 12px;
   background: var(--bg-bar);
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
   border-bottom: 1px solid var(--rule-faint);
   flex-shrink: 0;
   z-index: 20;
@@ -1446,8 +1444,6 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     height: calc(var(--mobile-tab-height) + var(--safe-bottom));
     padding-bottom: var(--safe-bottom);
     background: var(--bg-bar);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
     border-top: 1px solid var(--rule-structural);
     z-index: 1200;
   }
