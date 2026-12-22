@@ -39,8 +39,22 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   onDelete,
   onClose,
 }) => {
+  const parseRouteFromTitle = (t?: string): [string, string] => {
+    if (!t) return ['', ''];
+    const parts = t.split(/\s*(?:→|->)\s*/);
+    return parts.length === 2 ? [parts[0].trim(), parts[1].trim()] : ['', ''];
+  };
+
+  const [initDep, initDest] = parseRouteFromTitle(initialItem?.title);
+
   const [category, setCategory] = useState<ItemCategory>(
     initialItem?.category || 'activity'
+  );
+  const [departureCity, setDepartureCity] = useState(
+    initialItem?.location?.name || initDep
+  );
+  const [destinationCity, setDestinationCity] = useState(
+    initialItem?.arrivalLocation?.name || initDest
   );
   const [title, setTitle] = useState(initialItem?.title || '');
   const [subtitle, setSubtitle] = useState(initialItem?.subtitle || '');
@@ -78,16 +92,46 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const isTransitMode =
+      category === 'flight' || category === 'train' || category === 'bus';
+    const dep = departureCity.trim();
+    const dest = destinationCity.trim();
+    const derivedTitle =
+      title.trim() ||
+      (isTransitMode && dep && dest
+        ? `${dep} → ${dest}`
+        : isTransitMode && (dep || dest)
+          ? dep || dest
+          : '');
 
+    if (!derivedTitle) return;
+
+    const primaryAddress =
+      address.trim() || (isTransitMode ? dep || dest : '');
     let finalLat = lat;
     let finalLng = lng;
-    if (address.trim() && (finalLat === undefined || finalLng === undefined)) {
-      const quick = await geocodeAddress(address.trim());
+    if (primaryAddress && (finalLat === undefined || finalLng === undefined)) {
+      const quick = await geocodeAddress(primaryAddress);
       if (quick) {
         finalLat = quick.lat;
         finalLng = quick.lng;
       }
+    }
+
+    let arrivalLoc = initialItem?.arrivalLocation;
+    if (isTransitMode && dest) {
+      let arrLat = arrivalLoc?.address === dest ? arrivalLoc.lat : undefined;
+      let arrLng = arrivalLoc?.address === dest ? arrivalLoc.lng : undefined;
+      if (arrLat === undefined || arrLng === undefined) {
+        const arrCoords = await geocodeAddress(dest);
+        if (arrCoords) {
+          arrLat = arrCoords.lat;
+          arrLng = arrCoords.lng;
+        }
+      }
+      arrivalLoc = { name: dest, address: dest, lat: arrLat, lng: arrLng };
+    } else if (!isTransitMode) {
+      arrivalLoc = undefined;
     }
 
     const item: ItineraryItem = {
@@ -96,20 +140,21 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       startTime: startTime || '09:00',
       endTime: endTime || undefined,
       category,
-      title: title.trim(),
+      title: derivedTitle,
       subtitle: subtitle.trim() || undefined,
       confirmationCode: confirmationCode.trim().toUpperCase() || undefined,
       gateOrPlatform: gateOrPlatform.trim() || undefined,
       seat: seat.trim() || undefined,
       notes: notes.trim() || undefined,
-      location: address.trim()
+      location: primaryAddress
         ? {
-            name: title.trim(),
-            address: address.trim(),
+            name: (isTransitMode && dep) || derivedTitle,
+            address: primaryAddress,
             lat: finalLat,
             lng: finalLng,
           }
         : undefined,
+      arrivalLocation: arrivalLoc,
     };
 
     onSave(item);
@@ -157,33 +202,78 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               </div>
 
-              <div className="field">
-                <label className="field-label" htmlFor="item-title">
-                  Title
-                </label>
-                <input
-                  id="item-title"
-                  className="field-input"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    category === 'flight'
-                      ? 'SFO → HND'
-                      : category === 'train'
-                        ? 'Tokyo → Kyoto'
-                        : category === 'bus'
-                          ? 'Airport Express Bus'
-                          : category === 'stay'
-                            ? 'Hotel Check-in'
-                            : category === 'dining'
-                              ? 'Dinner at Monk'
-                              : category === 'ticket'
-                                ? 'Nezu Museum'
-                                : 'Morning Walk'
-                  }
-                  required
-                />
-              </div>
+              {isTransit ? (
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-departure">
+                      {category === 'flight'
+                        ? 'Departure City / Airport'
+                        : 'Departure City / Station'}
+                    </label>
+                    <input
+                      id="item-departure"
+                      className="field-input"
+                      value={departureCity}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDepartureCity(val);
+                        if (val.trim() && destinationCity.trim()) {
+                          setTitle(`${val.trim()} → ${destinationCity.trim()}`);
+                        }
+                      }}
+                      placeholder={
+                        category === 'flight' ? 'Seattle (SEA)' : 'Tokyo Station'
+                      }
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-destination">
+                      {category === 'flight'
+                        ? 'Destination City / Airport'
+                        : 'Destination City / Station'}
+                    </label>
+                    <input
+                      id="item-destination"
+                      className="field-input"
+                      value={destinationCity}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDestinationCity(val);
+                        if (departureCity.trim() && val.trim()) {
+                          setTitle(`${departureCity.trim()} → ${val.trim()}`);
+                        }
+                      }}
+                      placeholder={
+                        category === 'flight' ? 'Tokyo (HND)' : 'Kyoto Station'
+                      }
+                      required
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="field">
+                  <label className="field-label" htmlFor="item-title">
+                    Title
+                  </label>
+                  <input
+                    id="item-title"
+                    className="field-input"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={
+                      category === 'stay'
+                        ? 'Hotel Check-in'
+                        : category === 'dining'
+                          ? 'Dinner at Monk'
+                          : category === 'ticket'
+                            ? 'Nezu Museum'
+                            : 'Morning Walk'
+                    }
+                    required
+                  />
+                </div>
+              )}
 
               <div className="field">
                 <label className="field-label" htmlFor="item-subtitle">
