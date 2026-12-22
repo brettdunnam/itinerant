@@ -60,11 +60,12 @@ const MONTHS: Record<string, number> = {
 };
 
 const AIRLINES = [
-  "Delta", "United", "American Airlines", "Southwest", "JetBlue", "Alaska Airlines",
-  "British Airways", "Air France", "Lufthansa", "KLM", "ANA", "All Nippon",
-  "Japan Airlines", "JAL", "Emirates", "Qatar Airways", "Singapore Airlines",
-  "Qantas", "Air Canada", "Swiss", "Iberia", "TAP Air Portugal", "Virgin Atlantic",
-  "Ryanair", "EasyJet", "Turkish Airlines", "Korean Air", "Cathay Pacific",
+  "Alaska Airlines", "Alaska", "Delta", "United", "American Airlines",
+  "Southwest", "JetBlue", "British Airways", "Air France", "Lufthansa",
+  "KLM", "ANA", "All Nippon", "Japan Airlines", "JAL", "Emirates",
+  "Qatar Airways", "Singapore Airlines", "Qantas", "Air Canada", "Swiss",
+  "Iberia", "TAP Air Portugal", "Virgin Atlantic", "Ryanair", "EasyJet",
+  "Turkish Airlines", "Korean Air", "Cathay Pacific", "Hawaiian Airlines",
 ];
 
 const TRAIN_OPERATORS = [
@@ -79,6 +80,16 @@ const BUS_OPERATORS = [
   "Rede Expressos", "BlaBlaCar Bus", "Peter Pan", "Willer Express", "Airport Limousine",
 ];
 
+const NON_AIRPORT_CODES = new Set([
+  "THE", "AND", "FOR", "YOU", "ARE", "ALL", "OUT", "OUR", "NOT", "GET",
+  "HAS", "CAN", "MAY", "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN",
+  "JAN", "FEB", "MAR", "APR", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV",
+  "DEC", "EST", "PST", "CST", "MST", "PDT", "EDT", "CDT", "MDT", "UTC",
+  "GMT", "USD", "EUR", "GBP", "JPY", "NON", "VIA", "AIR", "FLT", "PNR",
+  "APP", "COM", "NET", "ORG", "FWD", "ADD", "NEW", "DAY", "ONE", "TWO",
+  "AIA", "LLC", "INC", "TEL", "FAX", "WEB", "PDF", "ICS", "VIP", "TSA",
+]);
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -87,12 +98,13 @@ function stripHtml(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6])[^>]*>/gi, "\n")
+    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/td|\/th)[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
+    .replace(/&#8594;|&rarr;/gi, " → ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n")
     .trim();
@@ -107,7 +119,6 @@ function extractInboundToken(toHeader: string): string | null {
   const bare = extractBareEmail(toHeader);
   const [local] = bare.split("@");
   if (!local) return null;
-  // Support plans+<token>@domain.app OR <8-char-token>@domain.app
   const plusIdx = local.indexOf("+");
   if (plusIdx !== -1) {
     const tag = local.slice(plusIdx + 1).trim();
@@ -147,54 +158,61 @@ function extractAllTimes(text: string): string[] {
   return times;
 }
 
-function extractDate(text: string, fallbackDate: string): string {
-  const fallbackYear = parseInt(fallbackDate.slice(0, 4), 10) || new Date().getFullYear();
+function extractAllDates(text: string, fallbackYear: number): string[] {
+  const results: Array<{ index: number; iso: string }> = [];
 
-  const iso = text.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
-  if (iso) return `${iso[1]}-${pad2(Number(iso[2]))}-${pad2(Number(iso[3]))}`;
-
-  const mdy = text.match(
-    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/i
-  );
-  if (mdy) {
-    const month = MONTHS[mdy[1].toLowerCase().replace(/\.$/, "")];
-    const day = Number(mdy[2]);
-    const year = mdy[3] ? Number(mdy[3]) : fallbackYear;
-    if (month && day >= 1 && day <= 31) return `${year}-${pad2(month)}-${pad2(day)}`;
+  // ISO: 2026-10-14
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/g)) {
+    results.push({
+      index: m.index ?? 0,
+      iso: `${m[1]}-${pad2(Number(m[2]))}-${pad2(Number(m[3]))}`,
+    });
   }
 
-  const dmy = text.match(
-    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:,?\s+(20\d{2}))?\b/i
-  );
-  if (dmy) {
-    const day = Number(dmy[1]);
-    const month = MONTHS[dmy[2].toLowerCase().replace(/\.$/, "")];
-    const year = dmy[3] ? Number(dmy[3]) : fallbackYear;
-    if (month && day >= 1 && day <= 31) return `${year}-${pad2(month)}-${pad2(day)}`;
-  }
-
-  const slash = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2}|\d{2})\b/);
-  if (slash) {
-    const a = Number(slash[1]);
-    const b = Number(slash[2]);
-    let y = Number(slash[3]);
-    if (y < 100) y += 2000;
-    const month = a <= 12 ? a : b;
-    const day = a <= 12 ? b : a;
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${y}-${pad2(month)}-${pad2(day)}`;
+  // Month DD, YYYY or Month DD
+  const mdyRegex =
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/gi;
+  for (const m of text.matchAll(mdyRegex)) {
+    const month = MONTHS[m[1].toLowerCase().replace(/\.$/, "")];
+    const day = Number(m[2]);
+    const year = m[3] ? Number(m[3]) : fallbackYear;
+    if (month && day >= 1 && day <= 31) {
+      results.push({ index: m.index ?? 0, iso: `${year}-${pad2(month)}-${pad2(day)}` });
     }
   }
 
-  return fallbackDate;
+  // DD Month YYYY
+  const dmyRegex =
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:,?\s+(20\d{2}))?\b/gi;
+  for (const m of text.matchAll(dmyRegex)) {
+    const day = Number(m[1]);
+    const month = MONTHS[m[2].toLowerCase().replace(/\.$/, "")];
+    const year = m[3] ? Number(m[3]) : fallbackYear;
+    if (month && day >= 1 && day <= 31) {
+      results.push({ index: m.index ?? 0, iso: `${year}-${pad2(month)}-${pad2(day)}` });
+    }
+  }
+
+  // MM/DD/YYYY
+  for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/g)) {
+    const month = Number(m[1]);
+    const day = Number(m[2]);
+    const year = Number(m[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      results.push({ index: m.index ?? 0, iso: `${year}-${pad2(month)}-${pad2(day)}` });
+    }
+  }
+
+  results.sort((a, b) => a.index - b.index);
+  return results.map((r) => r.iso);
 }
 
 function detectCategory(text: string): ItemCategory {
   const lower = text.toLowerCase();
   if (
-    /\b(flight|boarding pass|gate\s+[a-z]?\d+|terminal\s+\d|airlines?|airways)\b/i.test(text) ||
+    /\b(flight|boarding pass|gate\s+[a-z]?\d+|terminal\s+\d|airlines?|airways|confirmation code)\b/i.test(text) ||
     AIRLINES.some((a) => lower.includes(a.toLowerCase())) ||
-    /\b[A-Z]{3}\s*(?:→|->|to|-)\s*[A-Z]{3}\b/.test(text)
+    /\b[A-Z]{3}\s*(?:→|->|to)\s*[A-Z]{3}\b/.test(text)
   ) {
     return "flight";
   }
@@ -252,7 +270,7 @@ function parseIcsEvents(icsList: string[]): ItineraryItem[] {
 
       const combined = `${summary}\n${locationStr || ""}\n${description || ""}`;
       const category = detectCategory(combined);
-      const codeMatch = combined.match(/(?:confirmation|booking\s*(?:ref|code|#)|pnr|order\s*#?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,16})\b/i);
+      const codeMatch = combined.match(/(?:confirmation(?:\s*code)?|booking\s*(?:ref|code|#)|pnr|order\s*#?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,16})\b/i);
 
       items.push({
         id: `item_${crypto.randomUUID().slice(0, 10)}`,
@@ -270,18 +288,148 @@ function parseIcsEvents(icsList: string[]): ItineraryItem[] {
   return items;
 }
 
+function extractFlightSegments(
+  text: string,
+  carrier: string | undefined,
+  confirmationCode: string | undefined,
+  fallbackYear: number
+): ItineraryItem[] {
+  const segments: ItineraryItem[] = [];
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  // Strategy 1: Match airport-to-airport pairs like "Seattle (SEA) ... Chicago (ORD)" or "SEA -> ORD" or "Flight 1 ... Flight 2"
+  const pairRegex =
+    /(?:([A-Za-z][A-Za-z .'-]{1,28})\s*\(([A-Z]{3})\)|\b([A-Z]{3})\b)\s*(?:→|->|–|-|\bto\b)\s*(?:([A-Za-z][A-Za-z .'-]{1,28})\s*\(([A-Z]{3})\)|\b([A-Z]{3})\b)/g;
+
+  const matches = Array.from(text.matchAll(pairRegex)).filter((m) => {
+    const c1 = m[2] || m[3];
+    const c2 = m[5] || m[6];
+    return (
+      c1 &&
+      c2 &&
+      c1 !== c2 &&
+      !NON_AIRPORT_CODES.has(c1) &&
+      !NON_AIRPORT_CODES.has(c2)
+    );
+  });
+
+  if (matches.length > 0) {
+    matches.forEach((m, idx) => {
+      const depCode = (m[2] || m[3])!;
+      const destCode = (m[5] || m[6])!;
+      const depLabel = m[1] ? `${m[1].trim()} (${depCode})` : depCode;
+      const destLabel = m[4] ? `${m[4].trim()} (${destCode})` : destCode;
+
+      const startPos = Math.max(0, (m.index ?? 0) - 220);
+      const nextMatchPos = matches[idx + 1]?.index ?? text.length;
+      const endPos = Math.min(nextMatchPos, (m.index ?? 0) + 450);
+      const windowText = text.slice(startPos, endPos);
+
+      const dates = extractAllDates(windowText, fallbackYear);
+      const times = extractAllTimes(windowText);
+      const fnMatch = windowText.match(
+        /\b(?:flight\s*#?\s*|Alaska\s+|Delta\s+|United\s+|American\s+)?([A-Z]{2}\s?\d{1,4}|\bFlight\s+\d{1,4})\b/i
+      );
+      const seatMatch = windowText.match(/\b(?:seat(?:s)?)\s*[:#]?\s*([0-9]{1,3}[A-K])\b/i);
+
+      const routeNumber = fnMatch?.[1]?.replace(/\s+/g, " ");
+      const subtitle = [carrier, routeNumber].filter(Boolean).join(" · ") || undefined;
+
+      segments.push({
+        id: `item_${crypto.randomUUID().slice(0, 10)}`,
+        date: dates[0] || todayIso,
+        startTime: times[0] || "09:00",
+        endTime: times[1] && times[1] !== times[0] ? times[1] : undefined,
+        category: "flight",
+        title: `${depLabel} → ${destLabel}`,
+        subtitle,
+        carrier,
+        routeNumber,
+        confirmationCode,
+        seat: seatMatch?.[1]?.toUpperCase(),
+        location: { name: depLabel, address: `${depLabel} Airport` },
+        arrivalLocation: { name: destLabel, address: `${destLabel} Airport` },
+      });
+    });
+    return segments;
+  }
+
+  // Strategy 2: Match repeated "Flight <number>" blocks (very common in Alaska / Delta / United HTML emails)
+  const flightBlockRegex =
+    /(?:^|\n)[^\n]{0,40}\b(?:Flight\s+#?|Alaska\s+|AS\s*|DL\s*|UA\s*|AA\s*)(\d{2,4})\b/gi;
+  const blockMatches = Array.from(text.matchAll(flightBlockRegex));
+
+  if (blockMatches.length >= 2) {
+    blockMatches.forEach((bm, idx) => {
+      const startPos = Math.max(0, (bm.index ?? 0) - 160);
+      const endPos = blockMatches[idx + 1]?.index ?? Math.min(text.length, startPos + 600);
+      const chunk = text.slice(startPos, endPos);
+
+      const dates = extractAllDates(chunk, fallbackYear);
+      const times = extractAllTimes(chunk);
+      const iataMatches = Array.from(chunk.matchAll(/\(([A-Z]{3})\)|\b([A-Z]{3})\b/g))
+        .map((x) => x[1] || x[2])
+        .filter((c) => c && !NON_AIRPORT_CODES.has(c));
+
+      const uniqueCodes: string[] = [];
+      for (const c of iataMatches) {
+        if (uniqueCodes[uniqueCodes.length - 1] !== c) uniqueCodes.push(c);
+      }
+
+      const dep = uniqueCodes[0];
+      const dest = uniqueCodes[1];
+      if (!dep && !dest && dates.length === 0) return;
+
+      const routeNumber = `Flight ${bm[1]}`;
+      segments.push({
+        id: `item_${crypto.randomUUID().slice(0, 10)}`,
+        date: dates[0] || todayIso,
+        startTime: times[0] || "09:00",
+        endTime: times[1] && times[1] !== times[0] ? times[1] : undefined,
+        category: "flight",
+        title: dep && dest ? `${dep} → ${dest}` : `${carrier || "Flight"} ${bm[1]}`,
+        subtitle: [carrier, routeNumber].filter(Boolean).join(" · "),
+        carrier,
+        routeNumber,
+        confirmationCode,
+        location: dep ? { name: dep, address: `${dep} Airport` } : undefined,
+        arrivalLocation: dest ? { name: dest, address: `${dest} Airport` } : undefined,
+      });
+    });
+    if (segments.length > 0) return segments;
+  }
+
+  return [];
+}
+
 function parseEmailBody(subject: string, body: string): ItineraryItem[] {
   const combined = `${subject}\n${body}`.trim();
   if (!combined) return [];
 
   const todayIso = new Date().toISOString().slice(0, 10);
+  const fallbackYear = Number(todayIso.slice(0, 4));
   const category = detectCategory(combined);
-  const date = extractDate(combined, todayIso);
+  const lower = combined.toLowerCase();
+
+  const codeMatch = combined.match(
+    /(?:confirmation(?:\s*code|\s*#|\s*number)?|booking\s*(?:ref(?:erence)?|code|id|#)|record\s*locator|pnr|reservation\s*(?:#|number|code|id)|order\s*(?:#|number|id))\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,16})\b/i
+  );
+  const confirmationCode = codeMatch?.[1]?.toUpperCase();
+
+  if (category === "flight") {
+    const carrier = AIRLINES.find((a) => lower.includes(a.toLowerCase()));
+    const multiLegs = extractFlightSegments(combined, carrier, confirmationCode, fallbackYear);
+    if (multiLegs.length > 0) {
+      return multiLegs;
+    }
+  }
+
+  const dates = extractAllDates(combined, fallbackYear);
+  const date = dates[0] || todayIso;
   const times = extractAllTimes(combined);
   const startTime = times[0] || (category === "stay" ? "15:00" : "10:00");
   const endTime = times.length >= 2 && times[1] !== times[0] ? times[1] : undefined;
 
-  const lower = combined.toLowerCase();
   let carrier: string | undefined;
   let routeNumber: string | undefined;
   if (category === "flight") {
@@ -298,18 +446,14 @@ function parseEmailBody(subject: string, body: string): ItineraryItem[] {
 
   let title = subject.replace(/^(?:fwd?|re)\s*:\s*/gi, "").trim();
   const iataRoute = combined.match(/\b([A-Z]{3})\s*(?:→|->|–|-|to)\s*([A-Z]{3})\b/);
-  if (category === "flight" && iataRoute) {
+  if (category === "flight" && iataRoute && !NON_AIRPORT_CODES.has(iataRoute[1]) && !NON_AIRPORT_CODES.has(iataRoute[2])) {
     title = `${iataRoute[1]} → ${iataRoute[2]}`;
   } else if (!title) {
     title = [carrier, routeNumber].filter(Boolean).join(" ") || "Imported Booking";
   }
 
-  const codeMatch = combined.match(
-    /(?:confirmation|booking\s*(?:ref(?:erence)?|code|id|#)|record\s*locator|pnr|reservation\s*(?:#|number|code|id)|order\s*(?:#|number|id))\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,16})\b/i
-  );
   const seatMatch = combined.match(/\b(?:seat(?:s)?)\s*[:#]?\s*([0-9]{1,3}[A-K]|[A-Z]?\d{1,3})\b/i);
   const addrMatch = combined.match(/(?:address|location|venue|station)\s*:\s*([^\n\r]+)/i);
-
   const subtitle = [carrier, routeNumber].filter(Boolean).join(" · ") || undefined;
 
   return [
@@ -323,7 +467,7 @@ function parseEmailBody(subject: string, body: string): ItineraryItem[] {
       subtitle,
       carrier,
       routeNumber,
-      confirmationCode: codeMatch?.[1]?.toUpperCase(),
+      confirmationCode,
       seat: seatMatch?.[1]?.toUpperCase(),
       location: addrMatch?.[1]
         ? { name: title.slice(0, 60), address: addrMatch[1].trim() }
@@ -341,7 +485,7 @@ async function geocodeAddress(query: string): Promise<{ lat: number; lng: number
     const res = await fetch(url.toString(), {
       headers: {
         Accept: "application/json",
-        "User-Agent": "ItinerantPWA/1.0 (https://brettdunnam.app)",
+        "User-Agent": "ItinerantPWA/1.0 (https://itinerant.brettdunnam.app)",
       },
     });
     if (!res.ok) return null;
@@ -376,8 +520,8 @@ Deno.serve(async (req: Request) => {
     return new Response("Method Not Allowed", { status: 405 });
   }
 
-  const expectedSecret = Deno.env.get("INBOUND_WEBHOOK_SECRET");
-  const providedSecret = req.headers.get("x-inbound-secret") || "";
+  const expectedSecret = (Deno.env.get("INBOUND_WEBHOOK_SECRET") || "").trim();
+  const providedSecret = (req.headers.get("x-inbound-secret") || "").trim();
   if (!expectedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -399,7 +543,6 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(supabaseUrl, serviceKey);
 
-  // 1. Identify the user via inbound token in `to` OR fallback to `from` email
   const token = extractInboundToken(payload.to || "");
   const senderEmail = extractBareEmail(payload.from || "");
 
@@ -429,7 +572,6 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  // 2. Parse calendar attachments first; fall back to plain text / stripped HTML
   const subject = (payload.subject || "").trim();
   const textBody = (payload.text || "").trim() || stripHtml(payload.html || "");
 
@@ -442,8 +584,8 @@ Deno.serve(async (req: Request) => {
     parsedItems = parseEmailBody(subject, textBody);
   }
 
-  // 3. Best-effort geocode for first 3 items with addresses
-  for (const item of parsedItems.slice(0, 3)) {
+  // Geocode up to 4 locations best-effort
+  for (const item of parsedItems.slice(0, 4)) {
     if (item.location?.address && item.location.lat === undefined) {
       const coords = await geocodeAddress(item.location.address);
       if (coords) {
@@ -452,21 +594,22 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 4. Find matching trip by date window (±2 days) or create a new trip
+  // Determine full date span across all parsed items
+  const allDates = parsedItems.map((i) => i.date).filter(Boolean).sort();
+  const firstDate = allDates[0] || new Date().toISOString().slice(0, 10);
+  const lastDate = allDates[allDates.length - 1] || firstDate;
+
   const { data: userTrips } = await supabase
     .from("trips")
     .select("*")
     .eq("user_id", userId)
     .order("start_date", { ascending: true });
 
-  const firstDate = parsedItems[0]?.date || new Date().toISOString().slice(0, 10);
-  const lastDate =
-    parsedItems.map((i) => i.date).sort().at(-1) || firstDate;
-
-  let matchedTrip = (userTrips || []).find((t) => {
+  // Match an existing trip if its date range overlaps [firstDate - 2d, lastDate + 2d]
+  const matchedTrip = (userTrips || []).find((t) => {
     const windowStart = addDaysIso(t.start_date, -2);
     const windowEnd = addDaysIso(t.end_date, 2);
-    return firstDate >= windowStart && firstDate <= windowEnd;
+    return firstDate <= windowEnd && lastDate >= windowStart;
   });
 
   let targetTripId: string;
@@ -476,16 +619,13 @@ Deno.serve(async (req: Request) => {
       ? matchedTrip.items
       : [];
 
-    // Deduplicate by confirmationCode + date + startTime
     const freshItems = parsedItems.filter(
       (candidate) =>
         !existingItems.some(
           (ex) =>
             ex.date === candidate.date &&
             ex.startTime === candidate.startTime &&
-            ((candidate.confirmationCode &&
-              ex.confirmationCode === candidate.confirmationCode) ||
-              ex.title === candidate.title)
+            ex.title === candidate.title
         )
     );
 
@@ -506,17 +646,18 @@ Deno.serve(async (req: Request) => {
       .eq("id", targetTripId);
   } else {
     targetTripId = `trip_${crypto.randomUUID().slice(0, 10)}`;
-    const tripTitle = parsedItems[0]?.title || "Email Import Trip";
-    const destination =
-      parsedItems[0]?.location?.name ||
-      parsedItems[0]?.location?.address ||
-      "Upcoming Trip";
+    const first = parsedItems[0];
+    const destName =
+      first?.arrivalLocation?.name ||
+      first?.location?.name ||
+      first?.title ||
+      "New Trip";
 
     await supabase.from("trips").insert({
       user_id: userId,
       id: targetTripId,
-      title: tripTitle.slice(0, 60),
-      destination: destination.slice(0, 60),
+      title: destName.slice(0, 60),
+      destination: destName.slice(0, 60),
       start_date: firstDate,
       end_date: lastDate,
       accent: "vermilion",
@@ -525,7 +666,6 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  // 5. Record audit entry in inbound_emails
   await supabase.from("inbound_emails").insert({
     user_id: userId,
     from_address: senderEmail || payload.from || "unknown",
