@@ -251,9 +251,14 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         </div>
 
         <div className="sheet-footer">
-          <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-            Local-first PWA · Offline ready
-          </span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ padding: '6px 10px', fontSize: 12.5 }}
+            onClick={() => window.location.reload()}
+          >
+            Reload App
+          </button>
           <button type="button" className="btn btn-primary" onClick={onClose}>
             Done
           </button>

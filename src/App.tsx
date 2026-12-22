@@ -10,6 +10,7 @@ import {
   Moon,
   Pencil,
   Plus,
+  RefreshCw,
   Share2,
   SlidersHorizontal,
   Smartphone,
@@ -116,6 +117,11 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const pullStartYRef = useRef<number | null>(null);
+  const scrollContainerRef = useRef<HTMLElement | null>(null);
   const tripsRef = useRef<Trip[]>(trips);
   tripsRef.current = trips;
 
@@ -227,6 +233,110 @@ export const App: React.FC = () => {
       supabase.removeChannel(channel);
     };
   }, [user, pullCloudTrips]);
+
+  // Listen for Service Worker updates & auto-sync on app resume (great for iPhone Home Screen PWA)
+  useEffect(() => {
+    const checkForAppUpdate = async () => {
+      if (!('serviceWorker' in navigator)) return;
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) return;
+        if (reg.waiting) setUpdateReady(true);
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              setUpdateReady(true);
+            }
+          });
+        });
+        await reg.update();
+      } catch {
+        // Ignore offline SW update check errors
+      }
+    };
+
+    void checkForAppUpdate();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkForAppUpdate();
+        if (user) {
+          void pullCloudTrips(user.id);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [user, pullCloudTrips]);
+
+  const handleManualRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+
+    let hasSwUpdate = false;
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update();
+          if (reg.waiting || reg.installing) {
+            hasSwUpdate = true;
+          }
+        }
+      } catch {
+        // Offline or SW unavailable
+      }
+    }
+
+    if (hasSwUpdate) {
+      window.location.reload();
+      return;
+    }
+
+    if (user) {
+      await pullCloudTrips(user.id);
+      setRefreshing(false);
+      showToast('Synced & up to date');
+    } else {
+      window.location.reload();
+    }
+  }, [refreshing, user, pullCloudTrips]);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    const el = scrollContainerRef.current;
+    if (!el || el.scrollTop > 0) {
+      pullStartYRef.current = null;
+      return;
+    }
+    pullStartYRef.current = e.touches[0].clientY;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    if (pullStartYRef.current === null) return;
+    const el = scrollContainerRef.current;
+    if (!el || el.scrollTop > 0) {
+      pullStartYRef.current = null;
+      setPullDistance(0);
+      return;
+    }
+    const delta = e.touches[0].clientY - pullStartYRef.current;
+    if (delta > 6) {
+      const damped = Math.min(76, Math.round((delta - 6) * 0.48));
+      setPullDistance(damped);
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullDistance >= 52) {
+      void handleManualRefresh();
+    }
+    pullStartYRef.current = null;
+    setPullDistance(0);
+  };
 
   useEffect(() => {
     saveSettings(settings);
@@ -624,6 +734,26 @@ export const App: React.FC = () => {
 
       {/* Main Workspace */}
       <div className="main-area">
+        {/* New App Version Ready Banner */}
+        {updateReady && (
+          <div className="banner-bar">
+            <span>A newer version of Itinerant is ready.</span>
+            <button
+              type="button"
+              className="btn"
+              style={{
+                background: 'var(--bg-canvas)',
+                color: 'var(--ink-primary)',
+                padding: '6px 12px',
+                fontSize: 12.5,
+              }}
+              onClick={() => window.location.reload()}
+            >
+              Reload Now
+            </button>
+          </div>
+        )}
+
         {/* Shared Trip Banner */}
         {incomingSharedTrip && (
           <div className="banner-bar">
@@ -734,6 +864,16 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="icon-btn"
+              onClick={() => void handleManualRefresh()}
+              aria-label="Refresh and sync"
+              title="Refresh & Sync"
+              disabled={refreshing || syncing}
+            >
+              <RefreshCw size={17} className={refreshing || syncing ? 'spin' : ''} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn topbar-desktop-only"
               onClick={() => setSettingsOpen(true)}
               aria-label="Share and transfer"
               title="Share & Transfer"
@@ -808,7 +948,29 @@ export const App: React.FC = () => {
             onUpdateItemCoords={handleUpdateItemCoords}
           />
         ) : (
-          <main className="workspace-scroll">
+          <main
+            ref={scrollContainerRef}
+            className="workspace-scroll"
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          >
+            <div
+              className="ptr-indicator"
+              style={{
+                height: refreshing ? 44 : pullDistance,
+                opacity: refreshing || pullDistance > 8 ? 1 : 0,
+              }}
+            >
+              <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
+              <span>
+                {refreshing
+                  ? 'Refreshing…'
+                  : pullDistance >= 52
+                    ? 'Release to refresh'
+                    : 'Pull to refresh'}
+              </span>
+            </div>
             <div className="workspace-inner">
               {/* Editorial Trip Header */}
               <header className="trip-hero">
