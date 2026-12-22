@@ -1,4 +1,4 @@
-const CACHE_NAME = 'itinerant-v7';
+const CACHE_NAME = 'itinerant-v8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -64,11 +64,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Map tiles (Carto / OSM): cache-first for offline map viewing
-  if (
-    url.hostname.includes('basemaps.cartocdn.com') ||
-    url.hostname.includes('tile.openstreetmap.org')
-  ) {
+  // OpenFreeMap vector tiles & styles: cache-first for fast repeat viewing
+  if (url.hostname.includes('tiles.openfreemap.org')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

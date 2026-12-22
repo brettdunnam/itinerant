@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import maplibregl, {
+  type ExpressionSpecification,
+  type StyleSpecification,
+} from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
@@ -15,6 +18,56 @@ interface MapViewProps {
   settings: AppSettings;
   onEditItem: (item: ItineraryItem) => void;
   onUpdateItemCoords: (itemId: string, lat: number, lng: number) => void;
+}
+
+const STYLE_URLS = {
+  light: 'https://tiles.openfreemap.org/styles/bright',
+  dark: 'https://tiles.openfreemap.org/styles/fiord',
+} as const;
+
+const ENGLISH_TEXT_EXPR: ExpressionSpecification = [
+  'coalesce',
+  ['get', 'name:en'],
+  ['get', 'name_en'],
+  ['get', 'name:latin'],
+  '',
+];
+
+const styleCache: Partial<Record<'light' | 'dark', StyleSpecification>> = {};
+
+async function loadEnglishStyle(
+  theme: 'light' | 'dark'
+): Promise<StyleSpecification> {
+  if (styleCache[theme]) return styleCache[theme]!;
+
+  const res = await fetch(STYLE_URLS[theme]);
+  if (!res.ok) throw new Error('Failed to load map style');
+  const style = (await res.json()) as StyleSpecification;
+
+  const layers = (style.layers || [])
+    // Remove dashed ferry lines in oceans for clean water presentation
+    .filter((layer) => !layer.id.toLowerCase().includes('ferry'))
+    .map((layer) => {
+      if (
+        layer.type === 'symbol' &&
+        layer.layout &&
+        'text-field' in layer.layout &&
+        !layer.id.includes('shield')
+      ) {
+        return {
+          ...layer,
+          layout: {
+            ...layer.layout,
+            'text-field': ENGLISH_TEXT_EXPR,
+          },
+        };
+      }
+      return layer;
+    });
+
+  const processed: StyleSpecification = { ...style, layers };
+  styleCache[theme] = processed;
+  return processed;
 }
 
 function getPinHex(category: ItemCategory, dark: boolean): string {
@@ -35,6 +88,9 @@ function getPinHex(category: ItemCategory, dark: boolean): string {
   }
 }
 
+const ROUTE_SOURCE_ID = 'itinerant-route-source';
+const ROUTE_LAYER_ID = 'itinerant-route-layer';
+
 export const MapView: React.FC<MapViewProps> = ({
   tripDates,
   selectedDay,
@@ -46,13 +102,13 @@ export const MapView: React.FC<MapViewProps> = ({
   onUpdateItemCoords,
 }) => {
   const mapElRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const markerByIdRef = useRef<Map<string, L.Marker>>(new Map());
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const styleLoadedRef = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [geocoding, setGeocoding] = useState(false);
+  const [styleVersion, setStyleVersion] = useState(0);
 
   const filteredItems = useMemo(() => {
     const list =
@@ -79,56 +135,78 @@ export const MapView: React.FC<MapViewProps> = ({
     [filteredItems]
   );
 
-  // Initialize Leaflet map once
+  // Initialize MapLibre GL map once
   useEffect(() => {
     if (!mapElRef.current || mapRef.current) return;
+    let cancelled = false;
 
-    const map = L.map(mapElRef.current, {
-      zoomControl: true,
-      attributionControl: true,
-    }).setView([35.6762, 139.6503], 12);
+    const map = new maplibregl.Map({
+      container: mapElRef.current,
+      center: [139.72, 35.67],
+      zoom: 11,
+      attributionControl: { compact: true },
+    });
 
-    const markersLayer = L.layerGroup().addTo(map);
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+    map.on('style.load', () => {
+      styleLoadedRef.current = true;
+      setStyleVersion((v) => v + 1);
+    });
 
     mapRef.current = map;
-    markersLayerRef.current = markersLayer;
 
-    // Ensure accurate sizing after layout settles
-    const timer = window.setTimeout(() => map.invalidateSize(), 120);
+    loadEnglishStyle(resolvedTheme)
+      .then((style) => {
+        if (!cancelled && mapRef.current) {
+          styleLoadedRef.current = false;
+          mapRef.current.setStyle(style);
+        }
+      })
+      .catch(() => undefined);
+
+    const timer = window.setTimeout(() => map.resize(), 120);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current.clear();
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
-      markersLayerRef.current = null;
+      styleLoadedRef.current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // OpenStreetMap tiles (free, zero API key); light/dark styling applied via CSS on tile pane
+  // Swap between Bright (light) and Fiord (dark) English vector styles on theme change
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || tileLayerRef.current) return;
+    if (!map) return;
+    let cancelled = false;
 
-    const tiles = L.tileLayer(
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
-      }
-    ).addTo(map);
+    loadEnglishStyle(resolvedTheme)
+      .then((style) => {
+        if (!cancelled && mapRef.current) {
+          styleLoadedRef.current = false;
+          mapRef.current.setStyle(style);
+        }
+      })
+      .catch(() => undefined);
 
-    tileLayerRef.current = tiles;
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedTheme]);
 
-  // Render numbered Paul Rand pins & sequence route line
+  // Render numbered Paul Rand pins & dashed sequence route line
   useEffect(() => {
     const map = mapRef.current;
-    const layer = markersLayerRef.current;
-    if (!map || !layer) return;
+    if (!map) return;
 
-    layer.clearLayers();
-    markerByIdRef.current.clear();
+    // Clear previous markers
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current.clear();
 
     const coords: [number, number][] = [];
     const dark = resolvedTheme === 'dark';
@@ -136,16 +214,14 @@ export const MapView: React.FC<MapViewProps> = ({
     mappedItems.forEach((item, index) => {
       const lat = item.location!.lat!;
       const lng = item.location!.lng!;
-      coords.push([lat, lng]);
+      coords.push([lng, lat]);
 
       const color = getPinHex(item.category, dark);
-      const icon = L.divIcon({
-        className: '',
-        html: `<div class="rand-map-pin" style="background:${color}">${index + 1}</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-        popupAnchor: [0, -14],
-      });
+      const pinEl = document.createElement('div');
+      pinEl.className = 'rand-map-pin';
+      pinEl.style.background = color;
+      pinEl.textContent = String(index + 1);
+      pinEl.style.cursor = 'pointer';
 
       const dirUrl = getDirectionsUrl(item.location!, settings.mapsProvider);
       const safeTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -154,7 +230,7 @@ export const MapView: React.FC<MapViewProps> = ({
         .replace(/>/g, '&gt;');
       const timeLabel = formatTime(item.startTime, settings.timeFormat);
 
-      const popupHtml = `
+      const popup = new maplibregl.Popup({ offset: 18, closeButton: true }).setHTML(`
         <div style="min-width:190px">
           <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${timeLabel}</div>
           <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">${safeTitle}</div>
@@ -163,39 +239,86 @@ export const MapView: React.FC<MapViewProps> = ({
             Route in Maps ↗
           </a>
         </div>
-      `;
+      `);
 
-      const marker = L.marker([lat, lng], { icon })
-        .addTo(layer)
-        .bindPopup(popupHtml);
+      pinEl.addEventListener('click', () => setSelectedId(item.id));
 
-      marker.on('click', () => setSelectedId(item.id));
-      markerByIdRef.current.set(item.id, marker);
+      const marker = new maplibregl.Marker({ element: pinEl })
+        .setLngLat([lng, lat])
+        .setPopup(popup)
+        .addTo(map);
+
+      markersRef.current.set(item.id, marker);
     });
 
-    if (coords.length >= 2) {
-      L.polyline(coords, {
-        color: dark ? '#A5A39B' : '#121211',
-        weight: 2,
-        opacity: 0.45,
-        dashArray: '5 7',
-      }).addTo(layer);
+    // Draw/update dashed route line on style when ready
+    if (styleLoadedRef.current) {
+      try {
+        const geojson: GeoJSON.Feature<GeoJSON.LineString> = {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: coords,
+          },
+        };
+
+        const existingSource = map.getSource(ROUTE_SOURCE_ID) as
+          | maplibregl.GeoJSONSource
+          | undefined;
+
+        if (existingSource) {
+          existingSource.setData(geojson);
+        } else if (coords.length >= 2) {
+          map.addSource(ROUTE_SOURCE_ID, { type: 'geojson', data: geojson });
+          map.addLayer({
+            id: ROUTE_LAYER_ID,
+            type: 'line',
+            source: ROUTE_SOURCE_ID,
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': dark ? '#E2E0D8' : '#121211',
+              'line-width': 2.25,
+              'line-opacity': 0.5,
+              'line-dasharray': [2, 2.5],
+            },
+          });
+        }
+      } catch {
+        // Style still transitioning; next style.load will attach it
+      }
     }
 
+    // Fit map cleanly to stops
     if (coords.length === 1) {
-      map.setView(coords[0], 14, { animate: true });
+      map.flyTo({ center: coords[0], zoom: 14, duration: 500 });
     } else if (coords.length > 1) {
-      map.fitBounds(L.latLngBounds(coords), { padding: [46, 46], maxZoom: 15 });
+      const bounds = coords.reduce(
+        (b, c) => b.extend(c),
+        new maplibregl.LngLatBounds(coords[0], coords[0])
+      );
+      map.fitBounds(bounds, { padding: 56, maxZoom: 15, duration: 500 });
     }
-  }, [mappedItems, resolvedTheme, settings.mapsProvider, settings.timeFormat]);
+  }, [mappedItems, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion]);
 
   const handleFocusStop = (item: ItineraryItem) => {
     setSelectedId(item.id);
     const map = mapRef.current;
-    const marker = markerByIdRef.current.get(item.id);
+    const marker = markersRef.current.get(item.id);
     if (map && item.location?.lat != null && item.location?.lng != null) {
-      map.flyTo([item.location.lat, item.location.lng], 15, { duration: 0.55 });
-      marker?.openPopup();
+      map.flyTo({
+        center: [item.location.lng, item.location.lat],
+        zoom: 15,
+        duration: 550,
+      });
+      // Close other popups and open this marker's popup
+      markersRef.current.forEach((m, id) => {
+        const popup = m.getPopup();
+        if (id !== item.id && popup?.isOpen()) m.togglePopup();
+      });
+      if (marker && !marker.getPopup()?.isOpen()) {
+        marker.togglePopup();
+      }
     }
   };
 
@@ -208,7 +331,6 @@ export const MapView: React.FC<MapViewProps> = ({
       if (result) {
         onUpdateItemCoords(item.id, result.lat, result.lng);
       }
-      // Gentle pause to respect Nominatim rate limit
       await new Promise((r) => setTimeout(r, 900));
     }
     setGeocoding(false);
