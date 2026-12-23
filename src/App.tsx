@@ -9,13 +9,14 @@ import React, {
 } from 'react';
 import {
   CalendarDays,
+  ChevronLeft,
   Clock,
   Cloud,
   FileInput,
   Map as MapIcon,
-  Menu,
   Monitor,
   Moon,
+  PanelLeft,
   Pencil,
   Plus,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sun,
+  X,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import {
@@ -42,7 +44,6 @@ interface BeforeInstallPromptEvent extends Event {
 import {
   createId,
   formatDateRange,
-  formatDayHeading,
   getTripDates,
   getTripStatus,
   toIsoDate,
@@ -69,6 +70,7 @@ import {
 } from './lib/supabase';
 import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
+import { DayJumpMenu } from './components/DayJumpMenu';
 import { HourlyView } from './components/HourlyView';
 import { ItemModal } from './components/ItemModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
@@ -430,7 +432,7 @@ export const App: React.FC = () => {
     }
   }, [tripDates, selectedDay]);
 
-  // Auto-scroll both the horizontal day strip and vertical Agenda to Today when opening an active trip
+  // Auto-scroll the vertical Agenda to Today when opening or switching to an active trip
   useEffect(() => {
     if (!activeTrip || viewMode !== 'agenda' || selectedDay !== 'all') return;
     if (!tripDates.includes(todayIso)) return;
@@ -439,34 +441,25 @@ export const App: React.FC = () => {
     const timer = window.setTimeout(() => {
       const container = scrollContainerRef.current;
       const dayEl = document.getElementById(`day-${todayIso}`);
-      const tabEl = document.getElementById(`day-tab-${todayIso}`);
       if (!container || !dayEl) return;
 
       lastAutoScrolledTripRef.current = activeTrip.id;
-
-      // 1. Scroll the horizontal day strip independently (never touches vertical scroll)
-      const stripWrap = tabEl?.closest('.day-strip-wrap') as HTMLElement | null;
-      if (stripWrap && tabEl) {
-        const targetLeft =
-          tabEl.offsetLeft - stripWrap.clientWidth / 2 + tabEl.offsetWidth / 2;
-        stripWrap.scrollTo({
-          left: Math.max(0, targetLeft),
-          behavior: 'smooth',
-        });
-      }
-
-      // 2. Scroll the vertical Agenda container directly to Today's section
       const containerRect = container.getBoundingClientRect();
       const dayRect = dayEl.getBoundingClientRect();
       const targetTop = Math.max(
         0,
-        container.scrollTop + (dayRect.top - containerRect.top) - 20
+        container.scrollTop + (dayRect.top - containerRect.top) - 24
       );
       container.scrollTo({ top: targetTop, behavior: 'smooth' });
     }, 80);
 
     return () => window.clearTimeout(timer);
   }, [activeTrip, tripDates, todayIso, viewMode, selectedDay]);
+
+  const handleSelectDay = (day: string | 'all') => {
+    setSelectedDay(day);
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const hourlyDate = useMemo(() => {
     if (selectedDay !== 'all' && tripDates.includes(selectedDay)) return selectedDay;
@@ -818,6 +811,14 @@ export const App: React.FC = () => {
             <BrandMark size={28} />
             <span className="brand-name">Itinerant</span>
           </div>
+          <button
+            type="button"
+            className="icon-btn icon-btn-subtle sidebar-mobile-close"
+            onClick={() => setMobileDrawerOpen(false)}
+            aria-label="Close trips menu"
+          >
+            <X size={16} />
+          </button>
         </div>
 
         <button
@@ -1031,33 +1032,20 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Top Navigation Bar */}
+        {/* Desktop-only Minimal Top Bar (hidden on Mobile — zero static top bar eating iPhone screen) */}
         <header className="topbar">
           <div className="topbar-left">
             <button
               type="button"
               className="icon-btn"
               onClick={handleToggleSidebar}
-              aria-label="Toggle sidebar menu"
+              aria-label="Toggle sidebar"
               title="Toggle sidebar"
             >
-              <Menu size={20} />
+              <PanelLeft size={19} />
             </button>
 
-            <span
-              className={`topbar-mobile-title ${
-                !activeTrip || heroTitleHidden ? 'visible' : ''
-              }`}
-              style={
-                activeTrip
-                  ? { color: getAccentCssVar(activeTrip.accent) }
-                  : undefined
-              }
-            >
-              {activeTrip ? activeTrip.title : 'Itinerant'}
-            </span>
-
-            {/* Desktop Segmented View Switcher */}
+            {/* Desktop Capsule Segmented View Switcher */}
             <div className="segmented-control topbar-desktop-nav" role="tablist">
               <button
                 type="button"
@@ -1075,8 +1063,10 @@ export const App: React.FC = () => {
                 aria-selected={viewMode === 'hours'}
                 className={viewMode === 'hours' ? 'active' : ''}
                 onClick={() => {
-                  if (selectedDay === 'all' && tripDates[0]) {
-                    setSelectedDay(tripDates[0]);
+                  if (selectedDay === 'all') {
+                    setSelectedDay(
+                      tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
+                    );
                   }
                   setViewMode('hours');
                 }}
@@ -1123,24 +1113,25 @@ export const App: React.FC = () => {
               aria-label="Share and transfer"
               title="Share & Transfer"
             >
-              <Share2 size={18} />
+              <Share2 size={17} />
             </button>
-            {activeTrip && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ padding: '8px 13px' }}
-                aria-label="Add to itinerary"
-                onClick={() =>
-                  setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
-                }
-              >
-                <Plus size={16} />
-                <span className="topbar-desktop-only">Add</span>
-              </button>
-            )}
           </div>
         </header>
+
+        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule */}
+        {activeTrip && viewMode !== 'map' && (
+          <button
+            type="button"
+            className={`mobile-floating-title ${heroTitleHidden ? 'visible' : ''}`}
+            style={{ color: getAccentCssVar(activeTrip.accent) }}
+            onClick={() =>
+              scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+            }
+            aria-label={`Scroll to top of ${activeTrip.title}`}
+          >
+            {activeTrip.title}
+          </button>
+        )}
 
         {/* Workspace Content */}
         {!activeTrip ? (
@@ -1167,39 +1158,51 @@ export const App: React.FC = () => {
                     : 'Pull to refresh'}
               </span>
             </div>
-            <div className="workspace-inner" style={{ paddingTop: 72 }}>
-              <BrandMark size={44} />
-              <h1 className="trip-title" style={{ marginTop: 22 }}>
-                Let&apos;s Plan Something!
-              </h1>
-              <p className="trip-notes-line" style={{ fontSize: 16 }}>
-                Add a flight, train, or reservation to get started—or create a new trip.
-              </p>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  marginTop: 28,
-                }}
-              >
+            <div className="workspace-inner" style={{ paddingTop: 20 }}>
+              <div className="mobile-top-nav">
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  onClick={() => setTripModalState({ open: true })}
+                  className="ios-back-btn"
+                  onClick={() => setMobileDrawerOpen(true)}
                 >
-                  <Plus size={16} />
-                  Add a Trip
+                  <ChevronLeft size={19} strokeWidth={2.2} />
+                  <span>Trips</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() =>
-                    setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
-                  }
+              </div>
+              <div style={{ paddingTop: 48 }}>
+                <BrandMark size={44} />
+                <h1 className="trip-title" style={{ marginTop: 22 }}>
+                  Let&apos;s Plan Something!
+                </h1>
+                <p className="trip-notes-line" style={{ fontSize: 16 }}>
+                  Add a flight, train, or reservation to get started—or create a new trip.
+                </p>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    marginTop: 28,
+                  }}
                 >
-                  Add Flight or Reservation
-                </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setTripModalState({ open: true })}
+                  >
+                    <Plus size={16} />
+                    Add a Trip
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+                    }
+                  >
+                    Add Flight or Reservation
+                  </button>
+                </div>
               </div>
             </div>
           </main>
@@ -1222,7 +1225,9 @@ export const App: React.FC = () => {
             <MapView
               tripDates={tripDates}
               selectedDay={selectedDay}
-              onSelectDay={setSelectedDay}
+              todayIso={todayIso}
+              onSelectDay={handleSelectDay}
+              onOpenTrips={() => setMobileDrawerOpen(true)}
               items={activeTrip.items}
               resolvedTheme={resolvedTheme}
               settings={settings}
@@ -1263,7 +1268,19 @@ export const App: React.FC = () => {
                 } as React.CSSProperties
               }
             >
-              {/* Clean Swiss Trip Header: Title (accent) → Location → Dates */}
+              {/* Quiet Native iOS "‹ Trips" Top Link (Mobile only) */}
+              <div className="mobile-top-nav">
+                <button
+                  type="button"
+                  className="ios-back-btn"
+                  onClick={() => setMobileDrawerOpen(true)}
+                >
+                  <ChevronLeft size={19} strokeWidth={2.2} />
+                  <span>Trips</span>
+                </button>
+              </div>
+
+              {/* Clean Swiss Trip Header: Title (accent) → Location → Dates → Status */}
               <header className="trip-hero">
                 <div className="trip-title-row">
                   <h1
@@ -1322,55 +1339,30 @@ export const App: React.FC = () => {
                 )}
               </header>
 
-              {/* Architectural Hairline Day Strip */}
-              <div className="day-strip-wrap">
-                <div className="day-strip" role="tablist" aria-label="Trip days">
-                  {viewMode === 'agenda' && (
+              {/* Compact Day Filter / Jump Controls for Agenda (no horizontal scroll strip) */}
+              {viewMode === 'agenda' && tripDates.length > 1 && (
+                <div className="day-controls-bar">
+                  {selectedDay !== 'all' && (
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={selectedDay === 'all'}
-                      className={`day-tab ${selectedDay === 'all' ? 'active' : ''}`}
-                      onClick={() => setSelectedDay('all')}
+                      className="btn btn-secondary"
+                      style={{ padding: '6px 13px', fontSize: 13 }}
+                      onClick={() => handleSelectDay('all')}
                     >
-                      <span className="day-tab-label">Overview</span>
-                      <span className="day-tab-date">All Days</span>
+                      <ChevronLeft size={14} />
+                      <span>All Days</span>
                     </button>
                   )}
-
-                  {tripDates.map((date, idx) => {
-                    const h = formatDayHeading(date);
-                    const isToday = date === todayIso;
-                    const isActive =
-                      viewMode === 'hours'
-                        ? hourlyDate === date
-                        : selectedDay === date;
-                    return (
-                      <button
-                        key={date}
-                        id={`day-tab-${date}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        className={`day-tab ${isActive ? 'active' : ''}`}
-                        onClick={() => setSelectedDay(date)}
-                      >
-                        <span className="day-tab-label tabular">
-                          {isToday ? (
-                            <span className="day-tab-today-wrap">
-                              <span className="day-tab-today-dot" />
-                              Today · {h.weekdayShort}
-                            </span>
-                          ) : (
-                            `Day ${idx + 1} · ${h.weekdayShort}`
-                          )}
-                        </span>
-                        <span className="day-tab-date tabular">{h.compact}</span>
-                      </button>
-                    );
-                  })}
+                  <DayJumpMenu
+                    tripDates={tripDates}
+                    selectedDay={selectedDay}
+                    todayIso={todayIso}
+                    items={activeTrip.items}
+                    allowAll={true}
+                    onSelectDay={handleSelectDay}
+                  />
                 </div>
-              </div>
+              )}
 
               {viewMode === 'agenda' ? (
                 <AgendaView
@@ -1379,6 +1371,7 @@ export const App: React.FC = () => {
                   todayIso={todayIso}
                   items={activeTrip.items}
                   settings={settings}
+                  onSelectDay={handleSelectDay}
                   onSelectItem={setViewingItem}
                   onAddForDay={(date) =>
                     setCreatingItemDefaults({ date, startTime: '10:00' })
@@ -1387,10 +1380,13 @@ export const App: React.FC = () => {
               ) : (
                 <HourlyView
                   date={hourlyDate}
+                  tripDates={tripDates}
+                  todayIso={todayIso}
                   dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
                   isToday={hourlyDate === todayIso}
                   items={activeTrip.items}
                   settings={settings}
+                  onSelectDay={handleSelectDay}
                   onEditItem={setViewingItem}
                   onAddAtHour={(date, hour) =>
                     setCreatingItemDefaults({
@@ -1404,49 +1400,79 @@ export const App: React.FC = () => {
           </main>
         )}
 
-        {/* Native iPhone Bottom Tab Bar (Auto-visible on Mobile < 900px) */}
-        <nav className="mobile-tabbar" aria-label="Mobile view navigation">
+        {/* Desktop Floating Circular "+" Button (inside the trip canvas, bottom-right) */}
+        {activeTrip && (
           <button
             type="button"
-            className={`mobile-tab-btn ${viewMode === 'agenda' ? 'active' : ''}`}
-            onClick={() => setViewMode('agenda')}
+            className="desktop-fab"
+            aria-label="Add to itinerary"
+            title="Add to itinerary"
+            onClick={() =>
+              setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+            }
           >
-            <CalendarDays size={20} strokeWidth={viewMode === 'agenda' ? 2.3 : 1.8} />
-            <span>Agenda</span>
+            <Plus size={22} strokeWidth={2.2} />
           </button>
+        )}
+
+        {/* Native iOS Floating Capsule Bottom Dock + Circular "+" Button (Mobile < 900px) */}
+        <div className="mobile-floating-dock-wrap">
+          <nav className="mobile-floating-dock" aria-label="Mobile view navigation">
+            <button
+              type="button"
+              className={`mobile-dock-btn ${viewMode === 'agenda' ? 'active' : ''}`}
+              onClick={() => setViewMode('agenda')}
+            >
+              <CalendarDays size={18} strokeWidth={viewMode === 'agenda' ? 2.2 : 1.9} />
+              <span>Agenda</span>
+            </button>
+
+            <button
+              type="button"
+              className={`mobile-dock-btn ${viewMode === 'hours' ? 'active' : ''}`}
+              onClick={() => {
+                if (selectedDay === 'all') {
+                  setSelectedDay(
+                    tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
+                  );
+                }
+                setViewMode('hours');
+              }}
+            >
+              <Clock size={18} strokeWidth={viewMode === 'hours' ? 2.2 : 1.9} />
+              <span>Hours</span>
+            </button>
+
+            <button
+              type="button"
+              className={`mobile-dock-btn ${viewMode === 'map' ? 'active' : ''}`}
+              onClick={() => setViewMode('map')}
+            >
+              <MapIcon size={18} strokeWidth={viewMode === 'map' ? 2.2 : 1.9} />
+              <span>Map</span>
+            </button>
+
+            <button
+              type="button"
+              className={`mobile-dock-btn ${importOpen ? 'active' : ''}`}
+              onClick={() => setImportOpen(true)}
+            >
+              <FileInput size={18} strokeWidth={importOpen ? 2.2 : 1.9} />
+              <span>Import</span>
+            </button>
+          </nav>
 
           <button
             type="button"
-            className={`mobile-tab-btn ${viewMode === 'hours' ? 'active' : ''}`}
-            onClick={() => {
-              if (selectedDay === 'all' && tripDates[0]) {
-                setSelectedDay(tripDates[0]);
-              }
-              setViewMode('hours');
-            }}
+            className="mobile-fab"
+            aria-label="Add to itinerary"
+            onClick={() =>
+              setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+            }
           >
-            <Clock size={20} strokeWidth={viewMode === 'hours' ? 2.3 : 1.8} />
-            <span>Hours</span>
+            <Plus size={22} strokeWidth={2.3} />
           </button>
-
-          <button
-            type="button"
-            className={`mobile-tab-btn ${viewMode === 'map' ? 'active' : ''}`}
-            onClick={() => setViewMode('map')}
-          >
-            <MapIcon size={20} strokeWidth={viewMode === 'map' ? 2.3 : 1.8} />
-            <span>Map</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-tab-btn ${importOpen ? 'active' : ''}`}
-            onClick={() => setImportOpen(true)}
-          >
-            <FileInput size={20} strokeWidth={importOpen ? 2.3 : 1.8} />
-            <span>Import</span>
-          </button>
-        </nav>
+        </div>
       </div>
 
       {/* Read-only Detail Sheet (Overview → Detail → Edit) */}

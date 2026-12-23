@@ -221,11 +221,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn icon-btn-subtle"
               onClick={onClose}
               aria-label="Close"
             >
-              <X size={20} />
+              <X size={17} />
             </button>
           </div>
         </div>

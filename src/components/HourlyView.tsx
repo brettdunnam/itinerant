@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
@@ -8,13 +8,17 @@ import {
   timeToMinutes,
 } from '../lib/dates';
 import { CategoryGlyph } from './GeometricMark';
+import { DayJumpMenu } from './DayJumpMenu';
 
 interface HourlyViewProps {
   date: string;
+  tripDates: string[];
+  todayIso: string;
   dayNumber: number;
   isToday?: boolean;
   items: ItineraryItem[];
   settings: AppSettings;
+  onSelectDay: (day: string | 'all') => void;
   onEditItem: (item: ItineraryItem) => void;
   onAddAtHour: (date: string, hour: number) => void;
 }
@@ -57,7 +61,6 @@ function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
     return { item, startMin, endMin, col: 0, totalCols: 1 };
   });
 
-  // Simple greedy column packing for overlapping items
   const active: PositionedEvent[] = [];
   for (const ev of events) {
     for (let i = active.length - 1; i >= 0; i--) {
@@ -82,10 +85,13 @@ function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
 
 export const HourlyView: React.FC<HourlyViewProps> = ({
   date,
+  tripDates,
+  todayIso,
   dayNumber,
   isToday = false,
   items,
   settings,
+  onSelectDay,
   onEditItem,
   onAddAtHour,
 }) => {
@@ -109,9 +115,50 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
 
   const positioned = useMemo(() => layoutEvents(dayItems), [dayItems]);
   const heading = formatDayHeading(date);
+  const currentIdx = tripDates.indexOf(date);
+  const prevDate = currentIdx > 0 ? tripDates[currentIdx - 1] : null;
+  const nextDate =
+    currentIdx >= 0 && currentIdx < tripDates.length - 1
+      ? tripDates[currentIdx + 1]
+      : null;
 
   return (
     <div>
+      {tripDates.length > 1 && (
+        <div className="day-controls-bar">
+          <div className="hourly-stepper">
+            <button
+              type="button"
+              className="icon-btn icon-btn-outlined"
+              style={{ width: 32, height: 32 }}
+              disabled={!prevDate}
+              aria-label="Previous day"
+              onClick={() => prevDate && onSelectDay(prevDate)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <DayJumpMenu
+              tripDates={tripDates}
+              selectedDay={date}
+              todayIso={todayIso}
+              items={items}
+              allowAll={false}
+              onSelectDay={onSelectDay}
+            />
+            <button
+              type="button"
+              className="icon-btn icon-btn-outlined"
+              style={{ width: 32, height: 32 }}
+              disabled={!nextDate}
+              aria-label="Next day"
+              onClick={() => nextDate && onSelectDay(nextDate)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="hourly-header">
         <div className="agenda-day-title-group">
           <div className="agenda-day-kicker tabular">
@@ -125,7 +172,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
         <button
           type="button"
           className="btn btn-secondary"
-          style={{ padding: '5px 11px', fontSize: 12.5 }}
+          style={{ padding: '5px 12px', fontSize: 12.5 }}
           onClick={() => onAddAtHour(date, 10)}
         >
           <Plus size={13} />

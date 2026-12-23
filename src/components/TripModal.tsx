@@ -57,8 +57,8 @@ export const TripModal: React.FC<TripModalProps> = ({
         <div className="sheet-grabber" />
         <div className="sheet-header">
           <h2 className="sheet-title">{initialTrip ? 'Edit Trip' : 'New Trip'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={20} />
+          <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
+            <X size={17} />
           </button>
         </div>
 

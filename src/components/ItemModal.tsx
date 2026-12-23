@@ -322,8 +322,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         <div className="sheet-grabber" />
         <div className="sheet-header">
           <h2 className="sheet-title">{headingText}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={20} />
+          <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
+            <X size={17} />
           </button>
         </div>
 
@@ -689,13 +689,16 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               {/* Contextual Rental Car toggle for Car / Drive */}
               {category === 'car' && (
                 <>
-                  <label className="inline-check-row">
-                    <input
-                      type="checkbox"
-                      checked={isRentalCar}
-                      onChange={(e) => setIsRentalCar(e.target.checked)}
-                    />
+                  <label className="ios-switch-row">
                     <span>Rental car (add agency &amp; confirmation #)</span>
+                    <span className="ios-switch">
+                      <input
+                        type="checkbox"
+                        checked={isRentalCar}
+                        onChange={(e) => setIsRentalCar(e.target.checked)}
+                      />
+                      <span className="ios-switch-track" aria-hidden="true" />
+                    </span>
                   </label>
 
                   {isRentalCar && (

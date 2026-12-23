@@ -1,5 +1,12 @@
 import React from 'react';
-import { ArrowUpRight, Car, Footprints, Paperclip, Plus } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Car,
+  ChevronRight,
+  Footprints,
+  Paperclip,
+  Plus,
+} from 'lucide-react';
 import {
   CATEGORY_META,
   type AppSettings,
@@ -27,6 +34,7 @@ interface AgendaViewProps {
   todayIso: string;
   items: ItineraryItem[];
   settings: AppSettings;
+  onSelectDay: (day: string | 'all') => void;
   onSelectItem: (item: ItineraryItem) => void;
   onAddForDay: (date: string) => void;
 }
@@ -37,11 +45,13 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   todayIso,
   items,
   settings,
+  onSelectDay,
   onSelectItem,
   onAddForDay,
 }) => {
   const visibleDates =
     selectedDay === 'all' ? tripDates : tripDates.filter((d) => d === selectedDay);
+  const canIsolate = selectedDay === 'all' && tripDates.length > 1;
 
   return (
     <div>
@@ -58,20 +68,40 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
             className={`agenda-day-block ${isToday ? 'is-today' : ''}`}
           >
             <div className="agenda-day-header">
-              <div className="agenda-day-title-group">
-                <div className="agenda-day-kicker tabular">
-                  <span className="agenda-day-num">Day {dayIndex}</span>
-                  {isToday && <span className="agenda-today-label">· Today</span>}
+              {canIsolate ? (
+                <button
+                  type="button"
+                  className="agenda-day-title-group agenda-day-isolate-btn"
+                  title={`Focus on Day ${dayIndex}`}
+                  onClick={() => onSelectDay(date)}
+                >
+                  <div className="agenda-day-kicker tabular">
+                    <span className="agenda-day-num">Day {dayIndex}</span>
+                    {isToday && <span className="agenda-today-label">· Today</span>}
+                  </div>
+                  <h2 className="agenda-day-date">
+                    <span>
+                      {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
+                    </span>
+                    <ChevronRight size={17} className="agenda-day-chevron" />
+                  </h2>
+                </button>
+              ) : (
+                <div className="agenda-day-title-group">
+                  <div className="agenda-day-kicker tabular">
+                    <span className="agenda-day-num">Day {dayIndex}</span>
+                    {isToday && <span className="agenda-today-label">· Today</span>}
+                  </div>
+                  <h2 className="agenda-day-date">
+                    {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
+                  </h2>
                 </div>
-                <h2 className="agenda-day-date">
-                  {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
-                </h2>
-              </div>
+              )}
 
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ padding: '5px 11px', fontSize: 12.5 }}
+                style={{ padding: '5px 12px', fontSize: 12.5 }}
                 onClick={() => onAddForDay(date)}
               >
                 <Plus size={13} />

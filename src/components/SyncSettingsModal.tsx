@@ -88,8 +88,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         <div className="sheet-grabber" />
         <div className="sheet-header">
           <h2 className="sheet-title">Transfer &amp; Preferences</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={20} />
+          <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
+            <X size={17} />
           </button>
         </div>
 

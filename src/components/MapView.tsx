@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, Compass, Loader2 } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import {
@@ -15,12 +15,15 @@ import {
 } from '../lib/maps';
 import { findAirportByCode } from '../data/transitHubs';
 import { CategoryGlyph } from './GeometricMark';
+import { DayJumpMenu } from './DayJumpMenu';
 import type { LocationPoint } from '../types';
 
 interface MapViewProps {
   tripDates: string[];
   selectedDay: string | 'all';
+  todayIso: string;
   onSelectDay: (day: string | 'all') => void;
+  onOpenTrips: () => void;
   items: ItineraryItem[];
   resolvedTheme: 'light' | 'dark';
   settings: AppSettings;
@@ -135,7 +138,9 @@ const ROUTE_LAYER_ID = 'itinerant-route-layer';
 export const MapView: React.FC<MapViewProps> = ({
   tripDates,
   selectedDay,
+  todayIso,
   onSelectDay,
+  onOpenTrips,
   items,
   resolvedTheme,
   settings,
@@ -418,62 +423,55 @@ export const MapView: React.FC<MapViewProps> = ({
 
   return (
     <main className="workspace-map-shell">
-      <div className="map-toolbar">
-        <div className="day-strip" role="tablist" aria-label="Map days" style={{ minWidth: 0 }}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedDay === 'all'}
-            className={`day-tab ${selectedDay === 'all' ? 'active' : ''}`}
-            style={{ minWidth: 'auto', paddingBottom: 10 }}
-            onClick={() => onSelectDay('all')}
-          >
-            <span className="day-tab-date" style={{ marginTop: 0, fontSize: 13 }}>
-              All Days
-            </span>
-          </button>
-          {tripDates.map((date, i) => {
-            const h = formatDayHeading(date);
-            return (
-              <button
-                key={date}
-                type="button"
-                role="tab"
-                aria-selected={selectedDay === date}
-                className={`day-tab ${selectedDay === date ? 'active' : ''}`}
-                style={{ minWidth: 'auto', paddingBottom: 10 }}
-                onClick={() => onSelectDay(date)}
-              >
-                <span className="day-tab-date" style={{ marginTop: 0, fontSize: 13 }}>
-                  Day {i + 1} · {h.compact}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {unmappedItems.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleLocateMissing}
-            disabled={geocoding}
-          >
-            {geocoding ? (
-              <Loader2 size={14} className="spin" />
-            ) : (
-              <Compass size={14} />
-            )}
-            {geocoding
-              ? 'Locating…'
-              : `Pin ${unmappedItems.length} ${unmappedItems.length === 1 ? 'address' : 'addresses'}`}
-          </button>
-        )}
-      </div>
-
       <div className="map-body">
         <div className="map-canvas-wrap">
           <div ref={mapElRef} className="map-canvas" />
+
+          {/* Flighty-style floating capsules directly over the edge-to-edge map */}
+          <div className="map-floating-controls">
+            <button
+              type="button"
+              className="floating-pill-btn mobile-only-flex"
+              onClick={onOpenTrips}
+            >
+              <ChevronLeft size={15} />
+              <span>Trips</span>
+            </button>
+
+            {tripDates.length > 1 && (
+              <DayJumpMenu
+                tripDates={tripDates}
+                selectedDay={selectedDay}
+                todayIso={todayIso}
+                items={items}
+                allowAll={true}
+                floating={true}
+                onSelectDay={onSelectDay}
+              />
+            )}
+
+            {unmappedItems.length > 0 && (
+              <button
+                type="button"
+                className="floating-pill-btn"
+                onClick={handleLocateMissing}
+                disabled={geocoding}
+              >
+                {geocoding ? (
+                  <Loader2 size={14} className="spin" />
+                ) : (
+                  <Compass size={14} />
+                )}
+                <span>
+                  {geocoding
+                    ? 'Locating…'
+                    : `Pin ${unmappedItems.length} ${
+                        unmappedItems.length === 1 ? 'address' : 'addresses'
+                      }`}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
 
         <aside className="map-stops-panel">
