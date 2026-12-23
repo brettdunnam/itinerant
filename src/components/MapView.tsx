@@ -229,8 +229,13 @@ export const MapView: React.FC<MapViewProps> = ({
       container: mapElRef.current,
       center: [139.72, 35.67],
       zoom: 11,
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
+
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: false }),
+      'bottom-right'
+    );
 
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: false }),

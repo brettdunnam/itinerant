@@ -1994,7 +1994,50 @@ a {
 
 .map-canvas .maplibregl-ctrl-bottom-left {
   left: 12px;
-  bottom: 14px;
+  bottom: 24px;
+}
+
+/* Quiet, theme-adaptive plain-text map attribution — no white bubble, aligned beneath right Locations card */
+.map-canvas .maplibregl-ctrl-bottom-right {
+  right: 16px;
+  bottom: 10px;
+  max-width: 324px;
+}
+
+.map-canvas .maplibregl-ctrl-attrib {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: 324px;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: rgba(17, 17, 17, 0.46);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+.map-canvas .maplibregl-ctrl-attrib-inner {
+  display: inline;
+}
+
+.map-canvas .maplibregl-ctrl-attrib a {
+  color: inherit !important;
+  text-decoration: none;
+  transition: opacity 140ms ease;
+}
+
+.map-canvas .maplibregl-ctrl-attrib a:hover {
+  opacity: 0.85;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+html[data-theme='dark'] .map-canvas .maplibregl-ctrl-attrib {
+  color: rgba(243, 242, 236, 0.44);
+  text-shadow: 0 1px 3px rgba(8, 12, 22, 0.8);
 }
 
 html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
@@ -2025,7 +2068,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   position: absolute;
   top: calc(64px + var(--safe-top));
   right: 16px;
-  bottom: 16px;
+  bottom: 34px;
   width: 324px;
   border-radius: 22px;
   border: none;
@@ -2500,12 +2543,12 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 
 .desktop-fab.in-map-with-panel {
   right: 358px;
-  bottom: 24px;
+  bottom: 34px;
 }
 
 .desktop-fab.in-map {
   right: 24px;
-  bottom: 24px;
+  bottom: 34px;
 }
 
 .desktop-fab:hover {
@@ -2696,6 +2739,23 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     top: calc(14px + var(--safe-top));
     left: 14px;
     right: 60px;
+  }
+
+  .map-canvas .maplibregl-ctrl-bottom-left {
+    left: 10px;
+    bottom: 10px;
+  }
+
+  .map-canvas .maplibregl-ctrl-bottom-right {
+    right: 10px;
+    bottom: 6px;
+    max-width: calc(100vw - 80px);
+  }
+
+  .map-canvas .maplibregl-ctrl-attrib {
+    width: auto;
+    text-align: right;
+    font-size: 9.5px;
   }
 
   .map-panel-reopen-btn,
