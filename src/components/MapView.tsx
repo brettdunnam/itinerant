@@ -8,7 +8,7 @@ import { ArrowUpRight, ChevronLeft, Compass, Loader2 } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import {
-  geocodeAddress,
+  geocodeBatch,
   getDirectionsUrl,
   openDirections,
   resolveMapsProvider,
@@ -150,9 +150,24 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const stopsPanelRef = useRef<HTMLElement | null>(null);
+  const stopRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const styleLoadedRef = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const scrollStopIntoView = (pinKey: string) => {
+    const panel = stopsPanelRef.current;
+    const rowEl = stopRowRefs.current.get(pinKey);
+    if (!panel || !rowEl) return;
+    const panelRect = panel.getBoundingClientRect();
+    const rowRect = rowEl.getBoundingClientRect();
+    const targetTop =
+      panel.scrollTop +
+      (rowRect.top - panelRect.top) -
+      Math.max(12, (panel.clientHeight - rowEl.offsetHeight) / 2);
+    panel.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+  };
   const [geocoding, setGeocoding] = useState(false);
   const [styleVersion, setStyleVersion] = useState(0);
 
@@ -327,7 +342,14 @@ export const MapView: React.FC<MapViewProps> = ({
         popupEl
       );
 
-      pinEl.addEventListener('click', () => setSelectedId(pin.pinKey));
+      pinEl.addEventListener('click', () => {
+        setSelectedId(pin.pinKey);
+        markersRef.current.forEach((m, id) => {
+          const otherPopup = m.getPopup();
+          if (id !== pin.pinKey && otherPopup?.isOpen()) m.togglePopup();
+        });
+        scrollStopIntoView(pin.pinKey);
+      });
 
       const marker = new maplibregl.Marker({ element: pinEl })
         .setLngLat([lng, lat])
@@ -410,13 +432,17 @@ export const MapView: React.FC<MapViewProps> = ({
   const handleLocateMissing = async () => {
     if (geocoding || unmappedItems.length === 0) return;
     setGeocoding(true);
+    const queries = unmappedItems
+      .map((i) => i.location?.address?.trim() || '')
+      .filter(Boolean);
+    const resolved = await geocodeBatch(queries, undefined, undefined, 6);
     for (const item of unmappedItems) {
-      if (!item.location?.address) continue;
-      const result = await geocodeAddress(item.location.address);
-      if (result) {
-        onUpdateItemCoords(item.id, result.lat, result.lng);
+      const addr = item.location?.address?.trim();
+      if (!addr) continue;
+      const hit = resolved.get(addr);
+      if (hit) {
+        onUpdateItemCoords(item.id, hit.lat, hit.lng);
       }
-      await new Promise((r) => setTimeout(r, 900));
     }
     setGeocoding(false);
   };
@@ -474,7 +500,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
         </div>
 
-        <aside className="map-stops-panel">
+        <aside className="map-stops-panel" ref={stopsPanelRef}>
           <div
             style={{
               fontSize: 11,
@@ -500,6 +526,10 @@ export const MapView: React.FC<MapViewProps> = ({
               return (
                 <div
                   key={pin.pinKey}
+                  ref={(el) => {
+                    if (el) stopRowRefs.current.set(pin.pinKey, el);
+                    else stopRowRefs.current.delete(pin.pinKey);
+                  }}
                   className={`map-stop-row ${selectedId === pin.pinKey ? 'selected' : ''}`}
                   onClick={() => handleFocusStop(pin)}
                   role="button"
