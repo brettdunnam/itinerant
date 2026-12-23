@@ -1,4 +1,4 @@
-const CACHE_NAME = 'itinerant-v51';
+const CACHE_NAME = 'itinerant-v52';
 const APP_SHELL = [
   './',
   './index.html',

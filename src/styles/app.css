@@ -3340,6 +3340,13 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     --map-sheet-h: 76%;
   }
 
+  .map-canvas-wrap {
+    position: relative;
+    z-index: 1;
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+  }
+
   .map-stops-panel {
     position: absolute;
     top: auto;
@@ -3349,7 +3356,8 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     width: 100%;
     height: var(--map-sheet-h);
     border-radius: 26px 26px 0 0;
-    background: var(--bg-sheet);
+    background-color: var(--bg-sheet);
+    background-image: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow:
@@ -3358,21 +3366,23 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     border: none;
     padding: 0;
     opacity: 1 !important;
-    transform: none !important;
+    transform: translate3d(0, 0, 0) !important;
+    -webkit-transform: translate3d(0, 0, 0) !important;
+    will-change: height, transform;
+    isolation: isolate;
     pointer-events: auto !important;
-    z-index: 20;
+    z-index: 30;
     transition: height 300ms cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   .map-stops-panel.map-sheet-themed {
-    background:
-      linear-gradient(
-        to top,
-        rgba(0, 0, 0, 0.34) 0%,
-        rgba(0, 0, 0, 0.16) 45%,
-        rgba(0, 0, 0, 0) 80%
-      ),
-      var(--trip-bg);
+    background-color: var(--trip-bg);
+    background-image: linear-gradient(
+      to top,
+      rgba(0, 0, 0, 0.34) 0%,
+      rgba(0, 0, 0, 0.16) 45%,
+      rgba(0, 0, 0, 0) 80%
+    );
     color: #ffffff;
     box-shadow:
       0 -12px 36px rgba(0, 0, 0, 0.30),
