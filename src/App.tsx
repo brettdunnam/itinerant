@@ -61,7 +61,6 @@ import {
 import {
   deleteCloudTrip,
   ensureUserProfile,
-  fetchCloudTrips,
   getForwardingAddress,
   subscribeToCloudTrips,
   supabase,
@@ -131,6 +130,9 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -213,17 +215,33 @@ export const App: React.FC = () => {
     return () => subscription.unsubscribe();
   }, []);
 
-  const pullCloudTrips = useCallback(async (userId: string) => {
-    setSyncing(true);
-    const remote = await fetchCloudTrips(userId);
-    if (remote) {
-      setTrips(remote);
-      setActiveTripId((curr) =>
-        remote.some((t) => t.id === curr) ? curr : remote[0]?.id || ''
+  const pullCloudTrips = useCallback(
+    async (
+      userId: string,
+      options?: { uploadUntrackedLocal?: boolean }
+    ): Promise<number> => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return 0;
+      }
+      setSyncing(true);
+      const result = await syncLocalAndCloudTrips(
+        userId,
+        tripsRef.current,
+        options
       );
-    }
-    setSyncing(false);
-  }, []);
+      if (result) {
+        setTrips(result.trips);
+        setActiveTripId((curr) =>
+          result.trips.some((t) => t.id === curr)
+            ? curr
+            : result.trips[0]?.id || ''
+        );
+      }
+      setSyncing(false);
+      return result?.flushedCount ?? 0;
+    },
+    []
+  );
 
   // Initial merge sync + Realtime subscription when signed in
   useEffect(() => {
@@ -235,18 +253,22 @@ export const App: React.FC = () => {
       const userProfile = await ensureUserProfile(user);
       if (active && userProfile) setProfile(userProfile);
 
-      const synced = await syncLocalAndCloudTrips(user.id, tripsRef.current);
+      const synced = await syncLocalAndCloudTrips(user.id, tripsRef.current, {
+        uploadUntrackedLocal: true,
+      });
       if (active && synced) {
-        setTrips(synced);
+        setTrips(synced.trips);
         setActiveTripId((curr) =>
-          synced.some((t) => t.id === curr) ? curr : synced[0]?.id || ''
+          synced.trips.some((t) => t.id === curr)
+            ? curr
+            : synced.trips[0]?.id || ''
         );
       }
       if (active) setSyncing(false);
     })();
 
     const channel = subscribeToCloudTrips(user.id, () => {
-      pullCloudTrips(user.id);
+      void pullCloudTrips(user.id);
     });
 
     return () => {
@@ -255,7 +277,7 @@ export const App: React.FC = () => {
     };
   }, [user, pullCloudTrips]);
 
-  // Listen for Service Worker updates & auto-sync on app resume (great for iPhone Home Screen PWA)
+  // Listen for Service Worker updates, online/offline transitions & auto-sync on app resume
   useEffect(() => {
     const checkForAppUpdate = async () => {
       if (!('serviceWorker' in navigator)) return;
@@ -280,21 +302,50 @@ export const App: React.FC = () => {
 
     void checkForAppUpdate();
 
+    const onOnline = () => {
+      setIsOnline(true);
+      void checkForAppUpdate();
+      if (user) {
+        void pullCloudTrips(user.id).then((flushed) => {
+          if (flushed > 0) {
+            showToast('Back online · Offline edits synced');
+          }
+        });
+      }
+    };
+
+    const onOffline = () => {
+      setIsOnline(false);
+      showToast('Offline — changes stay saved on this device');
+    };
+
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         setTodayIso(toIsoDate(new Date()));
+        setIsOnline(typeof navigator === 'undefined' ? true : navigator.onLine);
         void checkForAppUpdate();
-        if (user) {
+        if (user && (typeof navigator === 'undefined' || navigator.onLine)) {
           void pullCloudTrips(user.id);
         }
       }
     };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [user, pullCloudTrips]);
 
   const handleManualRefresh = useCallback(async () => {
     if (refreshing) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast('Offline — showing saved trips');
+      return;
+    }
     setRefreshing(true);
 
     let hasSwUpdate = false;
@@ -531,7 +582,6 @@ export const App: React.FC = () => {
       showToast('Removed from itinerary', {
         label: 'Undo',
         onAction: () => {
-          let restoredTrip: Trip | null = null;
           setTrips((prev) =>
             prev.map((t) => {
               if (t.id !== deletedTripId) return t;
@@ -542,13 +592,14 @@ export const App: React.FC = () => {
                   : [...t.items, deletedItem],
                 updatedAt: new Date().toISOString(),
               };
-              restoredTrip = next;
+              if (user) {
+                queueMicrotask(() => {
+                  void upsertCloudTrip(user.id, next);
+                });
+              }
               return next;
             })
           );
-          if (user && restoredTrip) {
-            void upsertCloudTrip(user.id, restoredTrip);
-          }
           showToast('Restored');
         },
       });
@@ -969,18 +1020,28 @@ export const App: React.FC = () => {
                 textAlign: 'left',
               }}
             >
-              {user ? user.email : 'Cloud Sync & Email'}
+              {!isOnline
+                ? 'Offline · Saved on device'
+                : user
+                  ? user.email
+                  : 'Cloud Sync & Email'}
             </span>
-            {user && (
+            {(user || !isOnline) && (
               <span
                 style={{
                   width: 7,
                   height: 7,
                   borderRadius: '50%',
-                  background: 'var(--accent-pine)',
+                  background: !isOnline
+                    ? 'var(--accent-ochre)'
+                    : 'var(--accent-pine)',
                   flexShrink: 0,
                 }}
-                title="Cloud sync active"
+                title={
+                  !isOnline
+                    ? 'Offline — edits sync automatically once back online'
+                    : 'Cloud sync active'
+                }
               />
             )}
           </button>

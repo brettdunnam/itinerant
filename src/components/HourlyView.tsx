@@ -23,7 +23,7 @@ interface HourlyViewProps {
   onAddAtHour: (date: string, hour: number) => void;
 }
 
-const HOUR_HEIGHT = 64;
+const HOUR_HEIGHT = 96;
 
 function getCategoryAccent(category: ItemCategory): { border: string; bg: string } {
   switch (category) {
@@ -50,15 +50,35 @@ interface PositionedEvent {
   endMin: number;
   col: number;
   totalCols: number;
+  nextSameColStartMin: number | null;
 }
 
 function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
   const sorted = sortItemsByTime(items);
-  const events = sorted.map((item) => {
+  const events: PositionedEvent[] = sorted.map((item, idx) => {
     const startMin = timeToMinutes(item.startTime);
-    let endMin = item.endTime ? timeToMinutes(item.endTime) : startMin + 60;
-    if (endMin <= startMin) endMin = Math.min(24 * 60, startMin + 60);
-    return { item, startMin, endMin, col: 0, totalCols: 1 };
+    let endMin: number;
+    if (item.endTime) {
+      endMin = timeToMinutes(item.endTime);
+      if (endMin <= startMin) endMin = Math.min(24 * 60, startMin + 30);
+    } else {
+      // No end time: default to 60m, but never artificially collide with the next scheduled item
+      const nextStart =
+        idx + 1 < sorted.length ? timeToMinutes(sorted[idx + 1].startTime) : null;
+      const defaultEnd = Math.min(24 * 60, startMin + 60);
+      endMin =
+        nextStart !== null && nextStart > startMin && nextStart < defaultEnd
+          ? Math.max(startMin + 15, nextStart)
+          : defaultEnd;
+    }
+    return {
+      item,
+      startMin,
+      endMin,
+      col: 0,
+      totalCols: 1,
+      nextSameColStartMin: null,
+    };
   });
 
   const active: PositionedEvent[] = [];
@@ -77,6 +97,18 @@ function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
     const maxCols = Math.max(...active.map((a) => a.col + 1));
     for (const a of active) {
       a.totalCols = Math.max(a.totalCols, maxCols);
+    }
+  }
+
+  // Record the start time of the next event sharing each column so short blocks
+  // never visually extend past a back-to-back sequential event.
+  for (let i = 0; i < events.length; i++) {
+    const cur = events[i];
+    for (let j = i + 1; j < events.length; j++) {
+      if (events[j].col === cur.col && events[j].startMin >= cur.endMin) {
+        cur.nextSameColStartMin = events[j].startMin;
+        break;
+      }
     }
   }
 
@@ -213,21 +245,39 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
 
           {positioned.map((ev) => {
             const topPx = ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT;
+            const exactHeightPx =
+              ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 2;
+            const maxBeforeNextPx =
+              ev.nextSameColStartMin !== null
+                ? ((ev.nextSameColStartMin - ev.startMin) / 60) * HOUR_HEIGHT - 2
+                : Infinity;
+            // Enforce exact proportional height and NEVER bleed into the next sequential block
             const heightPx = Math.max(
-              38,
-              ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 3
+              Math.min(exactHeightPx, maxBeforeNextPx),
+              Math.min(22, maxBeforeNextPx)
             );
+            const finalHeight = Math.max(8, heightPx);
+            const densityClass =
+              finalHeight < 24 ? 'micro' : finalHeight < 44 ? 'compact' : '';
+
             const palette = getCategoryAccent(ev.item.category);
             const widthPct = 100 / ev.totalCols;
             const leftPct = ev.col * widthPct;
+            const timeLabel = formatTime(ev.item.startTime, settings.timeFormat);
+            const endTimeLabel = ev.item.endTime
+              ? ` – ${formatTime(ev.item.endTime, settings.timeFormat)}`
+              : '';
 
             return (
               <div
                 key={ev.item.id}
-                className="hourly-event"
+                className={`hourly-event ${densityClass}`.trim()}
+                title={`${timeLabel}${endTimeLabel} · ${ev.item.title}${
+                  ev.item.subtitle ? ` (${ev.item.subtitle})` : ''
+                }`}
                 style={{
                   top: Math.max(0, topPx + 1),
-                  height: heightPx,
+                  height: finalHeight,
                   left: `calc(${leftPct}% + 4px)`,
                   width: `calc(${widthPct}% - 8px)`,
                   borderLeftColor: palette.border,
@@ -251,16 +301,17 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                     className="hourly-event-title"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
-                    <CategoryGlyph category={ev.item.category} size={14} />
+                    <CategoryGlyph
+                      category={ev.item.category}
+                      size={finalHeight < 24 ? 11 : 14}
+                    />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {ev.item.title}
                     </span>
                   </span>
-                  <span className="hourly-event-time tabular">
-                    {formatTime(ev.item.startTime, settings.timeFormat)}
-                  </span>
+                  <span className="hourly-event-time tabular">{timeLabel}</span>
                 </div>
-                {heightPx >= 52 && (ev.item.subtitle || ev.item.location?.address) && (
+                {finalHeight >= 46 && (ev.item.subtitle || ev.item.location?.address) && (
                   <div className="hourly-event-sub">
                     {ev.item.subtitle || ev.item.location?.address}
                   </div>

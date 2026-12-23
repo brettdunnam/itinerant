@@ -1,5 +1,13 @@
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
 import type { ItineraryItem, Trip, TripAccent } from '../types';
+import {
+  clearPendingDelete,
+  clearPendingUpsert,
+  loadPendingDeletes,
+  loadPendingUpserts,
+  markPendingDelete,
+  markPendingUpsert,
+} from './storage';
 
 export const SUPABASE_URL = 'https://jyqwjfthxyvpbmxpxkeq.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY =
@@ -120,19 +128,43 @@ export async function fetchCloudTrips(userId: string): Promise<Trip[] | null> {
 }
 
 export async function upsertCloudTrip(userId: string, trip: Trip): Promise<boolean> {
-  const { error } = await supabase
-    .from('trips')
-    .upsert(tripToRow(userId, trip), { onConflict: 'user_id,id' });
-  return !error;
+  markPendingUpsert(trip.id);
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
+  try {
+    const { error } = await supabase
+      .from('trips')
+      .upsert(tripToRow(userId, trip), { onConflict: 'user_id,id' });
+    if (!error) {
+      clearPendingUpsert(trip.id);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export async function deleteCloudTrip(userId: string, tripId: string): Promise<boolean> {
-  const { error } = await supabase
-    .from('trips')
-    .delete()
-    .eq('user_id', userId)
-    .eq('id', tripId);
-  return !error;
+  markPendingDelete(tripId);
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
+  try {
+    const { error } = await supabase
+      .from('trips')
+      .delete()
+      .eq('user_id', userId)
+      .eq('id', tripId);
+    if (!error) {
+      clearPendingDelete(tripId);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 const SAMPLE_TRIP_IDS = new Set([
@@ -141,47 +173,112 @@ const SAMPLE_TRIP_IDS = new Set([
 ]);
 
 /**
- * Merges local trips with cloud trips by latest updatedAt timestamp,
- * ignoring legacy sample trips so deleting them stays permanent across devices.
+ * Offline-first sync:
+ * 1. Flushes any trips deleted while offline.
+ * 2. Flushes any trips created/edited while offline (pending upserts).
+ * 3. On initial sign-in (`uploadUntrackedLocal`), uploads any local-only trips.
+ * 4. Pulls the authoritative cloud list without ever clobbering newer unsynced local edits
+ *    or resurrecting cross-device deletions.
  */
 export async function syncLocalAndCloudTrips(
   userId: string,
-  localTrips: Trip[]
-): Promise<Trip[] | null> {
+  localTrips: Trip[],
+  options?: { uploadUntrackedLocal?: boolean }
+): Promise<{ trips: Trip[]; flushedCount: number } | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return null;
+  }
+
+  let flushedCount = 0;
+  const localById = new Map(localTrips.map((t) => [t.id, t]));
+
+  // 1. Flush offline deletions first
+  const pendingDeletes = loadPendingDeletes();
+  for (const delId of pendingDeletes) {
+    try {
+      const { error } = await supabase
+        .from('trips')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', delId);
+      if (!error) {
+        clearPendingDelete(delId);
+        flushedCount += 1;
+      }
+    } catch {
+      // Still offline — keep queued
+    }
+  }
+
+  // 2. Flush offline creates & edits
+  const pendingUpserts = loadPendingUpserts();
+  for (const upId of pendingUpserts) {
+    const localTrip = localById.get(upId);
+    if (!localTrip) {
+      clearPendingUpsert(upId);
+      continue;
+    }
+    try {
+      const { error } = await supabase
+        .from('trips')
+        .upsert(tripToRow(userId, localTrip), { onConflict: 'user_id,id' });
+      if (!error) {
+        clearPendingUpsert(upId);
+        flushedCount += 1;
+      }
+    } catch {
+      // Still offline — keep queued
+    }
+  }
+
   const cloudTrips = await fetchCloudTrips(userId);
   if (cloudTrips === null) return null;
+
+  const remainingDeletes = new Set(loadPendingDeletes());
+  const remainingUpserts = new Set(loadPendingUpserts());
 
   const merged = new Map<string, Trip>();
   const toUpload: Trip[] = [];
 
   for (const ct of cloudTrips) {
-    merged.set(ct.id, ct);
+    if (!remainingDeletes.has(ct.id)) {
+      merged.set(ct.id, ct);
+    }
   }
 
   for (const lt of localTrips) {
-    if (SAMPLE_TRIP_IDS.has(lt.id)) continue;
+    if (SAMPLE_TRIP_IDS.has(lt.id) || remainingDeletes.has(lt.id)) continue;
     const existing = merged.get(lt.id);
-    if (!existing) {
+    if (remainingUpserts.has(lt.id)) {
+      // Keep unsynced local version on top until upload succeeds
+      merged.set(lt.id, lt);
+    } else if (!existing && options?.uploadUntrackedLocal) {
       merged.set(lt.id, lt);
       toUpload.push(lt);
-    } else if (lt.updatedAt > existing.updatedAt) {
+    } else if (existing && lt.updatedAt > existing.updatedAt) {
       merged.set(lt.id, lt);
       toUpload.push(lt);
     }
   }
 
   if (toUpload.length > 0) {
-    await supabase
+    const { error } = await supabase
       .from('trips')
       .upsert(
         toUpload.map((t) => tripToRow(userId, t)),
         { onConflict: 'user_id,id' }
       );
+    if (!error) {
+      flushedCount += toUpload.length;
+    }
   }
 
-  return Array.from(merged.values()).sort((a, b) =>
-    a.startDate.localeCompare(b.startDate)
-  );
+  return {
+    trips: Array.from(merged.values()).sort((a, b) =>
+      a.startDate.localeCompare(b.startDate)
+    ),
+    flushedCount,
+  };
 }
 
 export function subscribeToCloudTrips(

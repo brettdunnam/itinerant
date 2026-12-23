@@ -6,6 +6,66 @@ import type { AppSettings, Trip } from '../types';
 
 const TRIPS_KEY = 'itinerant:v1:trips';
 const SETTINGS_KEY = 'itinerant:v1:settings';
+const PENDING_UPSERTS_KEY = 'itinerant:v1:pending-upserts';
+const PENDING_DELETES_KEY = 'itinerant:v1:pending-deletes';
+
+function readIdList(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIdList(key: string, ids: string[]): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadPendingUpserts(): string[] {
+  return readIdList(PENDING_UPSERTS_KEY);
+}
+
+export function markPendingUpsert(tripId: string): void {
+  const next = readIdList(PENDING_UPSERTS_KEY);
+  if (!next.includes(tripId)) {
+    next.push(tripId);
+    writeIdList(PENDING_UPSERTS_KEY, next);
+  }
+  clearPendingDelete(tripId);
+}
+
+export function clearPendingUpsert(tripId: string): void {
+  const cur = readIdList(PENDING_UPSERTS_KEY);
+  if (cur.includes(tripId)) {
+    writeIdList(PENDING_UPSERTS_KEY, cur.filter((id) => id !== tripId));
+  }
+}
+
+export function loadPendingDeletes(): string[] {
+  return readIdList(PENDING_DELETES_KEY);
+}
+
+export function markPendingDelete(tripId: string): void {
+  const next = readIdList(PENDING_DELETES_KEY);
+  if (!next.includes(tripId)) {
+    next.push(tripId);
+    writeIdList(PENDING_DELETES_KEY, next);
+  }
+  clearPendingUpsert(tripId);
+}
+
+export function clearPendingDelete(tripId: string): void {
+  const cur = readIdList(PENDING_DELETES_KEY);
+  if (cur.includes(tripId)) {
+    writeIdList(PENDING_DELETES_KEY, cur.filter((id) => id !== tripId));
+  }
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
