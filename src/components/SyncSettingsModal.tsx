@@ -106,7 +106,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     </p>
                     <button
                       type="button"
-                      className="btn btn-primary"
+                      className="btn btn-secondary"
                       onClick={onPromptInstall}
                     >
                       <Smartphone size={15} />
@@ -141,7 +141,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                 {activeTrip && (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-secondary"
                     onClick={handleCopyShareLink}
                   >
                     <Link2 size={15} />

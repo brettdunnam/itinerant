@@ -59,28 +59,24 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
           >
             <div className="agenda-day-header">
               <div className="agenda-day-title-group">
-                <span className="agenda-day-num tabular">Day {dayIndex}</span>
+                <div className="agenda-day-kicker tabular">
+                  <span className="agenda-day-num">Day {dayIndex}</span>
+                  {isToday && <span className="agenda-today-label">· Today</span>}
+                </div>
                 <h2 className="agenda-day-date">
                   {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
                 </h2>
-                {isToday && <span className="today-pill">Today</span>}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="agenda-day-count tabular">
-                  {dayItems.length === 0
-                    ? 'Open day'
-                    : `${dayItems.length} ${dayItems.length === 1 ? 'stop' : 'stops'}`}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ padding: '5px 10px', fontSize: 12.5 }}
-                  onClick={() => onAddForDay(date)}
-                >
-                  <Plus size={13} />
-                  Add
-                </button>
-              </div>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '5px 11px', fontSize: 12.5 }}
+                onClick={() => onAddForDay(date)}
+              >
+                <Plus size={13} />
+                Add
+              </button>
             </div>
 
             {dayItems.length === 0 ? (
@@ -91,6 +87,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               <div className="agenda-list">
                 {dayItems.map((item, idx) => {
                   const meta = CATEGORY_META[item.category];
+                  const isTravel = isTravelCategory(item.category);
+                  const hasNext = idx < dayItems.length - 1;
                   const routePoint = item.location?.address
                     ? item.location
                     : item.arrivalLocation?.address
@@ -153,16 +151,25 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         </div>
 
                         <div className="agenda-glyph-col" title={meta.label}>
-                          <CategoryGlyph
-                            category={item.category}
-                            size={isTravelCategory(item.category) ? 16 : 12}
-                          />
+                          <span className="agenda-glyph-node">
+                            <CategoryGlyph
+                              category={item.category}
+                              size={isTravel ? 16 : 11}
+                            />
+                          </span>
+                          {hasNext && (
+                            <span className="agenda-spine-line" aria-hidden="true" />
+                          )}
                         </div>
 
                         <div className="agenda-body">
                           <div className="agenda-title-line">
                             <h3 className="agenda-item-title">{item.title}</h3>
-                            <span className="agenda-category-tag">{meta.shortLabel}</span>
+                            {!isTravel && (
+                              <span className="agenda-category-tag">
+                                {meta.shortLabel}
+                              </span>
+                            )}
                             {attachmentCount > 0 && (
                               <span
                                 className="agenda-attachment-dot"

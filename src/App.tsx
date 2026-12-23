@@ -43,6 +43,7 @@ import {
   createId,
   formatDateRange,
   formatDayHeading,
+  formatTripTiming,
   getTripDates,
   toIsoDate,
 } from './lib/dates';
@@ -144,6 +145,7 @@ export const App: React.FC = () => {
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [todayIso, setTodayIso] = useState<string>(() => toIsoDate(new Date()));
+  const [heroTitleHidden, setHeroTitleHidden] = useState(false);
   const lastAutoScrolledTripRef = useRef<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
@@ -410,6 +412,16 @@ export const App: React.FC = () => {
     if (!activeTrip) return [];
     return getTripDates(activeTrip.startDate, activeTrip.endDate, activeTrip.items);
   }, [activeTrip]);
+
+  // Reset scroll-linked mobile topbar title when switching trips or views
+  useEffect(() => {
+    setHeroTitleHidden(viewMode === 'map');
+  }, [activeTripId, viewMode]);
+
+  const handleWorkspaceScroll = (e: React.UIEvent<HTMLElement>) => {
+    const hidden = e.currentTarget.scrollTop > 56;
+    setHeroTitleHidden((prev) => (prev === hidden ? prev : hidden));
+  };
 
   // Ensure selectedDay stays valid when switching trips
   useEffect(() => {
@@ -1014,7 +1026,11 @@ export const App: React.FC = () => {
               <Menu size={20} />
             </button>
 
-            <span className="topbar-mobile-title">
+            <span
+              className={`topbar-mobile-title ${
+                !activeTrip || heroTitleHidden ? 'visible' : ''
+              }`}
+            >
               {activeTrip ? activeTrip.title : 'Itinerant'}
             </span>
 
@@ -1195,6 +1211,7 @@ export const App: React.FC = () => {
           <main
             ref={scrollContainerRef}
             className="workspace-scroll"
+            onScroll={handleWorkspaceScroll}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
@@ -1215,43 +1232,51 @@ export const App: React.FC = () => {
                     : 'Pull to refresh'}
               </span>
             </div>
-            <div className="workspace-inner">
-              {/* Editorial Trip Header */}
+            <div
+              className="workspace-inner"
+              style={
+                {
+                  '--trip-accent': getAccentCssVar(activeTrip.accent),
+                } as React.CSSProperties
+              }
+            >
+              {/* Clean Swiss Trip Header: Title (accent) → Location → Dates */}
               <header className="trip-hero">
-                <div className="trip-kicker">
-                  <span
-                    className="trip-kicker-bar"
-                    style={{ background: getAccentCssVar(activeTrip.accent) }}
-                  />
-                  <span>{activeTrip.destination}</span>
-                </div>
-
                 <div className="trip-title-row">
-                  <h1 className="trip-title">{activeTrip.title}</h1>
+                  <h1
+                    className="trip-title"
+                    style={{ color: getAccentCssVar(activeTrip.accent) }}
+                  >
+                    {activeTrip.title}
+                  </h1>
                   <button
                     type="button"
-                    className="btn btn-ghost"
-                    style={{ padding: '6px 10px', fontSize: 13 }}
+                    className="icon-btn trip-edit-btn"
+                    aria-label="Edit trip"
+                    title="Edit trip"
                     onClick={() =>
                       setTripModalState({ open: true, trip: activeTrip })
                     }
                   >
-                    <Pencil size={13} />
-                    <span>Edit trip</span>
+                    <Pencil size={16} />
                   </button>
                 </div>
 
-                <div className="trip-subtitle-row tabular">
-                  <span>{formatDateRange(activeTrip.startDate, activeTrip.endDate)}</span>
-                  <span>·</span>
-                  <span>
-                    {tripDates.length} {tripDates.length === 1 ? 'day' : 'days'}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {activeTrip.items.length}{' '}
-                    {activeTrip.items.length === 1 ? 'stop' : 'stops'}
-                  </span>
+                {activeTrip.destination &&
+                  activeTrip.destination.toLowerCase() !==
+                    activeTrip.title.toLowerCase() && (
+                    <div className="trip-destination">{activeTrip.destination}</div>
+                  )}
+
+                <div className="trip-dates-line tabular">
+                  {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
+                  {' · '}
+                  {formatTripTiming(
+                    activeTrip.startDate,
+                    activeTrip.endDate,
+                    tripDates.length,
+                    todayIso
+                  )}
                 </div>
 
                 {activeTrip.notes && (
@@ -1259,12 +1284,14 @@ export const App: React.FC = () => {
                 )}
               </header>
 
-              {/* Horizontal Day Picker */}
+              {/* Architectural Hairline Day Strip */}
               <div className="day-strip-wrap">
-                <div className="day-strip">
+                <div className="day-strip" role="tablist" aria-label="Trip days">
                   {viewMode === 'agenda' && (
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={selectedDay === 'all'}
                       className={`day-tab ${selectedDay === 'all' ? 'active' : ''}`}
                       onClick={() => setSelectedDay('all')}
                     >
@@ -1285,6 +1312,8 @@ export const App: React.FC = () => {
                         key={date}
                         id={`day-tab-${date}`}
                         type="button"
+                        role="tab"
+                        aria-selected={isActive}
                         className={`day-tab ${isActive ? 'active' : ''}`}
                         onClick={() => setSelectedDay(date)}
                       >
@@ -1321,6 +1350,7 @@ export const App: React.FC = () => {
                 <HourlyView
                   date={hourlyDate}
                   dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
+                  isToday={hourlyDate === todayIso}
                   items={activeTrip.items}
                   settings={settings}
                   onEditItem={setViewingItem}

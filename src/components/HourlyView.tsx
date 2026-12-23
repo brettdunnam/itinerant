@@ -12,6 +12,7 @@ import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 interface HourlyViewProps {
   date: string;
   dayNumber: number;
+  isToday?: boolean;
   items: ItineraryItem[];
   settings: AppSettings;
   onEditItem: (item: ItineraryItem) => void;
@@ -82,6 +83,7 @@ function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
 export const HourlyView: React.FC<HourlyViewProps> = ({
   date,
   dayNumber,
+  isToday = false,
   items,
   settings,
   onEditItem,
@@ -112,7 +114,10 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
     <div>
       <div className="hourly-header">
         <div className="agenda-day-title-group">
-          <span className="agenda-day-num tabular">Day {dayNumber}</span>
+          <div className="agenda-day-kicker tabular">
+            <span className="agenda-day-num">Day {dayNumber}</span>
+            {isToday && <span className="agenda-today-label">· Today</span>}
+          </div>
           <h2 className="agenda-day-date">
             {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
           </h2>
@@ -120,9 +125,10 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
         <button
           type="button"
           className="btn btn-secondary"
+          style={{ padding: '5px 11px', fontSize: 12.5 }}
           onClick={() => onAddAtHour(date, 10)}
         >
-          <Plus size={14} />
+          <Plus size={13} />
           Add
         </button>
       </div>

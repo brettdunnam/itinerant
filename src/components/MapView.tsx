@@ -419,11 +419,13 @@ export const MapView: React.FC<MapViewProps> = ({
   return (
     <main className="workspace-map-shell">
       <div className="map-toolbar">
-        <div className="day-strip" style={{ minWidth: 0 }}>
+        <div className="day-strip" role="tablist" aria-label="Map days" style={{ minWidth: 0 }}>
           <button
             type="button"
+            role="tab"
+            aria-selected={selectedDay === 'all'}
             className={`day-tab ${selectedDay === 'all' ? 'active' : ''}`}
-            style={{ padding: '7px 13px', minWidth: 'auto' }}
+            style={{ minWidth: 'auto', paddingBottom: 10 }}
             onClick={() => onSelectDay('all')}
           >
             <span className="day-tab-date" style={{ marginTop: 0, fontSize: 13 }}>
@@ -436,8 +438,10 @@ export const MapView: React.FC<MapViewProps> = ({
               <button
                 key={date}
                 type="button"
+                role="tab"
+                aria-selected={selectedDay === date}
                 className={`day-tab ${selectedDay === date ? 'active' : ''}`}
-                style={{ padding: '7px 13px', minWidth: 'auto' }}
+                style={{ minWidth: 'auto', paddingBottom: 10 }}
                 onClick={() => onSelectDay(date)}
               >
                 <span className="day-tab-date" style={{ marginTop: 0, fontSize: 13 }}>

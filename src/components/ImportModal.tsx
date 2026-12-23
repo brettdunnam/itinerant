@@ -278,7 +278,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               {forwardingAddress ? (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-secondary"
                   style={{ padding: '7px 12px', fontSize: 12.5 }}
                   onClick={() => onCopyAddress(forwardingAddress)}
                 >
@@ -288,7 +288,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               ) : (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-secondary"
                   style={{ padding: '7px 12px', fontSize: 12.5 }}
                   onClick={() => {
                     onClose();

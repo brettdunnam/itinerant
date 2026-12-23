@@ -109,6 +109,37 @@ export function formatDateRange(startDate: string, endDate: string): string {
   return `${s} – ${e}`;
 }
 
+export function formatTripTiming(
+  startDate: string,
+  endDate: string,
+  totalDays: number,
+  todayIso: string
+): string {
+  const daysLabel = `${totalDays} ${totalDays === 1 ? 'day' : 'days'}`;
+  if (!startDate || !todayIso) return daysLabel;
+
+  const start = parseLocalDate(startDate);
+  const end = parseLocalDate(endDate || startDate);
+  const today = parseLocalDate(todayIso);
+  const msPerDay = 24 * 60 * 60 * 1000;
+
+  if (today >= start && today <= end) {
+    const dayNum = Math.min(
+      totalDays,
+      Math.max(1, Math.round((today.getTime() - start.getTime()) / msPerDay) + 1)
+    );
+    return `Day ${dayNum} of ${totalDays}`;
+  }
+
+  if (today < start) {
+    const daysUntil = Math.round((start.getTime() - today.getTime()) / msPerDay);
+    if (daysUntil === 1) return `${daysLabel} · tomorrow`;
+    if (daysUntil <= 90) return `${daysLabel} · in ${daysUntil} days`;
+  }
+
+  return daysLabel;
+}
+
 export function timeToMinutes(hhmm: string): number {
   const [hStr, mStr] = hhmm.split(':');
   const h = Math.max(0, Math.min(23, parseInt(hStr || '0', 10) || 0));
