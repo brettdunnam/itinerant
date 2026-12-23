@@ -1030,6 +1030,11 @@ export const App: React.FC = () => {
               className={`topbar-mobile-title ${
                 !activeTrip || heroTitleHidden ? 'visible' : ''
               }`}
+              style={
+                activeTrip
+                  ? { color: getAccentCssVar(activeTrip.accent) }
+                  : undefined
+              }
             >
               {activeTrip ? activeTrip.title : 'Itinerant'}
             </span>

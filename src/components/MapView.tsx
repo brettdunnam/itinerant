@@ -14,7 +14,7 @@ import {
   resolveMapsProvider,
 } from '../lib/maps';
 import { findAirportByCode } from '../data/transitHubs';
-import { CategoryGlyph, isTravelCategory } from './GeometricMark';
+import { CategoryGlyph } from './GeometricMark';
 import type { LocationPoint } from '../types';
 
 interface MapViewProps {
@@ -530,9 +530,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         gap: 6,
                       }}
                     >
-                      {isTravelCategory(pin.item.category) && (
-                        <CategoryGlyph category={pin.item.category} size={14} />
-                      )}
+                      <CategoryGlyph category={pin.item.category} size={14} />
                       <span>{pin.label}</span>
                     </div>
                     <div

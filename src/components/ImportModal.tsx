@@ -539,7 +539,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                               cursor: 'pointer',
                             }}
                           />
-                          <CategoryGlyph category={item.category} size={12} />
+                          <CategoryGlyph category={item.category} size={14} />
                           <select
                             className="field-select"
                             style={{

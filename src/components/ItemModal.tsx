@@ -340,7 +340,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       className={`category-pill-btn ${category === cat ? 'active' : ''}`}
                       onClick={() => setCategory(cat)}
                     >
-                      <CategoryGlyph category={cat} size={10} />
+                      <CategoryGlyph category={cat} size={14} />
                       <span>{CATEGORY_META[cat].shortLabel}</span>
                     </button>
                   ))}

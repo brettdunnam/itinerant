@@ -19,7 +19,7 @@ import {
   openRouteBetween,
 } from '../lib/maps';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
-import { CategoryGlyph, isTravelCategory } from './GeometricMark';
+import { CategoryGlyph } from './GeometricMark';
 
 interface AgendaViewProps {
   tripDates: string[];
@@ -87,7 +87,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               <div className="agenda-list">
                 {dayItems.map((item, idx) => {
                   const meta = CATEGORY_META[item.category];
-                  const isTravel = isTravelCategory(item.category);
                   const hasNext = idx < dayItems.length - 1;
                   const routePoint = item.location?.address
                     ? item.location
@@ -152,10 +151,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
                         <div className="agenda-glyph-col" title={meta.label}>
                           <span className="agenda-glyph-node">
-                            <CategoryGlyph
-                              category={item.category}
-                              size={isTravel ? 16 : 11}
-                            />
+                            <CategoryGlyph category={item.category} size={16} />
                           </span>
                           {hasNext && (
                             <span className="agenda-spine-line" aria-hidden="true" />
@@ -165,11 +161,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         <div className="agenda-body">
                           <div className="agenda-title-line">
                             <h3 className="agenda-item-title">{item.title}</h3>
-                            {!isTravel && (
-                              <span className="agenda-category-tag">
-                                {meta.shortLabel}
-                              </span>
-                            )}
                             {attachmentCount > 0 && (
                               <span
                                 className="agenda-attachment-dot"

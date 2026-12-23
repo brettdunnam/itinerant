@@ -195,10 +195,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         <div className="sheet-grabber" />
         <div className="sheet-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <CategoryGlyph
-              category={item.category}
-              size={isTravelCategory(item.category) ? 16 : 12}
-            />
+            <CategoryGlyph category={item.category} size={16} />
             <span
               style={{
                 fontSize: 12,

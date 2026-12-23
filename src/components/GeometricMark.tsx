@@ -1,5 +1,14 @@
 import React from 'react';
-import { Bus, Car, Plane, TrainFront } from 'lucide-react';
+import {
+  Bus,
+  Car,
+  Footprints,
+  Home,
+  Plane,
+  Ticket,
+  TrainFront,
+  Utensils,
+} from 'lucide-react';
 import type { ItemCategory, TripAccent } from '../types';
 
 export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => (
@@ -31,18 +40,23 @@ export function isTravelCategory(category: ItemCategory): boolean {
   );
 }
 
+/**
+ * Unified single-lineweight outline icon system across all 8 itinerary categories.
+ * Every icon uses strokeWidth=2 and inherits currentColor cleanly when placed on dark/active surfaces.
+ */
 export const CategoryGlyph: React.FC<{
   category: ItemCategory;
   size?: number;
-}> = ({ category, size = 14 }) => {
-  const travelSize = Math.max(size, 14);
+}> = ({ category, size = 15 }) => {
+  const iconSize = Math.max(size, 14);
+  const strokeWidth = 2;
 
   switch (category) {
     case 'flight':
       return (
         <Plane
-          size={travelSize}
-          strokeWidth={2.1}
+          size={iconSize}
+          strokeWidth={strokeWidth}
           aria-hidden="true"
           style={{ color: 'var(--accent-vermilion)', flexShrink: 0 }}
         />
@@ -50,8 +64,8 @@ export const CategoryGlyph: React.FC<{
     case 'train':
       return (
         <TrainFront
-          size={travelSize}
-          strokeWidth={2.1}
+          size={iconSize}
+          strokeWidth={strokeWidth}
           aria-hidden="true"
           style={{ color: 'var(--accent-cobalt)', flexShrink: 0 }}
         />
@@ -59,8 +73,8 @@ export const CategoryGlyph: React.FC<{
     case 'bus':
       return (
         <Bus
-          size={travelSize}
-          strokeWidth={2.1}
+          size={iconSize}
+          strokeWidth={strokeWidth}
           aria-hidden="true"
           style={{ color: 'var(--accent-cobalt)', flexShrink: 0 }}
         />
@@ -68,37 +82,48 @@ export const CategoryGlyph: React.FC<{
     case 'car':
       return (
         <Car
-          size={travelSize}
-          strokeWidth={2.1}
+          size={iconSize}
+          strokeWidth={strokeWidth}
           aria-hidden="true"
           style={{ color: 'var(--accent-cobalt)', flexShrink: 0 }}
         />
       );
     case 'stay':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
-          <rect x="1.5" y="1.5" width="9" height="9" fill="var(--accent-ochre)" />
-        </svg>
+        <Home
+          size={iconSize}
+          strokeWidth={strokeWidth}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-ochre)', flexShrink: 0 }}
+        />
       );
     case 'dining':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
-          <path d="M1 6A5 5 0 0 1 11 6Z" fill="var(--accent-terracotta)" />
-          <rect x="1" y="7.5" width="10" height="2" fill="var(--accent-terracotta)" />
-        </svg>
+        <Utensils
+          size={iconSize}
+          strokeWidth={strokeWidth}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-terracotta)', flexShrink: 0 }}
+        />
       );
     case 'ticket':
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
-          <polygon points="6,1 11,10.5 1,10.5" fill="var(--accent-pine)" />
-        </svg>
+        <Ticket
+          size={iconSize}
+          strokeWidth={strokeWidth}
+          aria-hidden="true"
+          style={{ color: 'var(--accent-pine)', flexShrink: 0 }}
+        />
       );
     case 'activity':
     default:
       return (
-        <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0 }}>
-          <polygon points="6,1 11,6 6,11 1,6" fill="var(--ink-primary)" />
-        </svg>
+        <Footprints
+          size={iconSize}
+          strokeWidth={strokeWidth}
+          aria-hidden="true"
+          style={{ color: 'var(--ink-primary)', flexShrink: 0 }}
+        />
       );
   }
 };

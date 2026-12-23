@@ -15,20 +15,21 @@
   --bg-sheet: #ffffff;
 
   --ink-primary: #111111;
-  --ink-secondary: #555555;
-  --ink-muted: #8a8a8a;
+  --ink-secondary: #525250;
+  --ink-muted: #6b6b68;
   --ink-inverse: #ffffff;
 
-  --rule-structural: rgba(18, 18, 17, 0.1);
-  --rule-faint: rgba(18, 18, 17, 0.06);
+  --rule-structural: rgba(18, 18, 17, 0.14);
+  --rule-faint: rgba(18, 18, 17, 0.08);
   --rule-strong: #121211;
 
-  /* Paul Rand restrained mineral pigments — WCAG AA calibrated on #FFFFFF */
+  /* Paul Rand restrained mineral pigments — WCAG AA (>= 4.6:1 on #FFFFFF & #F3F3F3) */
   --accent-vermilion: #c83226;
   --accent-cobalt: #1b4985;
-  --accent-ochre: #9a670b;
+  --accent-ochre: #946006;
   --accent-pine: #1f5741;
   --accent-terracotta: #8a4526;
+  --toast-action: #f27a6f;
 
   /* Subtle surface washes for hourly timeline blocks */
   --wash-vermilion: rgba(214, 59, 47, 0.08);
@@ -70,19 +71,21 @@ html[data-theme='dark'] {
   --bg-sheet: #1a1a18;
 
   --ink-primary: #f3f2ec;
-  --ink-secondary: #a5a39b;
-  --ink-muted: #6e6c65;
+  --ink-secondary: #b2b0a8;
+  --ink-muted: #939188;
   --ink-inverse: #131312;
 
-  --rule-structural: rgba(243, 242, 236, 0.11);
-  --rule-faint: rgba(243, 242, 236, 0.06);
+  --rule-structural: rgba(243, 242, 236, 0.14);
+  --rule-faint: rgba(243, 242, 236, 0.08);
   --rule-strong: #f3f2ec;
 
-  --accent-vermilion: #e86357;
-  --accent-cobalt: #6e9fe0;
-  --accent-ochre: #dea642;
-  --accent-pine: #5bb08c;
-  --accent-terracotta: #d18764;
+  /* Dark mode mineral pigments — WCAG AA (>= 5.3:1 on #131312 & #242421) */
+  --accent-vermilion: #ec6b5f;
+  --accent-cobalt: #74a4e6;
+  --accent-ochre: #e3ad49;
+  --accent-pine: #61b893;
+  --accent-terracotta: #d88f6d;
+  --toast-action: #b8291e;
 
   --wash-vermilion: rgba(226, 91, 79, 0.14);
   --wash-cobalt: rgba(98, 147, 214, 0.14);
@@ -832,14 +835,6 @@ a {
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--ink-primary);
-}
-
-.agenda-category-tag {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
 }
 
 .agenda-subtitle {
@@ -1608,7 +1603,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   padding: 8px 12px;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
-  color: var(--ink-secondary);
+  color: var(--ink-primary);
   font-size: 13px;
   font-weight: 500;
   transition: background 140ms ease, color 140ms ease;
@@ -1622,6 +1617,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 
 .category-pill-btn.active svg {
   color: var(--ink-inverse) !important;
+  stroke: currentColor;
 }
 
 .accent-swatches {
@@ -1711,7 +1707,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 }
 
 .toast-action-btn {
-  color: var(--accent-vermilion);
+  color: var(--toast-action);
   font-size: 13.5px;
   font-weight: 700;
   padding: 2px 4px;

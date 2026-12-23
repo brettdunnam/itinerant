@@ -7,7 +7,7 @@ import {
   sortItemsByTime,
   timeToMinutes,
 } from '../lib/dates';
-import { CategoryGlyph, isTravelCategory } from './GeometricMark';
+import { CategoryGlyph } from './GeometricMark';
 
 interface HourlyViewProps {
   date: string;
@@ -204,9 +204,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                     className="hourly-event-title"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
-                    {isTravelCategory(ev.item.category) && (
-                      <CategoryGlyph category={ev.item.category} size={13} />
-                    )}
+                    <CategoryGlyph category={ev.item.category} size={14} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {ev.item.title}
                     </span>
