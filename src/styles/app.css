@@ -747,16 +747,6 @@ a {
   margin-top: 3px;
 }
 
-.agenda-meta-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 7px;
-  font-size: 13px;
-  color: var(--ink-secondary);
-}
-
 .code-chip {
   display: inline-flex;
   align-items: center;
@@ -797,31 +787,10 @@ a {
   white-space: nowrap;
 }
 
-.agenda-notes {
-  margin: 6px 0 0;
-  font-size: 13.5px;
-  color: var(--ink-secondary);
-}
-
-.agenda-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-
-.agenda-row:hover .agenda-row-actions {
-  opacity: 1;
-}
-
 .empty-day-prompt {
-  padding: 20px 0 6px;
+  padding: 10px 0 6px;
   color: var(--ink-muted);
   font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
 }
 
 .travel-connector {
@@ -1573,10 +1542,6 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   .travel-connector {
     grid-template-columns: 74px 16px 1fr;
     gap: 10px;
-  }
-
-  .agenda-row-actions {
-    display: none;
   }
 
   .hourly-grid-container {

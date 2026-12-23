@@ -587,3 +587,6 @@ export const MapView: React.FC<MapViewProps> = ({
     </main>
   );
 };
+
+export default MapView;
+

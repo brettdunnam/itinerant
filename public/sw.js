@@ -1,4 +1,4 @@
-const CACHE_NAME = 'itinerant-v16';
+const CACHE_NAME = 'itinerant-v17';
 const APP_SHELL = [
   './',
   './index.html',
@@ -45,7 +45,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: stale-while-revalidate
+  // Immutable Vite hashed assets: cache-first for instant iPhone cold start
+  if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Other same-origin files (icons, manifest): stale-while-revalidate
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {

@@ -233,9 +233,3 @@ export function formatHubDisplay(hub: TransitHub): string {
     ? `${hub.name} (${hub.code})`
     : hub.name;
 }
-
-export function formatHubShort(hub: TransitHub): string {
-  return hub.code && hub.kind === 'airport'
-    ? `${hub.city} (${hub.code})`
-    : hub.name;
-}

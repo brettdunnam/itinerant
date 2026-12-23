@@ -75,15 +75,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
             {dayItems.length === 0 ? (
               <div className="empty-day-prompt">
-                <span>Nothing scheduled yet.</span>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => onAddForDay(date)}
-                >
-                  <Plus size={14} />
-                  Add to Day {dayIndex}
-                </button>
+                <span>Nothing scheduled.</span>
               </div>
             ) : (
               <div className="agenda-list">

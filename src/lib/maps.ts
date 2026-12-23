@@ -239,26 +239,6 @@ export function estimateTravelBetween(
   };
 }
 
-export function getMapSearchUrl(
-  point: LocationPoint,
-  pref: MapsProvider = 'auto'
-): string {
-  const provider = resolveMapsProvider(pref);
-  const query = point.address || point.name || '';
-  const hasCoords = typeof point.lat === 'number' && typeof point.lng === 'number';
-
-  if (provider === 'apple') {
-    const params = new URLSearchParams();
-    if (query) params.set('q', query);
-    if (hasCoords) params.set('ll', `${point.lat},${point.lng}`);
-    return `https://maps.apple.com/?${params.toString()}`;
-  }
-
-  const params = new URLSearchParams({ api: '1' });
-  params.set('query', query || (hasCoords ? `${point.lat},${point.lng}` : ''));
-  return `https://www.google.com/maps/search/?${params.toString()}`;
-}
-
 interface CachedCoords {
   lat: number;
   lng: number;

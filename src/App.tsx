@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   CalendarDays,
   Clock,
@@ -60,13 +68,14 @@ import {
 import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { HourlyView } from './components/HourlyView';
-import { MapView } from './components/MapView';
 import { ItemModal } from './components/ItemModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { ImportModal } from './components/ImportModal';
 import { TripModal } from './components/TripModal';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
 import { AccountModal } from './components/AccountModal';
+
+const MapView = lazy(() => import('./components/MapView'));
 
 function useResolvedTheme(pref: ThemePreference): 'light' | 'dark' {
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -90,9 +99,7 @@ function useResolvedTheme(pref: ThemePreference): 'light' | 'dark' {
 export const App: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>(() => loadTrips());
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [activeTripId, setActiveTripId] = useState<string>(
-    () => loadTrips()[0]?.id || ''
-  );
+  const [activeTripId, setActiveTripId] = useState<string>(() => trips[0]?.id || '');
   const [viewMode, setViewMode] = useState<ViewMode>('agenda');
   const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
 
@@ -961,16 +968,32 @@ export const App: React.FC = () => {
             </div>
           </main>
         ) : viewMode === 'map' ? (
-          <MapView
-            tripDates={tripDates}
-            selectedDay={selectedDay}
-            onSelectDay={setSelectedDay}
-            items={activeTrip.items}
-            resolvedTheme={resolvedTheme}
-            settings={settings}
-            onEditItem={setViewingItem}
-            onUpdateItemCoords={handleUpdateItemCoords}
-          />
+          <Suspense
+            fallback={
+              <main
+                className="workspace-map-shell"
+                style={{
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--ink-secondary)',
+                  fontSize: 14,
+                }}
+              >
+                Loading map…
+              </main>
+            }
+          >
+            <MapView
+              tripDates={tripDates}
+              selectedDay={selectedDay}
+              onSelectDay={setSelectedDay}
+              items={activeTrip.items}
+              resolvedTheme={resolvedTheme}
+              settings={settings}
+              onEditItem={setViewingItem}
+              onUpdateItemCoords={handleUpdateItemCoords}
+            />
+          </Suspense>
         ) : (
           <main
             ref={scrollContainerRef}
