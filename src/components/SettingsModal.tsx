@@ -44,6 +44,7 @@ interface SettingsModalProps {
   profile: UserProfile | null;
   isOnline: boolean;
   syncing: boolean;
+  pendingSyncCount: number;
   initialAuthMode?: 'signin' | 'signup';
   activeTrip: Trip | null;
   allTrips: Trip[];
@@ -63,6 +64,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   profile,
   isOnline,
   syncing,
+  pendingSyncCount,
   initialAuthMode = 'signin',
   activeTrip,
   allTrips,
@@ -285,15 +287,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div
                         style={{
                           fontSize: 13,
-                          color: isOnline
-                            ? 'var(--accent-pine)'
-                            : 'var(--accent-ochre)',
+                          color:
+                            !isOnline || pendingSyncCount > 0
+                              ? 'var(--accent-vermilion)'
+                              : 'var(--accent-pine)',
                           marginTop: 2,
                         }}
                       >
-                        {isOnline
-                          ? 'Cloud sync active across phone & desktop'
-                          : 'Offline — edits sync automatically once back online'}
+                        {!isOnline
+                          ? pendingSyncCount > 0
+                            ? `Offline mode — ${pendingSyncCount} unsynced ${
+                                pendingSyncCount === 1 ? 'change' : 'changes'
+                              } queued`
+                            : 'Offline mode — edits sync automatically once back online'
+                          : pendingSyncCount > 0
+                            ? `${pendingSyncCount} unsynced ${
+                                pendingSyncCount === 1 ? 'change' : 'changes'
+                              } — tap Sync to retry`
+                            : 'Cloud sync active across phone & desktop'}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>

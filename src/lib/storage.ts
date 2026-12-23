@@ -39,9 +39,19 @@ function readIdList(key: string): string[] {
 function writeIdList(key: string, ids: string[]): void {
   try {
     localStorage.setItem(key, JSON.stringify(Array.from(new Set(ids))));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('itinerant-sync-queue'));
+    }
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function getPendingSyncCount(): number {
+  return (
+    readIdList(PENDING_UPSERTS_KEY).length +
+    readIdList(PENDING_DELETES_KEY).length
+  );
 }
 
 export function loadPendingUpserts(): string[] {

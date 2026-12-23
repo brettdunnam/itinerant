@@ -28,6 +28,7 @@ import {
   Share2,
   Smartphone,
   Sun,
+  WifiOff,
   X,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
@@ -59,6 +60,7 @@ import { resolveTripDestinationTimezone } from './data/transitHubs';
 import { geocodeBatch, isIOSDevice } from './lib/maps';
 import {
   clearShareHash,
+  getPendingSyncCount,
   loadOnboarded,
   loadSettings,
   loadTrips,
@@ -194,6 +196,10 @@ export const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() =>
+    getPendingSyncCount()
+  );
+  const [offlineDismissed, setOfflineDismissed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -539,6 +545,25 @@ export const App: React.FC = () => {
       active = false;
     };
   }, [liveShareToken]);
+
+  // Track pending offline sync queue changes reactively & reset offline pill dismissal on transitions
+  useEffect(() => {
+    const syncQueueListener = () => setPendingSyncCount(getPendingSyncCount());
+    window.addEventListener('itinerant-sync-queue', syncQueueListener);
+    window.addEventListener('storage', syncQueueListener);
+    return () => {
+      window.removeEventListener('itinerant-sync-queue', syncQueueListener);
+      window.removeEventListener('storage', syncQueueListener);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isOnline) setOfflineDismissed(false);
+  }, [isOnline]);
+
+  // Only show a quiet red alert dot on Settings when offline or when signed-in changes are waiting to sync
+  const hasSyncAlert = !isOnline || (Boolean(user) && pendingSyncCount > 0);
+  const syncAlertDotColor = hasSyncAlert ? '#FF453A' : undefined;
 
   // Refresh destination local time clock every minute
   useEffect(() => {
@@ -1355,21 +1380,21 @@ export const App: React.FC = () => {
                   ? user.email
                   : 'Account & Settings'}
             </span>
-            {(user || !isOnline) && (
+            {syncAlertDotColor && (
               <span
                 style={{
                   width: 7,
                   height: 7,
                   borderRadius: '50%',
-                  background: !isOnline
-                    ? 'var(--accent-ochre)'
-                    : 'var(--accent-pine)',
+                  background: syncAlertDotColor,
                   flexShrink: 0,
                 }}
                 title={
                   !isOnline
-                    ? 'Offline — edits sync automatically once back online'
-                    : 'Cloud sync active'
+                    ? 'Offline — changes save locally and sync automatically once back online'
+                    : `${pendingSyncCount} unsynced ${
+                        pendingSyncCount === 1 ? 'change' : 'changes'
+                      }`
                 }
               />
             )}
@@ -1616,14 +1641,10 @@ export const App: React.FC = () => {
                   onClick={() => setSettingsModal({ open: true })}
                 >
                   <Settings size={18} />
-                  {(user || !isOnline) && (
+                  {syncAlertDotColor && (
                     <span
                       className="mobile-settings-dot"
-                      style={{
-                        background: !isOnline
-                          ? 'var(--accent-ochre)'
-                          : 'var(--accent-pine)',
-                      }}
+                      style={{ background: syncAlertDotColor }}
                     />
                   )}
                 </button>
@@ -1783,13 +1804,7 @@ export const App: React.FC = () => {
               panelOpen={mapPanelOpen}
               onTogglePanel={() => setMapPanelOpen((v) => !v)}
               onOpenSettings={() => setSettingsModal({ open: true })}
-              syncDotColor={
-                !isOnline
-                  ? 'var(--accent-ochre)'
-                  : user
-                    ? 'var(--accent-pine)'
-                    : undefined
-              }
+              syncDotColor={syncAlertDotColor}
               tripThemeBg={isMobileColorTrip && activePalette ? activePalette.bg : undefined}
               onEditItem={setViewingItem}
               onUpdateItemCoords={handleUpdateItemCoords}
@@ -1865,14 +1880,10 @@ export const App: React.FC = () => {
                     onClick={() => setSettingsModal({ open: true })}
                   >
                     <Settings size={18} />
-                    {(user || !isOnline) && (
+                    {syncAlertDotColor && (
                       <span
                         className="mobile-settings-dot"
-                        style={{
-                          background: !isOnline
-                            ? 'var(--accent-ochre)'
-                            : 'var(--accent-pine)',
-                        }}
+                        style={{ background: syncAlertDotColor }}
                       />
                     )}
                   </button>
@@ -2182,6 +2193,7 @@ export const App: React.FC = () => {
           profile={profile}
           isOnline={isOnline}
           syncing={syncing}
+          pendingSyncCount={pendingSyncCount}
           initialAuthMode={settingsModal.authMode}
           activeTrip={isReadOnlyShare ? null : activeTrip}
           allTrips={trips}
@@ -2280,6 +2292,30 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      {!toast &&
+        !liveSharedTrip &&
+        !incomingSharedTrip &&
+        !(updateReady && !updateDismissed) &&
+        !isOnline &&
+        !offlineDismissed && (
+          <div className="floating-banner" role="status">
+            <WifiOff size={14} style={{ color: '#ffd0c7', flexShrink: 0 }} />
+            <span className="floating-banner-text">
+              {pendingSyncCount > 0
+                ? `Offline mode · ${pendingSyncCount} unsynced`
+                : 'Offline mode'}
+            </span>
+            <button
+              type="button"
+              className="floating-banner-dismiss"
+              aria-label="Dismiss offline notice"
+              onClick={() => setOfflineDismissed(true)}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">
