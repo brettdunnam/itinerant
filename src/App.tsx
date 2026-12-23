@@ -430,24 +430,42 @@ export const App: React.FC = () => {
     }
   }, [tripDates, selectedDay]);
 
-  // Auto-scroll to Today when opening or switching to an active trip in progress
+  // Auto-scroll both the horizontal day strip and vertical Agenda to Today when opening an active trip
   useEffect(() => {
     if (!activeTrip || viewMode !== 'agenda' || selectedDay !== 'all') return;
     if (!tripDates.includes(todayIso)) return;
     if (lastAutoScrolledTripRef.current === activeTrip.id) return;
 
-    lastAutoScrolledTripRef.current = activeTrip.id;
-    const raf = window.requestAnimationFrame(() => {
+    const timer = window.setTimeout(() => {
+      const container = scrollContainerRef.current;
       const dayEl = document.getElementById(`day-${todayIso}`);
-      if (dayEl) {
-        dayEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
       const tabEl = document.getElementById(`day-tab-${todayIso}`);
-      if (tabEl) {
-        tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      if (!container || !dayEl) return;
+
+      lastAutoScrolledTripRef.current = activeTrip.id;
+
+      // 1. Scroll the horizontal day strip independently (never touches vertical scroll)
+      const stripWrap = tabEl?.closest('.day-strip-wrap') as HTMLElement | null;
+      if (stripWrap && tabEl) {
+        const targetLeft =
+          tabEl.offsetLeft - stripWrap.clientWidth / 2 + tabEl.offsetWidth / 2;
+        stripWrap.scrollTo({
+          left: Math.max(0, targetLeft),
+          behavior: 'smooth',
+        });
       }
-    });
-    return () => window.cancelAnimationFrame(raf);
+
+      // 2. Scroll the vertical Agenda container directly to Today's section
+      const containerRect = container.getBoundingClientRect();
+      const dayRect = dayEl.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        container.scrollTop + (dayRect.top - containerRect.top) - 20
+      );
+      container.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }, 80);
+
+    return () => window.clearTimeout(timer);
   }, [activeTrip, tripDates, todayIso, viewMode, selectedDay]);
 
   const hourlyDate = useMemo(() => {
