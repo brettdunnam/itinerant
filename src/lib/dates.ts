@@ -143,6 +143,108 @@ export function formatDuration(startTime?: string, endTime?: string): string | n
   return `${hrs}h ${mins}m`;
 }
 
+function getTzOffsetMinutes(tz: string, isoDate: string, hhmm: string): number | null {
+  try {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const [h, min] = hhmm.split(':').map(Number);
+    const naiveUtcMs = Date.UTC(y, (m || 1) - 1, d || 1, h || 0, min || 0);
+    const dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = dtf.formatToParts(new Date(naiveUtcMs));
+    const map: Record<string, number> = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = parseInt(p.value, 10);
+    }
+    const hourVal = map.hour === 24 ? 0 : map.hour;
+    const localAsUtcMs = Date.UTC(
+      map.year,
+      (map.month || 1) - 1,
+      map.day || 1,
+      hourVal || 0,
+      map.minute || 0
+    );
+    return Math.round((localAsUtcMs - naiveUtcMs) / 60000);
+  } catch {
+    return null;
+  }
+}
+
+function getTzShortAbbr(tz: string, isoDate: string): string {
+  try {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      timeZoneName: 'short',
+    }).formatToParts(new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0)));
+    return parts.find((p) => p.type === 'timeZoneName')?.value || '';
+  } catch {
+    return '';
+  }
+}
+
+export function formatTimezoneAwareDuration(
+  isoDate: string,
+  startTime?: string,
+  endTime?: string,
+  depTz?: string,
+  arrTz?: string
+): { duration: string | null; tzNote?: string; nextDay?: boolean } {
+  if (!startTime || !endTime) return { duration: null };
+  if (!depTz || !arrTz || depTz === arrTz) {
+    return { duration: formatDuration(startTime, endTime) };
+  }
+
+  const depOff = getTzOffsetMinutes(depTz, isoDate, startTime);
+  const arrOff = getTzOffsetMinutes(arrTz, isoDate, endTime);
+  if (depOff === null || arrOff === null) {
+    return { duration: formatDuration(startTime, endTime) };
+  }
+
+  const depUtcMin = timeToMinutes(startTime) - depOff;
+  const arrUtcMin = timeToMinutes(endTime) - arrOff;
+  let diff = arrUtcMin - depUtcMin;
+  let nextDay = false;
+  if (diff <= 0) {
+    diff += 24 * 60;
+    nextDay = true;
+  }
+  if (diff <= 0 || diff > 24 * 60) {
+    return { duration: formatDuration(startTime, endTime) };
+  }
+
+  const hrs = Math.floor(diff / 60);
+  const mins = diff % 60;
+  const duration =
+    hrs === 0 ? `${mins}m` : mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+
+  const deltaHours = (arrOff - depOff) / 60;
+  const depAbbr = getTzShortAbbr(depTz, isoDate);
+  const arrAbbr = getTzShortAbbr(arrTz, isoDate);
+  const sign = deltaHours > 0 ? '+' : '';
+  const deltaLabel =
+    deltaHours === 0
+      ? ''
+      : Number.isInteger(deltaHours)
+        ? `${sign}${deltaHours}h`
+        : `${sign}${deltaHours.toFixed(1)}h`;
+
+  const tzNote =
+    deltaHours !== 0
+      ? depAbbr && arrAbbr && depAbbr !== arrAbbr
+        ? `${depAbbr} → ${arrAbbr} (${deltaLabel})`
+        : `${deltaLabel} timezone`
+      : undefined;
+
+  return { duration, tzNote, nextDay };
+}
+
 export function sortItemsByTime(items: ItineraryItem[]): ItineraryItem[] {
   return [...items].sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date);

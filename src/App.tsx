@@ -28,6 +28,7 @@ import type { User } from '@supabase/supabase-js';
 import {
   CATEGORY_META,
   type AppSettings,
+  type ItemAttachment,
   type ItineraryItem,
   type ThemePreference,
   type Trip,
@@ -136,7 +137,14 @@ export const App: React.FC = () => {
 
   // Incoming shared trip via URL hash
   const [incomingSharedTrip, setIncomingSharedTrip] = useState<Trip | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [todayIso, setTodayIso] = useState<string>(() => toIsoDate(new Date()));
+  const lastAutoScrolledTripRef = useRef<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -270,6 +278,7 @@ export const App: React.FC = () => {
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
+        setTodayIso(toIsoDate(new Date()));
         void checkForAppUpdate();
         if (user) {
           void pullCloudTrips(user.id);
@@ -371,12 +380,26 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', checkHash);
   }, []);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
-    }, 2600);
-  };
+  const showToast = useCallback(
+    (msg: string, action?: { label: string; onAction: () => void }) => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setToast({
+        message: msg,
+        actionLabel: action?.label,
+        onAction: action?.onAction,
+      });
+      toastTimerRef.current = window.setTimeout(
+        () => {
+          setToast(null);
+          toastTimerRef.current = null;
+        },
+        action ? 5500 : 2800
+      );
+    },
+    []
+  );
 
   const activeTrip = useMemo(
     () => trips.find((t) => t.id === activeTripId) || trips[0] || null,
@@ -395,10 +418,31 @@ export const App: React.FC = () => {
     }
   }, [tripDates, selectedDay]);
 
+  // Auto-scroll to Today when opening or switching to an active trip in progress
+  useEffect(() => {
+    if (!activeTrip || viewMode !== 'agenda' || selectedDay !== 'all') return;
+    if (!tripDates.includes(todayIso)) return;
+    if (lastAutoScrolledTripRef.current === activeTrip.id) return;
+
+    lastAutoScrolledTripRef.current = activeTrip.id;
+    const raf = window.requestAnimationFrame(() => {
+      const dayEl = document.getElementById(`day-${todayIso}`);
+      if (dayEl) {
+        dayEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      const tabEl = document.getElementById(`day-tab-${todayIso}`);
+      if (tabEl) {
+        tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTrip, tripDates, todayIso, viewMode, selectedDay]);
+
   const hourlyDate = useMemo(() => {
     if (selectedDay !== 'all' && tripDates.includes(selectedDay)) return selectedDay;
+    if (tripDates.includes(todayIso)) return todayIso;
     return tripDates[0] || activeTrip?.startDate || '';
-  }, [selectedDay, tripDates, activeTrip]);
+  }, [selectedDay, tripDates, todayIso, activeTrip]);
 
   const handleToggleSidebar = () => {
     if (window.innerWidth < 900) {
@@ -457,12 +501,58 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteItem = (itemId: string) => {
+    const deletedTripId = activeTrip?.id;
+    const deletedItem = activeTrip?.items.find((i) => i.id === itemId);
     updateActiveTrip((trip) => ({
       ...trip,
       items: trip.items.filter((i) => i.id !== itemId),
     }));
     setEditingItem(null);
-    showToast('Removed from itinerary');
+    setViewingItem(null);
+
+    if (deletedTripId && deletedItem) {
+      showToast('Removed from itinerary', {
+        label: 'Undo',
+        onAction: () => {
+          let restoredTrip: Trip | null = null;
+          setTrips((prev) =>
+            prev.map((t) => {
+              if (t.id !== deletedTripId) return t;
+              const next: Trip = {
+                ...t,
+                items: t.items.some((i) => i.id === deletedItem.id)
+                  ? t.items
+                  : [...t.items, deletedItem],
+                updatedAt: new Date().toISOString(),
+              };
+              restoredTrip = next;
+              return next;
+            })
+          );
+          if (user && restoredTrip) {
+            void upsertCloudTrip(user.id, restoredTrip);
+          }
+          showToast('Restored');
+        },
+      });
+    } else {
+      showToast('Removed from itinerary');
+    }
+  };
+
+  const handleUpdateItemAttachments = (
+    itemId: string,
+    attachments: ItemAttachment[]
+  ) => {
+    updateActiveTrip((trip) => ({
+      ...trip,
+      items: trip.items.map((i) =>
+        i.id === itemId ? { ...i, attachments } : i
+      ),
+    }));
+    setViewingItem((curr) =>
+      curr && curr.id === itemId ? { ...curr, attachments } : curr
+    );
   };
 
   const handleUpdateItemCoords = (itemId: string, lat: number, lng: number) => {
@@ -520,6 +610,45 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleImportAsNewTrip = (
+    title: string,
+    destination: string,
+    newItems: ItineraryItem[]
+  ) => {
+    if (newItems.length === 0) return;
+    const dates = newItems.map((i) => i.date).sort();
+    const accents: Trip['accent'][] = [
+      'vermilion',
+      'cobalt',
+      'ochre',
+      'pine',
+      'terracotta',
+    ];
+    const nextAccent = accents[trips.length % accents.length];
+    const newTrip: Trip = {
+      id: createId('trip'),
+      title: title || 'New Trip',
+      destination: destination || 'Upcoming Trip',
+      startDate: dates[0],
+      endDate: dates[dates.length - 1],
+      accent: nextAccent,
+      items: newItems,
+      updatedAt: new Date().toISOString(),
+    };
+    setTrips((prev) =>
+      [...prev, newTrip].sort((a, b) => a.startDate.localeCompare(b.startDate))
+    );
+    if (user) void upsertCloudTrip(user.id, newTrip);
+    setActiveTripId(newTrip.id);
+    setSelectedDay('all');
+    setImportOpen(false);
+    showToast(
+      `Created “${newTrip.title}” with ${newItems.length} ${
+        newItems.length === 1 ? 'stop' : 'stops'
+      }`
+    );
+  };
+
   const handleSaveTrip = (trip: Trip) => {
     setTrips((prev) => {
       const exists = prev.some((t) => t.id === trip.id);
@@ -537,6 +666,7 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteTrip = (tripId: string) => {
+    const deletedTrip = trips.find((t) => t.id === tripId);
     const remaining = trips.filter((t) => t.id !== tripId);
     setTrips(remaining);
     if (user) void deleteCloudTrip(user.id, tripId);
@@ -544,7 +674,28 @@ export const App: React.FC = () => {
       setActiveTripId(remaining[0]?.id || '');
     }
     setTripModalState({ open: false });
-    showToast('Trip deleted');
+
+    if (deletedTrip) {
+      showToast(`Deleted “${deletedTrip.title}”`, {
+        label: 'Undo',
+        onAction: () => {
+          const restored: Trip = {
+            ...deletedTrip,
+            updatedAt: new Date().toISOString(),
+          };
+          setTrips((prev) =>
+            [...prev.filter((t) => t.id !== restored.id), restored].sort((a, b) =>
+              a.startDate.localeCompare(b.startDate)
+            )
+          );
+          setActiveTripId(restored.id);
+          if (user) void upsertCloudTrip(user.id, restored);
+          showToast('Trip restored');
+        },
+      });
+    } else {
+      showToast('Trip deleted');
+    }
   };
 
   const handleAcceptSharedTrip = (mode: 'merge' | 'copy') => {
@@ -573,7 +724,9 @@ export const App: React.FC = () => {
   const defaultAddDate =
     selectedDay !== 'all'
       ? selectedDay
-      : tripDates[0] || activeTrip?.startDate || toIsoDate(new Date());
+      : tripDates.includes(todayIso)
+        ? todayIso
+        : tripDates[0] || activeTrip?.startDate || todayIso;
 
   return (
     <div className="app-shell">
@@ -1078,6 +1231,7 @@ export const App: React.FC = () => {
 
                   {tripDates.map((date, idx) => {
                     const h = formatDayHeading(date);
+                    const isToday = date === todayIso;
                     const isActive =
                       viewMode === 'hours'
                         ? hourlyDate === date
@@ -1085,12 +1239,20 @@ export const App: React.FC = () => {
                     return (
                       <button
                         key={date}
+                        id={`day-tab-${date}`}
                         type="button"
                         className={`day-tab ${isActive ? 'active' : ''}`}
                         onClick={() => setSelectedDay(date)}
                       >
                         <span className="day-tab-label tabular">
-                          Day {idx + 1} · {h.weekdayShort}
+                          {isToday ? (
+                            <span className="day-tab-today-wrap">
+                              <span className="day-tab-today-dot" />
+                              Today · {h.weekdayShort}
+                            </span>
+                          ) : (
+                            `Day ${idx + 1} · ${h.weekdayShort}`
+                          )}
                         </span>
                         <span className="day-tab-date tabular">{h.compact}</span>
                       </button>
@@ -1103,6 +1265,7 @@ export const App: React.FC = () => {
                 <AgendaView
                   tripDates={tripDates}
                   selectedDay={selectedDay}
+                  todayIso={todayIso}
                   items={activeTrip.items}
                   settings={settings}
                   onSelectItem={setViewingItem}
@@ -1175,15 +1338,19 @@ export const App: React.FC = () => {
       </div>
 
       {/* Read-only Detail Sheet (Overview → Detail → Edit) */}
-      {viewingItem && !editingItem && (
+      {viewingItem && !editingItem && activeTrip && (
         <ItemDetailModal
           item={viewingItem}
+          tripId={activeTrip.id}
+          userId={user?.id}
           settings={settings}
           onEdit={(item) => {
             setViewingItem(null);
             setEditingItem(item);
           }}
+          onUpdateAttachments={handleUpdateItemAttachments}
           onCopyCode={handleCopyCode}
+          onToast={(msg) => showToast(msg)}
           onClose={() => setViewingItem(null)}
         />
       )}
@@ -1204,16 +1371,18 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Smart Paste & Email Forward Import Sheet */}
+      {/* Smart Paste, Email Forward & PDF/Word Import Sheet */}
       {importOpen && (
         <ImportModal
           defaultDate={defaultAddDate}
+          activeTripTitle={activeTrip?.title || null}
           forwardingAddress={
             profile ? getForwardingAddress(profile.inbound_token) : null
           }
           onOpenAccount={() => setAccountOpen(true)}
           onCopyAddress={(addr) => handleCopyCode(addr)}
           onImportItems={handleImportItems}
+          onImportAsNewTrip={handleImportAsNewTrip}
           onClose={() => setImportOpen(false)}
         />
       )}
@@ -1267,7 +1436,20 @@ export const App: React.FC = () => {
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">
-          {toast}
+          <span>{toast.message}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="toast-action-btn"
+              onClick={() => {
+                const fn = toast.onAction;
+                setToast(null);
+                fn?.();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

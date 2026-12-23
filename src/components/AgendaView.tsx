@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Car, Footprints, Plus } from 'lucide-react';
+import { ArrowUpRight, Car, Footprints, Paperclip, Plus } from 'lucide-react';
 import {
   CATEGORY_META,
   type AppSettings,
@@ -8,6 +8,7 @@ import {
 import {
   formatDayHeading,
   formatTime,
+  formatTimezoneAwareDuration,
   sortItemsByTime,
 } from '../lib/dates';
 import {
@@ -17,11 +18,13 @@ import {
   openDirections,
   openRouteBetween,
 } from '../lib/maps';
+import { resolveItemTransitTimezones } from '../data/transitHubs';
 import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 
 interface AgendaViewProps {
   tripDates: string[];
   selectedDay: string | 'all';
+  todayIso: string;
   items: ItineraryItem[];
   settings: AppSettings;
   onSelectItem: (item: ItineraryItem) => void;
@@ -31,6 +34,7 @@ interface AgendaViewProps {
 export const AgendaView: React.FC<AgendaViewProps> = ({
   tripDates,
   selectedDay,
+  todayIso,
   items,
   settings,
   onSelectItem,
@@ -45,15 +49,21 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
         const dayIndex = tripDates.indexOf(date) + 1;
         const heading = formatDayHeading(date);
         const dayItems = sortItemsByTime(items.filter((i) => i.date === date));
+        const isToday = date === todayIso;
 
         return (
-          <section key={date} className="agenda-day-block">
+          <section
+            key={date}
+            id={`day-${date}`}
+            className={`agenda-day-block ${isToday ? 'is-today' : ''}`}
+          >
             <div className="agenda-day-header">
               <div className="agenda-day-title-group">
                 <span className="agenda-day-num tabular">Day {dayIndex}</span>
                 <h2 className="agenda-day-date">
                   {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
                 </h2>
+                {isToday && <span className="today-pill">Today</span>}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="agenda-day-count tabular">
@@ -88,6 +98,16 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                       : undefined;
                   const shortLocationLabel =
                     routePoint?.name || routePoint?.address || 'Open in Maps';
+
+                  const tzPair = resolveItemTransitTimezones(item);
+                  const timing = formatTimezoneAwareDuration(
+                    item.date,
+                    item.startTime,
+                    item.endTime,
+                    tzPair.depTz,
+                    tzPair.arrTz
+                  );
+                  const attachmentCount = item.attachments?.length || 0;
 
                   const nextItem = dayItems[idx + 1];
                   const fromPoint =
@@ -127,6 +147,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           {item.endTime && (
                             <div className="agenda-end-time">
                               {formatTime(item.endTime, settings.timeFormat)}
+                              {timing.nextDay ? ' +1' : ''}
                             </div>
                           )}
                         </div>
@@ -142,6 +163,15 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           <div className="agenda-title-line">
                             <h3 className="agenda-item-title">{item.title}</h3>
                             <span className="agenda-category-tag">{meta.shortLabel}</span>
+                            {attachmentCount > 0 && (
+                              <span
+                                className="agenda-attachment-dot"
+                                title={`${attachmentCount} ${attachmentCount === 1 ? 'document' : 'documents'} attached`}
+                              >
+                                <Paperclip size={12} />
+                                {attachmentCount > 1 && <span>{attachmentCount}</span>}
+                              </span>
+                            )}
                           </div>
 
                           {item.subtitle && (

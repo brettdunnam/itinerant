@@ -17,6 +17,15 @@ export interface LocationPoint {
   lng?: number;
 }
 
+export interface ItemAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  storagePath?: string;
+  addedAt: string;
+}
+
 export interface ItineraryItem {
   id: string;
   date: string; // YYYY-MM-DD
@@ -34,6 +43,7 @@ export interface ItineraryItem {
   gateOrPlatform?: string;
   notes?: string;
   cost?: string;
+  attachments?: ItemAttachment[];
 }
 
 export interface Trip {

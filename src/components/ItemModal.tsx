@@ -295,6 +295,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           }
         : undefined,
       arrivalLocation: arrivalLoc,
+      attachments: initialItem?.attachments,
     };
 
     onSave(item);

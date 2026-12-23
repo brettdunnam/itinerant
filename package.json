@@ -13,7 +13,9 @@
     "@supabase/supabase-js": "2.121.0",
     "lucide-react": "^0.469.0",
     "lz-string": "^1.5.0",
+    "mammoth": "^1.13.1",
     "maplibre-gl": "4.7.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
