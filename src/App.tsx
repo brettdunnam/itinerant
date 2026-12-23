@@ -148,7 +148,6 @@ export const App: React.FC = () => {
   const toastTimerRef = useRef<number | null>(null);
   const [todayIso, setTodayIso] = useState<string>(() => toIsoDate(new Date()));
   const [heroTitleHidden, setHeroTitleHidden] = useState(false);
-  const lastAutoScrolledTripRef = useRef<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -432,33 +431,27 @@ export const App: React.FC = () => {
     }
   }, [tripDates, selectedDay]);
 
-  // Auto-scroll the vertical Agenda to Today when opening or switching to an active trip
-  useEffect(() => {
-    if (!activeTrip || viewMode !== 'agenda' || selectedDay !== 'all') return;
-    if (!tripDates.includes(todayIso)) return;
-    if (lastAutoScrolledTripRef.current === activeTrip.id) return;
-
-    const timer = window.setTimeout(() => {
-      const container = scrollContainerRef.current;
-      const dayEl = document.getElementById(`day-${todayIso}`);
-      if (!container || !dayEl) return;
-
-      lastAutoScrolledTripRef.current = activeTrip.id;
-      const containerRect = container.getBoundingClientRect();
-      const dayRect = dayEl.getBoundingClientRect();
-      const targetTop = Math.max(
-        0,
-        container.scrollTop + (dayRect.top - containerRect.top) - 24
-      );
-      container.scrollTo({ top: targetTop, behavior: 'smooth' });
-    }, 80);
-
-    return () => window.clearTimeout(timer);
-  }, [activeTrip, tripDates, todayIso, viewMode, selectedDay]);
-
   const handleSelectDay = (day: string | 'all') => {
     setSelectedDay(day);
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleJumpToToday = () => {
+    if (!tripDates.includes(todayIso)) return;
+    if (selectedDay !== 'all') {
+      handleSelectDay(todayIso);
+      return;
+    }
+    const container = scrollContainerRef.current;
+    const dayEl = document.getElementById(`day-${todayIso}`);
+    if (!container || !dayEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const dayRect = dayEl.getBoundingClientRect();
+    const targetTop = Math.max(
+      0,
+      container.scrollTop + (dayRect.top - containerRect.top) - 24
+    );
+    container.scrollTo({ top: targetTop, behavior: 'smooth' });
   };
 
   const hourlyDate = useMemo(() => {
@@ -1361,6 +1354,26 @@ export const App: React.FC = () => {
                     allowAll={true}
                     onSelectDay={handleSelectDay}
                   />
+                  {tripDates.includes(todayIso) && selectedDay !== todayIso && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '6px 13px', fontSize: 13 }}
+                      onClick={handleJumpToToday}
+                    >
+                      <span
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          background: 'var(--accent-vermilion)',
+                          flexShrink: 0,
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>Jump to Today</span>
+                    </button>
+                  )}
                 </div>
               )}
 
