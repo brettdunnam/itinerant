@@ -121,13 +121,16 @@ function extractDate(text: string, fallbackDate: string): string {
   return fallbackDate;
 }
 
-function detectCategory(text: string): ItemCategory {
-  const lower = text.toLowerCase();
+function includesTerm(text: string, term: string): boolean {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\b${escaped}\\b`, 'i').test(text);
+}
 
+function detectCategory(text: string): ItemCategory {
   // Explicit transit checks first
   if (
     /\b(flight|boarding pass|gate\s+[a-z]?\d+|terminal\s+\d|airlines?|airways)\b/i.test(text) ||
-    AIRLINES.some((a) => lower.includes(a.toLowerCase())) ||
+    AIRLINES.some((a) => includesTerm(text, a)) ||
     /\b[A-Z]{3}\s*(?:→|->|to|-)\s*[A-Z]{3}\b/.test(text)
   ) {
     return 'flight';
@@ -137,14 +140,14 @@ function detectCategory(text: string): ItemCategory {
     /\b(train|rail|station|platform\s+\d+|coach\s+\d+|car\s+\d+|shinkansen|amtrak|eurostar|tgv|nozomi)\b/i.test(
       text
     ) ||
-    TRAIN_OPERATORS.some((t) => lower.includes(t.toLowerCase()))
+    TRAIN_OPERATORS.some((t) => includesTerm(text, t))
   ) {
     return 'train';
   }
 
   if (
-    /\b(bus|bus terminal|coach station|flixbus|greyhound|megabus|shuttle)\b/i.test(text) ||
-    BUS_OPERATORS.some((b) => lower.includes(b.toLowerCase()))
+    /\b(bus|buses|bus terminal|coach station|flixbus|greyhound|megabus|shuttle)\b/i.test(text) ||
+    BUS_OPERATORS.some((b) => includesTerm(text, b))
   ) {
     return 'bus';
   }
@@ -250,23 +253,21 @@ function extractCarrierAndRoute(
   text: string,
   category: ItemCategory
 ): { carrier?: string; routeNumber?: string } {
-  const lower = text.toLowerCase();
-
   if (category === 'flight') {
-    const carrier = AIRLINES.find((a) => lower.includes(a.toLowerCase()));
+    const carrier = AIRLINES.find((a) => includesTerm(text, a));
     const flightNo = text.match(/\b(?:flight\s*#?\s*)?([A-Z]{2})\s?(\d{1,4})\b/);
     const routeNumber = flightNo ? `${flightNo[1]} ${flightNo[2]}` : undefined;
     return { carrier, routeNumber };
   }
 
   if (category === 'train') {
-    const carrier = TRAIN_OPERATORS.find((t) => lower.includes(t.toLowerCase()));
+    const carrier = TRAIN_OPERATORS.find((t) => includesTerm(text, t));
     const trainNo = text.match(/\b((?:Nozomi|Hikari|Eurostar|TGV|ICE|Amtrak|Train|Acela)\s*#?\s*\d{1,4})\b/i);
     return { carrier, routeNumber: trainNo?.[1]?.replace(/\s+/g, ' ') };
   }
 
   if (category === 'bus') {
-    const carrier = BUS_OPERATORS.find((b) => lower.includes(b.toLowerCase()));
+    const carrier = BUS_OPERATORS.find((b) => includesTerm(text, b));
     const busNo = text.match(/\b((?:Bus|Line|Route|Coach)\s*#?\s*[A-Z0-9]{1,5})\b/i);
     return { carrier, routeNumber: busNo?.[1]?.replace(/\s+/g, ' ') };
   }
@@ -305,14 +306,21 @@ function extractTitle(
     return { title: labeledName[1].trim() };
   }
 
-  // First meaningful non-generic line
+  // First meaningful non-generic line (strip leading time ranges like "2:00pm - 2:55pm ")
   const lines = text
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) =>
+      l
+        .replace(
+          /^\s*\d{1,2}:\d{2}\s*(?:am|pm|a\.m\.|p\.m\.)?(?:\s*[-–—to]+\s*\d{1,2}:\d{2}\s*(?:am|pm|a\.m\.|p\.m\.)?)?\s*[|·•-]?\s*/i,
+          ''
+        )
+        .trim()
+    )
     .filter(
       (l) =>
         l.length >= 3 &&
-        !/^(subject|from|to|date|confirmation|booking|order|thank you|your booking|hi |hello |dear )/i.test(
+        !/^(subject|from|to|date|confirmation|booking|order|thank you|your booking|hi |hello |dear |day\s+\d+\b)/i.test(
           l
         )
     );

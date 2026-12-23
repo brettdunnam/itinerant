@@ -261,9 +261,50 @@ function writeGeocodeCache(cache: Record<string, CachedCoords>): void {
   }
 }
 
-export async function geocodeAddress(
+export interface GeocodedPlace {
+  lat: number;
+  lng: number;
+  address?: string;
+}
+
+async function queryPhotonSingle(
   query: string
-): Promise<{ lat: number; lng: number } | null> {
+): Promise<GeocodedPlace | null> {
+  try {
+    const url = new URL('https://photon.komoot.io/api/');
+    url.searchParams.set('q', query);
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('lang', 'en');
+
+    const res = await fetch(url.toString(), {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    const f = data.features?.[0];
+    if (!f?.geometry?.coordinates) return null;
+    const [lng, lat] = f.geometry.coordinates;
+    const p = f.properties;
+    const streetLine = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
+    const regionLine = [p?.city, p?.state, p?.postcode].filter(Boolean).join(', ').trim();
+    const formatted = [
+      p?.name && p.name !== streetLine ? p.name : '',
+      streetLine,
+      regionLine,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
+    return { lat, lng, address: formatted || undefined };
+  } catch {
+    return null;
+  }
+}
+
+export async function geocodeAddress(
+  query: string,
+  cityBias?: string
+): Promise<GeocodedPlace | null> {
   const normalized = query.trim();
   if (!normalized) return null;
 
@@ -273,18 +314,35 @@ export async function geocodeAddress(
     normalized.match(/\(\s*([A-Z]{3})\s*\)/);
   if (codeMatch?.[1]) {
     const hub = findAirportByCode(codeMatch[1]);
-    if (hub) return { lat: hub.lat, lng: hub.lng };
+    if (hub) return { lat: hub.lat, lng: hub.lng, address: hub.address };
   }
 
-  const cacheKey = normalized.toLowerCase();
+  const cityToken = cityBias?.split(',')[0]?.trim();
+  const biasedQuery =
+    cityBias &&
+    cityToken &&
+    !normalized.toLowerCase().includes(cityToken.toLowerCase())
+      ? `${normalized}, ${cityBias}`
+      : normalized;
+
+  const cacheKey = biasedQuery.toLowerCase();
   const cache = readGeocodeCache();
   if (cache[cacheKey]) {
     return cache[cacheKey];
   }
 
+  // 1. Photon POI + address search (fast, great for landmarks like "Apple Michigan Avenue, Chicago")
+  const photonHit = await queryPhotonSingle(biasedQuery);
+  if (photonHit) {
+    cache[cacheKey] = { lat: photonHit.lat, lng: photonHit.lng };
+    writeGeocodeCache(cache);
+    return photonHit;
+  }
+
+  // 2. Nominatim fallback
   try {
     const url = new URL('https://nominatim.openstreetmap.org/search');
-    url.searchParams.set('q', normalized);
+    url.searchParams.set('q', biasedQuery);
     url.searchParams.set('format', 'json');
     url.searchParams.set('limit', '1');
 
@@ -368,25 +426,39 @@ interface PhotonFeature {
 
 export async function searchRemoteAddresses(
   query: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cityBias?: string
 ): Promise<PlaceSuggestion[]> {
   const q = query.trim();
-  if (q.length < 3) return [];
+  if (q.length < 2) return [];
 
-  try {
+  const cityToken = cityBias?.split(',')[0]?.trim();
+  const searchQuery =
+    cityBias &&
+    cityToken &&
+    !q.toLowerCase().includes(cityToken.toLowerCase())
+      ? `${q}, ${cityBias}`
+      : q;
+
+  const fetchPhoton = async (term: string): Promise<PhotonFeature[]> => {
     const url = new URL('https://photon.komoot.io/api/');
-    url.searchParams.set('q', q);
-    url.searchParams.set('limit', '5');
+    url.searchParams.set('q', term);
+    url.searchParams.set('limit', '6');
     url.searchParams.set('lang', 'en');
-
     const res = await fetch(url.toString(), {
       signal,
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return [];
-
     const data = (await res.json()) as { features?: PhotonFeature[] };
-    const features = data.features || [];
+    return data.features || [];
+  };
+
+  try {
+    let features = await fetchPhoton(searchQuery);
+    if (features.length === 0 && searchQuery !== q) {
+      features = await fetchPhoton(q);
+    }
 
     const results: PlaceSuggestion[] = [];
     const seen = new Set<string>();

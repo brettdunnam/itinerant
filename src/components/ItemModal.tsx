@@ -26,6 +26,7 @@ interface ItemModalProps {
   initialItem?: ItineraryItem;
   defaultDate: string;
   defaultStartTime?: string;
+  tripDestination?: string;
   settings: AppSettings;
   onSave: (item: ItineraryItem) => void;
   onDelete?: (itemId: string) => void;
@@ -47,6 +48,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   initialItem,
   defaultDate,
   defaultStartTime = '10:00',
+  tripDestination,
   settings,
   onSave,
   onDelete,
@@ -123,25 +125,27 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     ((activeDropdown === 'dep' || activeDropdown === 'dest') && category !== 'flight');
 
   useEffect(() => {
-    if (!activeDropdown || !allowRemoteForDropdown || activeQuery.trim().length < 3) {
+    if (!activeDropdown || !allowRemoteForDropdown || activeQuery.trim().length < 2) {
       setRemoteSuggestions([]);
       return;
     }
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchRemoteAddresses(activeQuery, controller.signal).then((hits) => {
-        if (!controller.signal.aborted) {
-          setRemoteSuggestions(hits);
+      searchRemoteAddresses(activeQuery, controller.signal, tripDestination).then(
+        (hits) => {
+          if (!controller.signal.aborted) {
+            setRemoteSuggestions(hits);
+          }
         }
-      });
-    }, 240);
+      );
+    }, 220);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeDropdown, allowRemoteForDropdown, activeQuery]);
+  }, [activeDropdown, allowRemoteForDropdown, activeQuery, tripDestination]);
 
   const getDropdownOptions = (field: 'dep' | 'dest' | 'addr'): PlaceSuggestion[] => {
     if (activeDropdown !== field) return [];
@@ -179,11 +183,14 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     if (!address.trim()) return;
     setLocating(true);
     setGeoStatus(null);
-    const coords = await geocodeAddress(address);
+    const coords = await geocodeAddress(address, tripDestination);
     setLocating(false);
     if (coords) {
       setLat(coords.lat);
       setLng(coords.lng);
+      if (coords.address && coords.address.length > address.trim().length) {
+        setAddress(coords.address);
+      }
       setGeoStatus(`Pinned (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`);
     } else {
       setGeoStatus('Could not locate automatically — address still routes in Maps.');
@@ -241,7 +248,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     let finalLat = depPlace?.lat ?? lat;
     let finalLng = depPlace?.lng ?? lng;
     if (primaryAddress && (finalLat === undefined || finalLng === undefined)) {
-      const quick = await geocodeAddress(primaryAddress);
+      const quick = await geocodeAddress(primaryAddress, tripDestination);
       if (quick) {
         finalLat = quick.lat;
         finalLng = quick.lng;
@@ -256,7 +263,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         destPlace?.lng ?? (arrivalLoc?.address === destLabel ? arrivalLoc.lng : undefined);
       const arrAddr = destPlace?.address || destLabel;
       if (arrLat === undefined || arrLng === undefined) {
-        const arrCoords = await geocodeAddress(arrAddr);
+        const arrCoords = await geocodeAddress(arrAddr, tripDestination);
         if (arrCoords) {
           arrLat = arrCoords.lat;
           arrLng = arrCoords.lng;

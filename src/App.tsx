@@ -1512,6 +1512,7 @@ export const App: React.FC = () => {
           initialItem={editingItem || undefined}
           defaultDate={creatingItemDefaults?.date || defaultAddDate}
           defaultStartTime={creatingItemDefaults?.startTime || '10:00'}
+          tripDestination={activeTrip?.destination}
           settings={settings}
           onSave={handleSaveItem}
           onDelete={editingItem ? handleDeleteItem : undefined}
@@ -1522,11 +1523,13 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Smart Paste, Email Forward & PDF/Word Import Sheet */}
+      {/* Simplified PDF, Word, Email & Paste Import Sheet */}
       {importOpen && (
         <ImportModal
           defaultDate={defaultAddDate}
           activeTripTitle={activeTrip?.title || null}
+          activeTripDestination={activeTrip?.destination || null}
+          timeFormat={settings.timeFormat}
           forwardingAddress={
             profile ? getForwardingAddress(profile.inbound_token) : null
           }

@@ -1333,15 +1333,13 @@ a {
   border-radius: var(--radius-sm);
 }
 
-/* PDF / Word Itinerary Upload Dropzone */
+/* Simplified 2-Step Import Modal */
 .doc-dropzone {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 13px 14px;
-  border-radius: var(--radius-md);
+  justify-content: center;
+  padding: 26px 18px;
+  border-radius: 18px;
   border: 1.5px dashed var(--rule-structural);
   background: var(--bg-canvas);
   transition: border-color 140ms ease, background 140ms ease;
@@ -1352,10 +1350,134 @@ a {
   background: var(--bg-subtle);
 }
 
+.doc-hero-inner,
+.doc-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.doc-hero-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.import-email-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bg-subtle);
+}
+
 .import-trip-target {
   background: var(--bg-subtle);
   padding: 12px;
-  border-radius: var(--radius-md);
+  border-radius: 16px;
+}
+
+.import-review-days {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.import-review-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-review-day-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding-bottom: 2px;
+}
+
+.import-review-row {
+  border: 1px solid var(--rule-structural);
+  border-radius: 14px;
+  padding: 10px 12px;
+  transition: opacity 140ms ease, background 140ms ease;
+}
+
+.import-review-row.unchecked {
+  opacity: 0.45;
+}
+
+.import-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.import-review-check {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ink-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.import-review-time {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  width: 64px;
+  flex-shrink: 0;
+}
+
+.import-review-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.import-review-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-review-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-top: 1px;
+  max-width: 100%;
+}
+
+.import-review-sub span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-review-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-faint);
 }
 
 /* ==========================================================================

@@ -24,7 +24,12 @@ const VALID_CATEGORIES = new Set<ItemCategory>([
   'activity',
 ]);
 
-async function extractPdfText(file: File): Promise<string> {
+interface ExtractedPage {
+  pageNum: number;
+  text: string;
+}
+
+async function extractPdfPages(file: File): Promise<ExtractedPage[]> {
   const [pdfjs, workerMod] = await Promise.all([
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
@@ -33,46 +38,124 @@ async function extractPdfText(file: File): Promise<string> {
 
   const data = new Uint8Array(await file.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data }).promise;
-  const maxPages = Math.min(pdf.numPages, 40);
-  const pageTexts: string[] = [];
+  const maxPages = Math.min(pdf.numPages, 120);
+  const pages: ExtractedPage[] = [];
 
   for (let p = 1; p <= maxPages; p++) {
     const page = await pdf.getPage(p);
     const content = await page.getTextContent();
-    const lines: Array<{ y: number; parts: Array<{ x: number; text: string }> }> = [];
+    const lines: Array<{
+      y: number;
+      parts: Array<{ x: number; w: number; text: string }>;
+    }> = [];
 
     for (const rawItem of content.items) {
       if (!('str' in rawItem) || !rawItem.str.trim()) continue;
       const transform = rawItem.transform as number[];
       const x = transform?.[4] ?? 0;
       const y = transform?.[5] ?? 0;
+      const w = 'width' in rawItem && typeof rawItem.width === 'number' ? rawItem.width : 0;
 
-      let line = lines.find((l) => Math.abs(l.y - y) < 4);
+      let line = lines.find((l) => Math.abs(l.y - y) < 5);
       if (!line) {
         line = { y, parts: [] };
         lines.push(line);
       }
-      line.parts.push({ x, text: rawItem.str });
+      line.parts.push({ x, w, text: rawItem.str });
     }
 
     // PDF coordinates have larger Y higher on the page
     lines.sort((a, b) => b.y - a.y);
     const pageStr = lines
-      .map((l) =>
-        l.parts
-          .sort((a, b) => a.x - b.x)
-          .map((pt) => pt.text)
-          .join(' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-      )
+      .map((l) => {
+        const sorted = l.parts.sort((a, b) => a.x - b.x);
+        let out = '';
+        for (let i = 0; i < sorted.length; i++) {
+          const cur = sorted[i];
+          if (i > 0) {
+            const prev = sorted[i - 1];
+            const gap = cur.x - (prev.x + prev.w);
+            // Preserve two-column separation (e.g. "2:00pm - 2:55pm | Tour")
+            out += gap > 22 ? ' | ' : ' ';
+          }
+          out += cur.text;
+        }
+        return out.replace(/\s+/g, ' ').trim();
+      })
       .filter(Boolean)
       .join('\n');
 
-    if (pageStr) pageTexts.push(pageStr);
+    if (pageStr) {
+      pages.push({ pageNum: p, text: pageStr });
+    }
   }
 
-  return pageTexts.join('\n\n');
+  return pages;
+}
+
+/**
+ * For large booklets (like 50–80 page conference guides or travel-agent dossiers),
+ * prioritize Cover + Schedule/Itinerary pages in full, plus compact venue/map
+ * context snippets — stripping speaker bios and filler so the AI gets 100%
+ * high-signal text well within fast inference limits.
+ */
+function buildCondensedPromptText(pages: ExtractedPage[]): string {
+  const fullText = pages.map((p) => p.text).join('\n\n');
+  if (fullText.length <= 15000) return fullText;
+
+  const schedulePages: ExtractedPage[] = [];
+  const contextPages: ExtractedPage[] = [];
+
+  for (const page of pages) {
+    const t = page.text;
+    const timeHits = (t.match(/\b\d{1,2}:\d{2}\s*(?:am|pm|a\.m\.|p\.m\.)?\b/gi) || []).length;
+    const hasDayHeading = /\bDAY\s+\d{1,2}\b/i.test(t);
+    const hasScheduleKeyword =
+      /\b(schedule|itinerary|check-?in|flight|departs|arrives|hotel|registration|board buses)\b/i.test(
+        t
+      );
+    const isSpeakerBio =
+      /\b(speakers|guides|faia|principal|founding partner|senior associate|acknowledgements|sponsors)\b/i.test(
+        t
+      ) && timeHits === 0;
+
+    if (page.pageNum === 1 || timeHits >= 2 || (hasDayHeading && hasScheduleKeyword)) {
+      schedulePages.push(page);
+    } else if (!isSpeakerBio) {
+      const isMapOrWelcome =
+        /\b(map|welcome|located at|intersection|river|avenue|campus|neighborhood)\b/i.test(t) ||
+        page.pageNum <= 5;
+      if (isMapOrWelcome) {
+        contextPages.push(page);
+      }
+    }
+  }
+
+  const sections: string[] = [];
+  let charBudget = 16500;
+
+  // 1. Always include Cover + all Schedule pages in full
+  for (const p of schedulePages) {
+    const chunk = `--- PAGE ${p.pageNum} ---\n${p.text}`;
+    if (chunk.length <= charBudget) {
+      sections.push(chunk);
+      charBudget -= chunk.length + 2;
+    }
+  }
+
+  // 2. Append compact venue/map context snippets (first ~380 chars per venue page)
+  if (contextPages.length > 0 && charBudget > 500) {
+    sections.push('--- VENUE & MAP CONTEXT ---');
+    for (const p of contextPages) {
+      if (charBudget < 200) break;
+      const snippet = p.text.slice(0, 380).replace(/\n+/g, ' ');
+      const line = `[p.${p.pageNum}] ${snippet}`;
+      sections.push(line);
+      charBudget -= line.length + 1;
+    }
+  }
+
+  return sections.join('\n\n').slice(0, 17500);
 }
 
 async function extractDocxText(file: File): Promise<string> {
@@ -82,12 +165,18 @@ async function extractDocxText(file: File): Promise<string> {
   return result.value || '';
 }
 
-export async function extractDocumentText(file: File): Promise<string> {
+export async function extractDocumentForParsing(file: File): Promise<{
+  aiText: string;
+  rawText: string;
+}> {
   const name = file.name.toLowerCase();
   const type = (file.type || '').toLowerCase();
 
   if (name.endsWith('.pdf') || type === 'application/pdf') {
-    return extractPdfText(file);
+    const pages = await extractPdfPages(file);
+    const rawText = pages.map((p) => p.text).join('\n\n');
+    const aiText = buildCondensedPromptText(pages);
+    return { aiText, rawText };
   }
 
   if (
@@ -95,7 +184,8 @@ export async function extractDocumentText(file: File): Promise<string> {
     type ===
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ) {
-    return extractDocxText(file);
+    const text = await extractDocxText(file);
+    return { aiText: text.slice(0, 17500), rawText: text };
   }
 
   if (name.endsWith('.doc')) {
@@ -105,7 +195,8 @@ export async function extractDocumentText(file: File): Promise<string> {
   }
 
   if (name.endsWith('.txt') || name.endsWith('.md') || type.startsWith('text/')) {
-    return file.text();
+    const text = await file.text();
+    return { aiText: text.slice(0, 17500), rawText: text };
   }
 
   throw new Error('Please choose a PDF (.pdf) or Word document (.docx).');
@@ -114,7 +205,8 @@ export async function extractDocumentText(file: File): Promise<string> {
 function enrichLocation(
   name: string | null | undefined,
   address: string | null | undefined,
-  category: ItemCategory
+  category: ItemCategory,
+  cityFallback?: string
 ): LocationPoint | undefined {
   const cleanName = (name || '').trim();
   const cleanAddr = (address || '').trim();
@@ -149,9 +241,18 @@ function enrichLocation(
     }
   }
 
+  let finalAddr = cleanAddr || cleanName;
+  if (
+    cityFallback &&
+    finalAddr &&
+    !finalAddr.toLowerCase().includes(cityFallback.split(',')[0].trim().toLowerCase())
+  ) {
+    finalAddr = `${finalAddr}, ${cityFallback}`;
+  }
+
   return {
     name: cleanName || undefined,
-    address: cleanAddr || cleanName,
+    address: finalAddr,
   };
 }
 
@@ -181,11 +282,22 @@ interface RawAiItem {
   notes?: string | null;
 }
 
-function normalizeAiItems(rawItems: RawAiItem[], defaultDate: string): ItineraryItem[] {
+function normalizeAiItems(
+  rawItems: RawAiItem[],
+  defaultDate: string,
+  destination: string
+): ItineraryItem[] {
   const result: ItineraryItem[] = [];
   for (const r of rawItems) {
-    const title = String(r.title || '').trim();
-    if (!title) continue;
+    const rawTitle = String(r.title || '').trim();
+    // Strip any accidental leading time range if LLM slipped one in
+    const title = rawTitle
+      .replace(
+        /^\s*\d{1,2}:\d{2}\s*(?:am|pm)?(?:\s*[-–—to]+\s*\d{1,2}:\d{2}\s*(?:am|pm)?)?\s*[|·-]?\s*/i,
+        ''
+      )
+      .trim();
+    if (!title || /^DAY\s+\d+\b/i.test(title)) continue;
 
     const category: ItemCategory = VALID_CATEGORIES.has(r.category as ItemCategory)
       ? (r.category as ItemCategory)
@@ -205,10 +317,19 @@ function normalizeAiItems(rawItems: RawAiItem[], defaultDate: string): Itinerary
         ? normalizeTime(r.endTime)
         : undefined;
 
-    let location = enrichLocation(r.locationName, r.locationAddress, category);
-    let arrivalLocation = enrichLocation(r.arrivalName, r.arrivalAddress, category);
+    let location = enrichLocation(
+      r.locationName,
+      r.locationAddress,
+      category,
+      destination
+    );
+    let arrivalLocation = enrichLocation(
+      r.arrivalName,
+      r.arrivalAddress,
+      category,
+      destination
+    );
 
-    // Enrich airports from "LHR → ZRH" title if not already pinned
     if (category === 'flight') {
       const route = title.match(/\b([A-Z]{3})\s*(?:→|->|to)\s*([A-Z]{3})\b/);
       if (route) {
@@ -237,6 +358,13 @@ function normalizeAiItems(rawItems: RawAiItem[], defaultDate: string): Itinerary
       }
     }
 
+    const subtitle =
+      typeof r.subtitle === 'string' && r.subtitle.trim()
+        ? r.subtitle.trim()
+        : location?.name && location.name.toLowerCase() !== title.toLowerCase()
+          ? location.name
+          : undefined;
+
     result.push({
       id: createId('item'),
       date,
@@ -244,7 +372,7 @@ function normalizeAiItems(rawItems: RawAiItem[], defaultDate: string): Itinerary
       endTime,
       category,
       title,
-      subtitle: typeof r.subtitle === 'string' && r.subtitle.trim() ? r.subtitle.trim() : undefined,
+      subtitle,
       location,
       arrivalLocation,
       confirmationCode:
@@ -272,7 +400,19 @@ function parseDocumentLocally(
   defaultDate: string,
   fileName: string
 ): ParsedDocumentResult {
-  // Split travel-agent itineraries by "Day 1", "Day 2", etc.
+  // Try to detect a cover date range like "April 16-19, 2026"
+  let baseDate = defaultDate;
+  const rangeDate = text.match(
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})(?:\s*[-–—]\s*\d{1,2})?,?\s+(20\d{2})\b/i
+  );
+  if (rangeDate) {
+    const parsedProbe = parseConfirmationText(
+      `${rangeDate[1]} ${rangeDate[2]}, ${rangeDate[3]}`,
+      defaultDate
+    );
+    if (parsedProbe[0]?.date) baseDate = parsedProbe[0].date;
+  }
+
   const dayRegex = /(?:^|\n)\s*(Day\s+(\d{1,2})\b[^\n]*)/gi;
   const matches: Array<{ index: number; dayNum: number; header: string }> = [];
   let m: RegExpExecArray | null;
@@ -291,23 +431,20 @@ function parseDocumentLocally(
       const start = matches[i].index;
       const end = i + 1 < matches.length ? matches[i + 1].index : text.length;
       const section = text.slice(start, end).trim();
-      const dayFallback = addDays(defaultDate, Math.max(0, matches[i].dayNum - 1));
+      const dayFallback = addDays(baseDate, Math.max(0, matches[i].dayNum - 1));
 
-      // Split into time-stamped or paragraph entries inside the day
       const subBlocks = section
-        .split(/\n(?=\s*(?:\d{1,2}:\d{2}\s*(?:am|pm)?\b|•|-|\*)\s*)/i)
+        .split(/\n(?=\s*\d{1,2}:\d{2}\s*(?:am|pm)?\b)/i)
         .map((s) => s.trim())
         .filter((s) => s.length >= 10 && !/^Day\s+\d+\b/i.test(s));
 
-      const targets = subBlocks.length > 0 ? subBlocks : [section];
-      for (const blk of targets) {
+      for (const blk of subBlocks) {
         const parsed = parseConfirmationText(blk, dayFallback);
         allItems.push(...parsed);
       }
     }
   } else {
-    const parsed = parseConfirmationText(text, defaultDate);
-    allItems.push(...parsed);
+    allItems.push(...parseConfirmationText(text, baseDate));
   }
 
   const cleanFileTitle = fileName
@@ -334,24 +471,23 @@ export async function parseItineraryDocument(
       : 'Reading document…'
   );
 
-  const text = await extractDocumentText(file);
-  if (!text.trim() || text.trim().length < 12) {
+  const { aiText, rawText } = await extractDocumentForParsing(file);
+  if (!aiText.trim() || aiText.trim().length < 12) {
     throw new Error(
       'No readable text found in this file (scanned image PDFs cannot be extracted yet).'
     );
   }
 
-  onProgress?.('Extracting itinerary…');
+  onProgress?.('Extracting schedule & locations…');
 
-  // Primary path: Cloudflare Workers AI structured extraction
   try {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 45000);
     const res = await fetch(AI_DOC_PARSER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        text,
+        text: aiText,
         fileName: file.name,
         defaultDate,
       }),
@@ -367,13 +503,14 @@ export async function parseItineraryDocument(
         items?: RawAiItem[];
       };
       if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
-        const items = normalizeAiItems(data.items, defaultDate);
+        const destination = data.destination?.trim() || '';
+        const items = normalizeAiItems(data.items, defaultDate, destination);
         if (items.length > 0) {
           return {
             tripTitle:
               data.tripTitle?.trim() ||
               file.name.replace(/\.(pdf|docx|txt|md)$/i, '').replace(/[_-]+/g, ' '),
-            destination: data.destination?.trim() || '',
+            destination,
             items,
             parserMode: 'ai',
           };
@@ -381,8 +518,8 @@ export async function parseItineraryDocument(
       }
     }
   } catch {
-    // Offline or network timeout — fall back cleanly to local parser
+    // Offline or timeout — fall back cleanly to local parser
   }
 
-  return parseDocumentLocally(text, defaultDate, file.name);
+  return parseDocumentLocally(aiText || rawText, defaultDate, file.name);
 }
