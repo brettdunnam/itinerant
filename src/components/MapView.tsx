@@ -309,7 +309,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${rolePrefix}${timeLabel}</div>
         <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">${safeTitle}</div>
         <div style="font-size:12.5px;opacity:.75;margin-bottom:10px;line-height:1.35">${safeAddr}</div>
-        <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:${dark ? '#6293D6' : '#1F4E8C'};text-decoration:none">
+        <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:${dark ? '#F3F2EC' : '#111111'};text-decoration:underline;text-underline-offset:3px;text-decoration-color:${dark ? 'rgba(243,242,236,0.35)' : 'rgba(17,17,17,0.3)'}">
           Open in ${mapsName} ↗
         </a>
       `;
@@ -563,14 +563,11 @@ export const MapView: React.FC<MapViewProps> = ({
                         <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
                       </a>
                     )}
-                    <div style={{ marginTop: 4 }}>
+                    <div style={{ marginTop: 6 }}>
                       <button
                         type="button"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: 'var(--ink-muted)',
-                        }}
+                        className="inline-link"
+                        style={{ fontSize: 12 }}
                         onClick={(e) => {
                           e.stopPropagation();
                           onEditItem(pin.item);

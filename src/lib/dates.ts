@@ -109,14 +109,19 @@ export function formatDateRange(startDate: string, endDate: string): string {
   return `${s} – ${e}`;
 }
 
-export function formatTripTiming(
+export interface TripStatusInfo {
+  label: string;
+  progress?: number; // 0..1 when trip is currently in progress
+}
+
+export function getTripStatus(
   startDate: string,
   endDate: string,
   totalDays: number,
   todayIso: string
-): string {
+): TripStatusInfo {
   const daysLabel = `${totalDays} ${totalDays === 1 ? 'day' : 'days'}`;
-  if (!startDate || !todayIso) return daysLabel;
+  if (!startDate || !todayIso) return { label: daysLabel };
 
   const start = parseLocalDate(startDate);
   const end = parseLocalDate(endDate || startDate);
@@ -128,16 +133,19 @@ export function formatTripTiming(
       totalDays,
       Math.max(1, Math.round((today.getTime() - start.getTime()) / msPerDay) + 1)
     );
-    return `Day ${dayNum} of ${totalDays}`;
+    return {
+      label: `Today is Day ${dayNum} of ${totalDays}`,
+      progress: totalDays > 0 ? dayNum / totalDays : 1,
+    };
   }
 
   if (today < start) {
     const daysUntil = Math.round((start.getTime() - today.getTime()) / msPerDay);
-    if (daysUntil === 1) return `${daysLabel} · tomorrow`;
-    if (daysUntil <= 90) return `${daysLabel} · in ${daysUntil} days`;
+    if (daysUntil === 1) return { label: `Starts tomorrow · ${daysLabel}` };
+    if (daysUntil <= 90) return { label: `Starts in ${daysUntil} days · ${daysLabel}` };
   }
 
-  return daysLabel;
+  return { label: daysLabel };
 }
 
 export function timeToMinutes(hhmm: string): number {

@@ -9,8 +9,11 @@
   --bg-sidebar: #f7f7f7;
   --bg-surface: #ffffff;
   --bg-subtle: #f3f3f3;
-  --bg-hover: rgba(17, 17, 17, 0.045);
-  --bg-active: rgba(17, 17, 17, 0.08);
+  --bg-hover: rgba(17, 17, 17, 0.05);
+  --bg-active: rgba(17, 17, 17, 0.09);
+  --btn-primary-bg: #141413;
+  --btn-primary-hover: #2d2d2a;
+  --btn-primary-active: #000000;
   --bg-bar: #ffffff;
   --bg-sheet: #ffffff;
 
@@ -65,8 +68,11 @@ html[data-theme='dark'] {
   --bg-sidebar: #191917;
   --bg-surface: #1e1e1c;
   --bg-subtle: #242421;
-  --bg-hover: rgba(243, 242, 236, 0.06);
-  --bg-active: rgba(243, 242, 236, 0.11);
+  --bg-hover: rgba(243, 242, 236, 0.07);
+  --bg-active: rgba(243, 242, 236, 0.12);
+  --btn-primary-bg: #f3f2ec;
+  --btn-primary-hover: #dcdbd3;
+  --btn-primary-active: #ffffff;
   --bg-bar: #131312;
   --bg-sheet: #1a1a18;
 
@@ -321,16 +327,21 @@ a {
   margin: 2px 12px 14px;
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: var(--ink-primary);
+  background: var(--btn-primary-bg);
   color: var(--ink-inverse);
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  transition: opacity 150ms ease;
+  transition: background 140ms ease, transform 120ms ease;
 }
 
 .sidebar-new-trip-btn:hover {
-  opacity: 0.88;
+  background: var(--btn-primary-hover);
+}
+
+.sidebar-new-trip-btn:active {
+  background: var(--btn-primary-active);
+  transform: scale(0.985);
 }
 
 .theme-segment {
@@ -353,7 +364,12 @@ a {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  transition: background 150ms ease, color 150ms ease;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.theme-segment button:hover:not(.active) {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
 }
 
 .theme-segment button.active {
@@ -441,7 +457,12 @@ a {
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-secondary);
-  transition: background 150ms ease, color 150ms ease;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.segmented-control button:hover:not(.active) {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
 }
 
 .segmented-control button.active {
@@ -466,23 +487,33 @@ a {
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  transition: background 150ms ease, opacity 150ms ease;
+  transition: background 140ms ease, color 140ms ease, transform 120ms ease;
   white-space: nowrap;
 }
 
-/* Strict 4-Tier Interaction Grammar:
-   1. .btn-primary   — Solid ink fill (at most ONE per screen/modal)
-   2. .btn-secondary — Crisp 1px structural border, transparent fill (contextual actions)
-   3. .btn-ghost / .icon-btn — Plain text or icon, no border/fill until hover (utilities)
-   4. .address-link  — Cobalt ink + ↗, no box (exclusively external Maps navigation) */
+.btn:disabled {
+  opacity: 0.36;
+  pointer-events: none;
+}
+
+/* Unified 4-Tier Interaction Grammar across the entire app & all modals:
+   1. .btn-primary   — Solid opaque ink fill; shifts cleanly to elevated ink on hover
+   2. .btn-secondary — Transparent fill + steady 1px hairline border; fills with --bg-hover on hover (border never jumps)
+   3. .btn-ghost / .icon-btn — Transparent, borderless; fills with --bg-hover on hover
+   4. .address-link / .inline-link — Modern monochrome ink + subtle underline + ↗ (zero 1997 blue) */
 
 .btn-primary {
-  background: var(--ink-primary);
+  background: var(--btn-primary-bg);
   color: var(--ink-inverse);
 }
 
 .btn-primary:hover {
-  opacity: 0.88;
+  background: var(--btn-primary-hover);
+}
+
+.btn-primary:active {
+  background: var(--btn-primary-active);
+  transform: scale(0.985);
 }
 
 .btn-secondary {
@@ -493,7 +524,11 @@ a {
 
 .btn-secondary:hover {
   background: var(--bg-hover);
-  border-color: var(--ink-muted);
+}
+
+.btn-secondary:active {
+  background: var(--bg-active);
+  transform: scale(0.985);
 }
 
 .btn-ghost {
@@ -506,6 +541,10 @@ a {
   color: var(--ink-primary);
 }
 
+.btn-ghost:active {
+  background: var(--bg-active);
+}
+
 .btn-danger {
   background: transparent;
   color: var(--accent-vermilion);
@@ -513,6 +552,10 @@ a {
 
 .btn-danger:hover {
   background: var(--wash-vermilion);
+}
+
+.btn-danger:active {
+  transform: scale(0.985);
 }
 
 /* ==========================================================================
@@ -582,6 +625,33 @@ a {
   margin-top: 4px;
   font-size: 14px;
   color: var(--ink-secondary);
+}
+
+.trip-status-row {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.trip-progress-track {
+  width: 72px;
+  height: 2.5px;
+  background: var(--rule-structural);
+  border-radius: 2px;
+  overflow: hidden;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.trip-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--trip-accent, var(--ink-primary));
+  border-radius: 2px;
 }
 
 .trip-notes-line {
@@ -846,35 +916,83 @@ a {
 .code-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-primary);
-  background: var(--bg-subtle);
-  padding: 2px 8px;
-  border-radius: 5px;
-  transition: background 150ms ease;
+  background: transparent;
+  border: 1px solid var(--rule-structural);
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  transition: background 140ms ease, transform 120ms ease;
 }
 
 .code-chip:hover {
-  background: var(--bg-active);
+  background: var(--bg-hover);
 }
 
+.code-chip:active {
+  background: var(--bg-active);
+  transform: scale(0.985);
+}
+
+/* Modern Monochrome External Links (zero 1997 blue) */
 .address-link {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin-top: 7px;
   font-size: 13.5px;
-  color: var(--accent-cobalt);
+  color: var(--ink-secondary);
   font-weight: 500;
   max-width: 100%;
+  transition: color 140ms ease;
+}
+
+.address-link .address-text,
+.address-link > span:first-child {
+  text-decoration: underline;
+  text-decoration-color: var(--rule-structural);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 140ms ease;
+}
+
+.address-link svg {
+  transition: transform 140ms ease;
 }
 
 .address-link:hover {
+  color: var(--ink-primary);
+}
+
+.address-link:hover .address-text,
+.address-link:hover > span:first-child {
+  text-decoration-color: var(--ink-primary);
+}
+
+.address-link:hover svg {
+  transform: translate(1px, -1px);
+}
+
+.inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
   text-decoration: underline;
+  text-decoration-color: var(--rule-structural);
   text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.inline-link:hover {
+  color: var(--ink-primary);
+  text-decoration-color: var(--ink-primary);
 }
 
 .address-text {
@@ -926,8 +1044,17 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--accent-cobalt);
-  font-weight: 600;
+  color: var(--ink-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-structural);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 140ms ease;
+}
+
+.travel-connector-link:hover .travel-connector-cta {
+  text-decoration-color: var(--ink-primary);
 }
 
 .disclosure-toggle {
@@ -937,11 +1064,15 @@ a {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-secondary);
-  padding: 4px 0;
+  padding: 6px 8px;
+  margin-left: -8px;
+  border-radius: var(--radius-md);
   width: fit-content;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .disclosure-toggle:hover {
+  background: var(--bg-hover);
   color: var(--ink-primary);
 }
 
@@ -994,9 +1125,15 @@ a {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--bg-subtle);
+  background: transparent;
+  border: 1px solid var(--rule-structural);
   border-radius: var(--radius-md);
   padding: 6px 8px 6px 10px;
+  transition: background 140ms ease;
+}
+
+.vault-row:hover {
+  background: var(--bg-hover);
 }
 
 .vault-open-btn {
@@ -1013,7 +1150,7 @@ a {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background: var(--bg-surface);
+  background: var(--bg-subtle);
   color: var(--ink-primary);
   display: inline-flex;
   align-items: center;
@@ -1602,17 +1739,32 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   gap: 7px;
   padding: 8px 12px;
   border-radius: var(--radius-md);
-  background: var(--bg-subtle);
+  background: transparent;
+  border: 1px solid var(--rule-structural);
   color: var(--ink-primary);
   font-size: 13px;
   font-weight: 500;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.category-pill-btn:hover:not(.active) {
+  background: var(--bg-hover);
+}
+
+.category-pill-btn:active {
+  transform: scale(0.985);
 }
 
 .category-pill-btn.active {
-  background: var(--ink-primary);
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
   color: var(--ink-inverse);
   font-weight: 600;
+}
+
+.category-pill-btn.active:hover {
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
 }
 
 .category-pill-btn.active svg {
@@ -1634,6 +1786,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   transition: transform 140ms ease;
 }
 
+.accent-swatch:hover {
+  transform: scale(1.1);
+}
+
 .accent-swatch.active {
   transform: scale(1.12);
   box-shadow: 0 0 0 2.5px var(--bg-sheet), 0 0 0 4.5px var(--ink-primary);
@@ -1650,16 +1806,22 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 
 .sample-btn {
   padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: 1px solid var(--rule-structural);
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink-secondary);
+  color: var(--ink-primary);
+  transition: background 140ms ease, transform 120ms ease;
 }
 
 .sample-btn:hover {
+  background: var(--bg-hover);
+}
+
+.sample-btn:active {
   background: var(--bg-active);
-  color: var(--ink-primary);
+  transform: scale(0.985);
 }
 
 .parsed-item-row {

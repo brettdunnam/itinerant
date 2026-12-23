@@ -193,7 +193,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     </div>
                     <button
                       type="button"
-                      className="btn btn-primary"
+                      className="btn btn-secondary"
                       style={{ padding: '7px 12px', fontSize: 12.5, flexShrink: 0 }}
                       onClick={() => handleCopy(personalAddress, 'Forwarding address')}
                     >
@@ -218,11 +218,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     From <strong>{user.email}</strong>, you can also simply forward to{' '}
                     <button
                       type="button"
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontWeight: 600,
-                        color: 'var(--accent-cobalt)',
-                      }}
+                      className="inline-link"
+                      style={{ fontFamily: 'var(--font-mono)' }}
                       onClick={() => handleCopy(sharedAddress, sharedAddress)}
                     >
                       {sharedAddress}
