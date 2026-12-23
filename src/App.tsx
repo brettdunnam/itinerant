@@ -637,13 +637,10 @@ export const App: React.FC = () => {
   }, []);
 
   const activePalette = activeTrip ? getTripAccentSpec(activeTrip.accent) : null;
-  const isFullBleedActive = Boolean(
-    isMobileViewport &&
-      settings.fullBleedColor &&
-      activeTrip &&
-      activePalette &&
-      viewMode !== 'map'
+  const isMobileColorTrip = Boolean(
+    isMobileViewport && settings.fullBleedColor && activeTrip && activePalette
   );
+  const isFullBleedActive = Boolean(isMobileColorTrip && viewMode !== 'map');
 
   // Apply theme to document, html/body overscroll bg & dynamic iOS status bar theme-color
   useEffect(() => {
@@ -1793,6 +1790,7 @@ export const App: React.FC = () => {
                     ? 'var(--accent-pine)'
                     : undefined
               }
+              tripThemeBg={isMobileColorTrip && activePalette ? activePalette.bg : undefined}
               onEditItem={setViewingItem}
               onUpdateItemCoords={handleUpdateItemCoords}
             />
@@ -2015,7 +2013,16 @@ export const App: React.FC = () => {
         )}
 
         {/* Native iOS 26 Liquid Glass Floating Capsule Bottom Dock + Circular "+" Button (Mobile < 900px) */}
-        <div className="mobile-floating-dock-wrap">
+        <div
+          className={`mobile-floating-dock-wrap ${
+            isMobileColorTrip ? 'dock-on-jewel' : ''
+          }`.trim()}
+          style={
+            isMobileColorTrip && activePalette
+              ? ({ '--trip-bg': activePalette.bg } as React.CSSProperties)
+              : undefined
+          }
+        >
           <nav className="mobile-floating-dock" aria-label="Mobile view navigation">
             <button
               type="button"
