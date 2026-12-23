@@ -934,7 +934,10 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="icon-btn icon-btn-subtle sidebar-mobile-close"
-            onClick={() => setMobileDrawerOpen(false)}
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              if (window.innerWidth > 860) setDesktopSidebarOpen(false);
+            }}
             aria-label="Close trips menu"
           >
             <X size={16} />
