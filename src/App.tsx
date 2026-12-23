@@ -107,9 +107,10 @@ export const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('agenda');
   const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
 
-  // Desktop collapsible sidebar vs Mobile slide-over drawer
+  // Desktop collapsible sidebar vs Mobile bottom-up Trips sheet
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mapPanelOpen, setMapPanelOpen] = useState(true);
 
   // Modals
   const [viewingItem, setViewingItem] = useState<ItineraryItem | null>(null);
@@ -1129,7 +1130,7 @@ export const App: React.FC = () => {
 
       {/* Main Workspace */}
       <div
-        className="main-area"
+        className={`main-area ${updateReady || incomingSharedTrip ? 'has-banner' : ''}`.trim()}
         aria-hidden={anyModalOpen || mobileDrawerOpen || undefined}
         inert={anyModalOpen || mobileDrawerOpen || undefined}
       >
@@ -1194,20 +1195,20 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Desktop-only Minimal Top Bar (hidden on Mobile — zero static top bar eating iPhone screen) */}
+        {/* Desktop Floating Liquid Glass Top Chrome (hidden on Mobile — bleeds cleanly over Map & Agenda) */}
         <header className="topbar">
           <div className="topbar-left">
             <button
               type="button"
-              className="icon-btn"
+              className="glass-icon-btn"
               onClick={handleToggleSidebar}
               aria-label="Toggle sidebar"
               title="Toggle sidebar"
             >
-              <PanelLeft size={19} />
+              <PanelLeft size={18} />
             </button>
 
-            {/* Desktop Capsule Segmented View Switcher */}
+            {/* Desktop Liquid Glass Capsule Segmented View Switcher */}
             <div className="segmented-control topbar-desktop-nav" role="tablist">
               <button
                 type="button"
@@ -1249,33 +1250,25 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="topbar-actions">
+          <div className="topbar-actions topbar-glass-group topbar-desktop-only">
             <button
               type="button"
-              className="btn btn-ghost topbar-desktop-only"
-              onClick={() => setImportOpen(true)}
-            >
-              <FileInput size={15} />
-              <span>Import</span>
-            </button>
-            <button
-              type="button"
-              className="icon-btn topbar-desktop-only"
+              className="topbar-glass-btn"
               onClick={() => void handleManualRefresh()}
               aria-label="Refresh and sync"
               title="Refresh & Sync"
               disabled={refreshing || syncing}
             >
-              <RefreshCw size={17} className={refreshing || syncing ? 'spin' : ''} />
+              <RefreshCw size={16} className={refreshing || syncing ? 'spin' : ''} />
             </button>
             <button
               type="button"
-              className="icon-btn topbar-desktop-only"
+              className="topbar-glass-btn"
               onClick={() => setSettingsOpen(true)}
               aria-label="Share and transfer"
               title="Share & Transfer"
             >
-              <Share2 size={17} />
+              <Share2 size={16} />
             </button>
           </div>
         </header>
@@ -1380,6 +1373,8 @@ export const App: React.FC = () => {
               items={activeTrip.items}
               resolvedTheme={resolvedTheme}
               settings={settings}
+              panelOpen={mapPanelOpen}
+              onTogglePanel={() => setMapPanelOpen((v) => !v)}
               onEditItem={setViewingItem}
               onUpdateItemCoords={handleUpdateItemCoords}
             />
@@ -1526,11 +1521,17 @@ export const App: React.FC = () => {
           </main>
         )}
 
-        {/* Desktop Floating Circular "+" Button (inside the trip canvas, bottom-right) */}
+        {/* Desktop Floating Circular "+" Button (over open map space on Map view, bottom-right on Agenda/Hours) */}
         {activeTrip && (
           <button
             type="button"
-            className="desktop-fab"
+            className={`desktop-fab ${
+              viewMode === 'map'
+                ? mapPanelOpen
+                  ? 'in-map-with-panel'
+                  : 'in-map'
+                : ''
+            }`.trim()}
             aria-label="Add to itinerary"
             title="Add to itinerary"
             onClick={() =>

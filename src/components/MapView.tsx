@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
+import { ArrowUpRight, Compass, List, Loader2, X } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import {
@@ -26,6 +26,8 @@ interface MapViewProps {
   items: ItineraryItem[];
   resolvedTheme: 'light' | 'dark';
   settings: AppSettings;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
   onEditItem: (item: ItineraryItem) => void;
   onUpdateItemCoords: (itemId: string, lat: number, lng: number) => void;
 }
@@ -142,6 +144,8 @@ export const MapView: React.FC<MapViewProps> = ({
   items,
   resolvedTheme,
   settings,
+  panelOpen,
+  onTogglePanel,
   onEditItem,
   onUpdateItemCoords,
 }) => {
@@ -228,7 +232,10 @@ export const MapView: React.FC<MapViewProps> = ({
       attributionControl: { compact: true },
     });
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      'bottom-left'
+    );
 
     map.on('style.load', () => {
       styleLoadedRef.current = true;
@@ -395,7 +402,16 @@ export const MapView: React.FC<MapViewProps> = ({
       }
     }
 
-    // Fit map cleanly to stops
+    // Fit map cleanly to stops, accounting for desktop floating top chrome & right Locations panel
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
+    const fitPadding = isDesktop
+      ? {
+          top: 96,
+          bottom: 56,
+          left: 64,
+          right: panelOpen ? 360 : 64,
+        }
+      : 56;
     if (coords.length === 1) {
       map.flyTo({ center: coords[0], zoom: 14, duration: 500 });
     } else if (coords.length > 1) {
@@ -403,9 +419,9 @@ export const MapView: React.FC<MapViewProps> = ({
         (b, c) => b.extend(c),
         new maplibregl.LngLatBounds(coords[0], coords[0])
       );
-      map.fitBounds(bounds, { padding: 56, maxZoom: 15, duration: 500 });
+      map.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 500 });
     }
-  }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion]);
+  }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion, panelOpen]);
 
   const handleFocusStop = (pin: MappedPin) => {
     setSelectedId(pin.pinKey);
@@ -489,19 +505,48 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
         </div>
 
-        <aside className="map-stops-panel" ref={stopsPanelRef}>
-          <div
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-muted)',
-              marginBottom: 12,
-            }}
+        {!panelOpen && (
+          <button
+            type="button"
+            className="floating-pill-btn map-panel-reopen-btn"
+            onClick={onTogglePanel}
+            aria-label="Show mapped locations"
           >
-            {mappedPins.length} Mapped{' '}
-            {mappedPins.length === 1 ? 'Location' : 'Locations'}
+            <List size={14} />
+            <span className="tabular">
+              {mappedPins.length}{' '}
+              {mappedPins.length === 1 ? 'Location' : 'Locations'}
+            </span>
+          </button>
+        )}
+
+        <aside
+          className={`map-stops-panel ${!panelOpen ? 'desktop-hidden' : ''}`.trim()}
+          ref={stopsPanelRef}
+        >
+          <div className="map-stops-panel-header">
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                color: 'var(--ink-muted)',
+              }}
+            >
+              {mappedPins.length} Mapped{' '}
+              {mappedPins.length === 1 ? 'Location' : 'Locations'}
+            </div>
+            <button
+              type="button"
+              className="icon-btn map-panel-close-btn"
+              style={{ width: 28, height: 28 }}
+              onClick={onTogglePanel}
+              aria-label="Hide locations list"
+              title="Hide locations list"
+            >
+              <X size={14} />
+            </button>
           </div>
 
           {mappedPins.length === 0 ? (

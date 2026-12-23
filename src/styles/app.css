@@ -449,17 +449,22 @@ a {
 }
 
 .topbar {
-  height: calc(var(--topbar-height) + var(--safe-top));
-  padding-top: var(--safe-top);
-  padding-left: 16px;
-  padding-right: 20px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(14px + var(--safe-top)) 16px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--bg-bar);
-  flex-shrink: 0;
-  z-index: 20;
+  background: transparent;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.main-area.has-banner .topbar {
+  top: 42px;
 }
 
 .topbar-left {
@@ -467,6 +472,71 @@ a {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  pointer-events: auto;
+}
+
+.glass-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  box-shadow: var(--glass-shadow);
+  color: var(--ink-primary);
+  flex-shrink: 0;
+  transition: background 140ms ease, transform 120ms ease;
+}
+
+.glass-icon-btn:hover {
+  background: var(--glass-bg-hover);
+}
+
+.glass-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.topbar-glass-group {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  box-shadow: var(--glass-shadow);
+}
+
+.topbar-glass-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-primary);
+  transition: background 140ms ease, transform 120ms ease;
+}
+
+.topbar-glass-btn:hover {
+  background: var(--glass-active-pill);
+}
+
+.topbar-glass-btn:active {
+  transform: scale(0.94);
+}
+
+.topbar-glass-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .icon-btn {
@@ -557,6 +627,29 @@ a {
   color: var(--ink-primary);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.segmented-control.topbar-desktop-nav {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  box-shadow: var(--glass-shadow);
+  padding: 3px;
+}
+
+.segmented-control.topbar-desktop-nav button {
+  color: var(--ink-secondary);
+}
+
+.segmented-control.topbar-desktop-nav button:hover:not(.active) {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.segmented-control.topbar-desktop-nav button.active {
+  background: var(--glass-active-pill);
+  box-shadow: var(--glass-active-highlight);
+  color: var(--ink-primary);
 }
 
 .topbar-actions {
@@ -660,7 +753,7 @@ a {
 .workspace-inner {
   max-width: 920px;
   margin: 0 auto;
-  padding: 36px 40px 88px;
+  padding: 76px 40px 88px;
 }
 
 .workspace-map-shell {
@@ -1774,10 +1867,10 @@ a {
 
 .map-floating-controls {
   position: absolute;
-  top: calc(14px + var(--safe-top));
-  left: 14px;
-  right: 60px;
-  z-index: 10;
+  top: calc(62px + var(--safe-top));
+  left: 16px;
+  right: 356px;
+  z-index: 12;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1817,14 +1910,14 @@ a {
 
 .map-body {
   flex: 1;
-  display: grid;
-  grid-template-columns: 1fr 330px;
+  display: block;
   min-height: 0;
   position: relative;
 }
 
 .map-canvas-wrap {
   position: relative;
+  width: 100%;
   min-height: 360px;
   height: 100%;
   background: var(--bg-subtle);
@@ -1837,18 +1930,33 @@ a {
   height: 100%;
 }
 
-/* MapLibre GL controls & popups */
+/* MapLibre GL controls & popups — Liquid Glass on zoom controls */
 .map-canvas .maplibregl-ctrl-group {
-  background: var(--bg-surface);
-  border: 1px solid var(--rule-structural);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  border-radius: var(--radius-sm);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  border: none;
+  box-shadow: var(--glass-shadow);
+  border-radius: 14px;
   overflow: hidden;
 }
 
 .map-canvas .maplibregl-ctrl-group button {
-  background: var(--bg-surface);
+  background: transparent;
   color: var(--ink-primary);
+}
+
+.map-canvas .maplibregl-ctrl-group button:hover {
+  background: var(--glass-active-pill);
+}
+
+.map-canvas .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--rule-faint);
+}
+
+.map-canvas .maplibregl-ctrl-bottom-left {
+  left: 12px;
+  bottom: 14px;
 }
 
 html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
@@ -1875,12 +1983,44 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   padding: 4px 8px;
 }
 
+.map-panel-reopen-btn {
+  position: absolute;
+  top: calc(62px + var(--safe-top));
+  right: 16px;
+  z-index: 16;
+}
+
 .map-stops-panel {
-  background: var(--bg-canvas);
-  border-left: 1px solid var(--rule-structural);
+  position: absolute;
+  top: calc(62px + var(--safe-top));
+  right: 16px;
+  bottom: 16px;
+  width: 324px;
+  border-radius: 22px;
+  border: none;
+  background: var(--glass-popover-bg);
+  backdrop-filter: var(--glass-popover-backdrop);
+  -webkit-backdrop-filter: var(--glass-popover-backdrop);
+  box-shadow: var(--glass-shadow);
   overflow-y: auto;
-  padding: 20px;
+  padding: 16px 16px 20px;
+  z-index: 15;
   -webkit-overflow-scrolling: touch;
+  transition: opacity 220ms ease, transform 240ms var(--ease-out);
+}
+
+.map-stops-panel.desktop-hidden {
+  opacity: 0;
+  transform: translateX(24px);
+  pointer-events: none;
+}
+
+.map-stops-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .map-stop-row {
@@ -2323,7 +2463,18 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   justify-content: center;
   box-shadow: var(--fab-rim);
   z-index: 30;
-  transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease,
+    right 240ms var(--ease-out);
+}
+
+.desktop-fab.in-map-with-panel {
+  right: 358px;
+  bottom: 24px;
+}
+
+.desktop-fab.in-map {
+  right: 24px;
+  bottom: 24px;
 }
 
 .desktop-fab:hover {
@@ -2505,16 +2656,38 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     padding-right: 8px;
   }
 
+  .map-floating-controls {
+    top: calc(14px + var(--safe-top));
+    left: 14px;
+    right: 60px;
+  }
+
+  .map-panel-reopen-btn,
+  .map-panel-close-btn {
+    display: none !important;
+  }
+
   .map-body {
+    display: grid;
     grid-template-columns: 1fr;
     grid-template-rows: 1fr 220px;
     padding-bottom: calc(82px + var(--safe-bottom));
   }
 
   .map-stops-panel {
+    position: static;
+    width: auto;
+    border-radius: 0;
+    background: var(--bg-canvas);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
     border-left: none;
     border-top: 1px solid var(--rule-structural);
     padding: 12px 14px;
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
   }
 
   /* iOS 26 Liquid Glass Floating Capsule Dock + Thumb-Zone Circular "+" Button */
