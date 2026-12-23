@@ -486,7 +486,7 @@ export const App: React.FC = () => {
       const newTrip: Trip = {
         id: createId('trip'),
         title: item.title || 'New Trip',
-        destination: item.location?.name || item.location?.address || 'Upcoming Trip',
+        destination: item.location?.name || item.location?.address || '',
         startDate: item.date,
         endDate: item.date,
         accent: 'vermilion',
@@ -589,7 +589,7 @@ export const App: React.FC = () => {
       const newTrip: Trip = {
         id: createId('trip'),
         title: first.title || 'New Trip',
-        destination: first.location?.name || 'Upcoming Trip',
+        destination: first.location?.name || '',
         startDate: dates[0],
         endDate: dates[dates.length - 1],
         accent: 'vermilion',
@@ -644,7 +644,7 @@ export const App: React.FC = () => {
     const newTrip: Trip = {
       id: createId('trip'),
       title: title || 'New Trip',
-      destination: destination || 'Upcoming Trip',
+      destination: destination.trim(),
       startDate: dates[0],
       endDate: dates[dates.length - 1],
       accent: nextAccent,
