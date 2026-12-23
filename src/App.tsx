@@ -15,15 +15,17 @@ import {
   FileInput,
   List,
   Luggage,
+  Mail,
   Map as MapIcon,
+  MapPin,
   Monitor,
   Moon,
   PanelLeft,
   Pencil,
   Plus,
   RefreshCw,
+  Settings,
   Share2,
-  SlidersHorizontal,
   Smartphone,
   Sun,
   X,
@@ -50,13 +52,15 @@ import {
   getTripStatus,
   toIsoDate,
 } from './lib/dates';
-import { geocodeBatch } from './lib/maps';
+import { geocodeBatch, isIOSDevice } from './lib/maps';
 import {
   clearShareHash,
+  loadOnboarded,
   loadSettings,
   loadTrips,
   mergeImportedTrips,
   readSharedTripFromHash,
+  saveOnboarded,
   saveSettings,
   saveTrips,
 } from './lib/storage';
@@ -78,8 +82,7 @@ import { ItemModal } from './components/ItemModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { ImportModal } from './components/ImportModal';
 import { TripModal } from './components/TripModal';
-import { SyncSettingsModal } from './components/SyncSettingsModal';
-import { AccountModal } from './components/AccountModal';
+import { SettingsModal } from './components/SettingsModal';
 
 const MapView = lazy(() => import('./components/MapView'));
 
@@ -171,11 +174,15 @@ export const App: React.FC = () => {
     open: boolean;
     trip?: Trip;
   }>({ open: false });
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [settingsModal, setSettingsModal] = useState<{
+    open: boolean;
+    authMode?: 'signin' | 'signup';
+  }>({ open: false });
 
   // Supabase Auth + Cloud Sync state
   const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [onboarded, setOnboarded] = useState<boolean>(() => loadOnboarded());
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -237,7 +244,7 @@ export const App: React.FC = () => {
         setIsStandalone(true);
       }
     } else {
-      setSettingsOpen(true);
+      setSettingsModal({ open: true });
       setMobileDrawerOpen(false);
     }
   };
@@ -251,12 +258,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
+      setAuthReady(true);
     });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
-      if (!session?.user) {
+      setAuthReady(true);
+      if (session?.user) {
+        saveOnboarded();
+        setOnboarded(true);
+      } else {
         setProfile(null);
       }
     });
@@ -937,8 +949,7 @@ export const App: React.FC = () => {
       creatingItemDefaults ||
       importOpen ||
       tripModalState.open ||
-      settingsOpen ||
-      accountOpen
+      settingsModal.open
   );
 
   // Lock background scroll & keyboard interaction while any modal or mobile Trips sheet is open
@@ -956,8 +967,7 @@ export const App: React.FC = () => {
         setCreatingItemDefaults(null);
         setImportOpen(false);
         setTripModalState({ open: false });
-        setSettingsOpen(false);
-        setAccountOpen(false);
+        setSettingsModal({ open: false });
         setMobileDrawerOpen(false);
       }
     };
@@ -1195,11 +1205,11 @@ export const App: React.FC = () => {
             type="button"
             className="sidebar-action-btn"
             onClick={() => {
-              setAccountOpen(true);
+              setSettingsModal({ open: true, authMode: 'signin' });
               setMobileDrawerOpen(false);
             }}
           >
-            <Cloud size={16} />
+            <Settings size={16} />
             <span
               style={{
                 overflow: 'hidden',
@@ -1210,10 +1220,10 @@ export const App: React.FC = () => {
               }}
             >
               {!isOnline
-                ? 'Offline · Saved on device'
+                ? 'Offline · Settings'
                 : user
                   ? user.email
-                  : 'Cloud Sync & Email'}
+                  : 'Account & Settings'}
             </span>
             {(user || !isOnline) && (
               <span
@@ -1233,18 +1243,6 @@ export const App: React.FC = () => {
                 }
               />
             )}
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-action-btn"
-            onClick={() => {
-              setSettingsOpen(true);
-              setMobileDrawerOpen(false);
-            }}
-          >
-            <SlidersHorizontal size={16} />
-            <span>Transfer &amp; Preferences</span>
           </button>
 
           {!isStandalone && (
@@ -1455,11 +1453,20 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="topbar-glass-btn"
-                onClick={() => setSettingsOpen(true)}
-                aria-label="Share and transfer"
-                title="Share & Transfer"
+                onClick={() => setSettingsModal({ open: true })}
+                aria-label="Share and backup"
+                title="Share & Backup"
               >
                 <Share2 size={16} />
+              </button>
+              <button
+                type="button"
+                className="topbar-glass-btn"
+                onClick={() => setSettingsModal({ open: true })}
+                aria-label="Settings and account"
+                title="Settings & Account"
+              >
+                <Settings size={16} />
               </button>
             </div>
           </div>
@@ -1504,41 +1511,152 @@ export const App: React.FC = () => {
               </span>
             </div>
             <div className="workspace-inner" style={{ paddingTop: 28 }}>
-              <div style={{ paddingTop: 40 }}>
-                <BrandMark size={44} />
-                <h1 className="trip-title" style={{ marginTop: 22 }}>
-                  Let&apos;s Plan Something!
-                </h1>
-                <p className="trip-notes-line" style={{ fontSize: 16 }}>
-                  Add a flight, train, or reservation to get started—or create a new trip.
-                </p>
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 10,
-                    marginTop: 28,
-                  }}
+              <div className="mobile-empty-settings-row">
+                <button
+                  type="button"
+                  className="mobile-settings-btn"
+                  aria-label="Settings and account"
+                  onClick={() => setSettingsModal({ open: true })}
                 >
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setTripModalState({ open: true })}
-                  >
-                    <Plus size={16} />
-                    Add a Trip
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() =>
-                      setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
-                    }
-                  >
-                    Add Flight or Reservation
-                  </button>
-                </div>
+                  <Settings size={18} />
+                  {(user || !isOnline) && (
+                    <span
+                      className="mobile-settings-dot"
+                      style={{
+                        background: !isOnline
+                          ? 'var(--accent-ochre)'
+                          : 'var(--accent-pine)',
+                      }}
+                    />
+                  )}
+                </button>
               </div>
+
+              {authReady && !user && !onboarded && !incomingSharedTrip ? (
+                <div className="welcome-onboarding">
+                  <BrandMark size={46} />
+                  <h1 className="trip-title" style={{ marginTop: 22 }}>
+                    Welcome to Itinerant
+                  </h1>
+                  <p className="trip-notes-line" style={{ fontSize: 16 }}>
+                    Plan your trips, map every stop, and forward flight or hotel
+                    confirmations — synced across your iPhone and computer.
+                  </p>
+
+                  <div className="welcome-highlights">
+                    <div className="welcome-highlight-row">
+                      <Cloud size={17} strokeWidth={2} />
+                      <span>
+                        <strong>Syncs everywhere</strong> — works offline in Airplane Mode
+                      </span>
+                    </div>
+                    <div className="welcome-highlight-row">
+                      <Mail size={17} strokeWidth={2} />
+                      <span>
+                        <strong>Forward confirmations</strong> or drop in a PDF itinerary
+                      </span>
+                    </div>
+                    <div className="welcome-highlight-row">
+                      <MapPin size={17} strokeWidth={2} />
+                      <span>
+                        <strong>One-tap directions</strong> in Google Maps or Apple Maps
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                      marginTop: 28,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        saveOnboarded();
+                        setOnboarded(true);
+                        setSettingsModal({ open: true, authMode: 'signup' });
+                      }}
+                    >
+                      Create Free Account
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        saveOnboarded();
+                        setOnboarded(true);
+                        setSettingsModal({ open: true, authMode: 'signin' });
+                      }}
+                    >
+                      Sign In
+                    </button>
+                  </div>
+
+                  <div style={{ marginTop: 16 }}>
+                    <button
+                      type="button"
+                      className="inline-link"
+                      style={{ fontSize: 13.5 }}
+                      onClick={() => {
+                        saveOnboarded();
+                        setOnboarded(true);
+                      }}
+                    >
+                      Continue without an account
+                    </button>
+                  </div>
+
+                  {!isStandalone && isIOSDevice() && (
+                    <p className="welcome-ios-tip">
+                      <Smartphone size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span>
+                        Using iPhone Safari? Tap <strong>Share</strong> →{' '}
+                        <strong>Add to Home Screen</strong> for the full-screen app.
+                      </span>
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div style={{ paddingTop: 32 }}>
+                  <BrandMark size={44} />
+                  <h1 className="trip-title" style={{ marginTop: 22 }}>
+                    Let&apos;s Plan Something!
+                  </h1>
+                  <p className="trip-notes-line" style={{ fontSize: 16 }}>
+                    Add a flight, train, or reservation to get started—or create a new trip.
+                  </p>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                      marginTop: 28,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setTripModalState({ open: true })}
+                    >
+                      <Plus size={16} />
+                      Add a Trip
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() =>
+                        setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+                      }
+                    >
+                      Add Flight or Reservation
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </main>
         ) : viewMode === 'map' ? (
@@ -1567,6 +1685,14 @@ export const App: React.FC = () => {
               settings={settings}
               panelOpen={mapPanelOpen}
               onTogglePanel={() => setMapPanelOpen((v) => !v)}
+              onOpenSettings={() => setSettingsModal({ open: true })}
+              syncDotColor={
+                !isOnline
+                  ? 'var(--accent-ochre)'
+                  : user
+                    ? 'var(--accent-pine)'
+                    : undefined
+              }
               onEditItem={setViewingItem}
               onUpdateItemCoords={handleUpdateItemCoords}
             />
@@ -1604,25 +1730,47 @@ export const App: React.FC = () => {
                 } as React.CSSProperties
               }
             >
-              {/* Clean Swiss Trip Header: Title (accent) → Location → Dates → Status */}
+              {/* Clean Swiss Trip Header: Title (accent) + quiet Edit → Location → Dates → Status */}
               <header className="trip-hero">
                 <div className="trip-title-row">
-                  <h1
-                    className="trip-title"
-                    style={{ color: getAccentCssVar(activeTrip.accent) }}
-                  >
-                    {activeTrip.title}
-                  </h1>
+                  <div className="trip-title-with-edit">
+                    <h1
+                      className="trip-title"
+                      style={{ color: getAccentCssVar(activeTrip.accent) }}
+                    >
+                      {activeTrip.title}
+                    </h1>
+                    <button
+                      type="button"
+                      className="icon-btn trip-edit-btn"
+                      aria-label="Edit trip"
+                      title="Edit trip"
+                      onClick={() =>
+                        setTripModalState({ open: true, trip: activeTrip })
+                      }
+                    >
+                      <Pencil size={15} />
+                    </button>
+                  </div>
+
+                  {/* Mobile-only dedicated Settings & Account button (separated cleanly from Trips sheet) */}
                   <button
                     type="button"
-                    className="icon-btn trip-edit-btn"
-                    aria-label="Edit trip"
-                    title="Edit trip"
-                    onClick={() =>
-                      setTripModalState({ open: true, trip: activeTrip })
-                    }
+                    className="mobile-settings-btn"
+                    aria-label="Settings and account"
+                    onClick={() => setSettingsModal({ open: true })}
                   >
-                    <Pencil size={16} />
+                    <Settings size={18} />
+                    {(user || !isOnline) && (
+                      <span
+                        className="mobile-settings-dot"
+                        style={{
+                          background: !isOnline
+                            ? 'var(--accent-ochre)'
+                            : 'var(--accent-pine)',
+                        }}
+                      />
+                    )}
                   </button>
                 </div>
 
@@ -1857,25 +2005,11 @@ export const App: React.FC = () => {
           forwardingAddress={
             profile ? getForwardingAddress(profile.inbound_token) : null
           }
-          onOpenAccount={() => setAccountOpen(true)}
+          onOpenAccount={() => setSettingsModal({ open: true, authMode: 'signin' })}
           onCopyAddress={(addr) => handleCopyCode(addr)}
           onImportItems={handleImportItems}
           onImportAsNewTrip={handleImportAsNewTrip}
           onClose={() => setImportOpen(false)}
-        />
-      )}
-
-      {/* Cloud Sync & Email Forwarding Sheet */}
-      {accountOpen && (
-        <AccountModal
-          user={user}
-          profile={profile}
-          syncing={syncing}
-          onSyncNow={() => {
-            if (user) void pullCloudTrips(user.id);
-          }}
-          onToast={showToast}
-          onClose={() => setAccountOpen(false)}
         />
       )}
 
@@ -1890,15 +2024,23 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Transfer & Settings Sheet */}
-      {settingsOpen && (
-        <SyncSettingsModal
+      {/* Unified Settings, Account, Cloud Sync, Preferences & Backup Sheet */}
+      {settingsModal.open && (
+        <SettingsModal
+          user={user}
+          profile={profile}
+          isOnline={isOnline}
+          syncing={syncing}
+          initialAuthMode={settingsModal.authMode}
           activeTrip={activeTrip}
           allTrips={trips}
           settings={settings}
           isStandalone={isStandalone}
           canPromptInstall={Boolean(installPrompt)}
           onPromptInstall={handlePromptInstall}
+          onSyncNow={() => {
+            if (user) void pullCloudTrips(user.id);
+          }}
           onUpdateSettings={(patch) =>
             setSettings((prev) => ({ ...prev, ...patch }))
           }
@@ -1908,7 +2050,7 @@ export const App: React.FC = () => {
             if (incoming[0]) setActiveTripId(incoming[0].id);
           }}
           onToast={showToast}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsModal({ open: false })}
         />
       )}
 

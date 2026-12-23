@@ -854,9 +854,69 @@ a {
 
 .trip-title-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.trip-title-with-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mobile-settings-btn,
+.mobile-empty-settings-row,
+.mobile-map-settings-btn {
+  display: none;
+}
+
+/* First-run Welcome / Onboarding layout */
+.welcome-onboarding {
+  padding-top: 24px;
+  max-width: 520px;
+}
+
+.welcome-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.welcome-highlight-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 14.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.welcome-highlight-row svg {
+  color: var(--ink-primary);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.welcome-highlight-row strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.welcome-ios-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 24px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
 }
 
 .trip-title {
@@ -2740,8 +2800,50 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   }
 
   .sidebar-footer {
-    padding: 12px 16px 10px;
-    border-top: 1px solid var(--rule-faint);
+    display: none;
+  }
+
+  .mobile-empty-settings-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+  }
+
+  .mobile-settings-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+    flex-shrink: 0;
+    transition: background 140ms ease, transform 120ms ease;
+  }
+
+  .mobile-settings-btn:active {
+    background: var(--bg-active);
+    transform: scale(0.95);
+  }
+
+  .mobile-settings-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--bg-canvas);
+  }
+
+  .mobile-map-settings-btn {
+    position: absolute;
+    top: calc(14px + var(--safe-top));
+    right: 14px;
+    z-index: 14;
+    display: inline-flex;
   }
 
   .icon-btn.sidebar-mobile-close {

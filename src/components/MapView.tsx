@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, Loader2, X } from 'lucide-react';
+import { ArrowUpRight, Compass, Loader2, Settings, X } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
@@ -36,6 +36,8 @@ interface MapViewProps {
   settings: AppSettings;
   panelOpen: boolean;
   onTogglePanel: () => void;
+  onOpenSettings: () => void;
+  syncDotColor?: string;
   onEditItem: (item: ItineraryItem) => void;
   onUpdateItemCoords: (itemId: string, lat: number, lng: number) => void;
 }
@@ -288,6 +290,8 @@ export const MapView: React.FC<MapViewProps> = ({
   settings,
   panelOpen,
   onTogglePanel,
+  onOpenSettings,
+  syncDotColor,
   onEditItem,
   onUpdateItemCoords,
 }) => {
@@ -698,6 +702,22 @@ export const MapView: React.FC<MapViewProps> = ({
       <div className="map-body">
         <div className="map-canvas-wrap">
           <div ref={mapElRef} className="map-canvas" />
+
+          {/* Mobile-only Liquid Glass Settings button at top-right of Map */}
+          <button
+            type="button"
+            className="glass-icon-btn mobile-map-settings-btn"
+            aria-label="Settings and account"
+            onClick={onOpenSettings}
+          >
+            <Settings size={17} />
+            {syncDotColor && (
+              <span
+                className="mobile-settings-dot"
+                style={{ background: syncDotColor }}
+              />
+            )}
+          </button>
 
           {/* Mobile floating Day Pill (on Desktop, Day Pill lives in the single top toolbar) + Locate Missing */}
           <div className="map-floating-controls">

@@ -8,6 +8,23 @@ const TRIPS_KEY = 'itinerant:v1:trips';
 const SETTINGS_KEY = 'itinerant:v1:settings';
 const PENDING_UPSERTS_KEY = 'itinerant:v1:pending-upserts';
 const PENDING_DELETES_KEY = 'itinerant:v1:pending-deletes';
+const ONBOARDED_KEY = 'itinerant:v1:onboarded';
+
+export function loadOnboarded(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveOnboarded(): void {
+  try {
+    localStorage.setItem(ONBOARDED_KEY, '1');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function readIdList(key: string): string[] {
   try {
