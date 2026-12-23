@@ -299,8 +299,58 @@ a {
 .sidebar-trips {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 12px 16px;
+  padding: 2px 12px 16px;
   -webkit-overflow-scrolling: touch;
+}
+
+.sidebar-trip-group + .sidebar-trip-group {
+  margin-top: 12px;
+}
+
+.sidebar-group-heading,
+.sidebar-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 5px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.sidebar-group-toggle {
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.sidebar-group-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.sidebar-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar-group-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.sidebar-group-chevron {
+  transition: transform 160ms ease;
+  opacity: 0.72;
+}
+
+.sidebar-group-chevron.collapsed {
+  transform: rotate(-90deg);
 }
 
 .trip-nav-item {

@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import {
   CalendarDays,
+  ChevronDown,
   Clock,
   Cloud,
   FileInput,
@@ -101,12 +102,57 @@ function useResolvedTheme(pref: ThemePreference): 'light' | 'dark' {
   return systemDark ? 'dark' : 'light';
 }
 
+function groupTripsByStatus(trips: Trip[], todayIso: string): {
+  active: Trip[];
+  upcoming: Trip[];
+  past: Trip[];
+  ordered: Trip[];
+} {
+  const active: Trip[] = [];
+  const upcoming: Trip[] = [];
+  const past: Trip[] = [];
+
+  for (const trip of trips) {
+    const start = trip.startDate || '';
+    const end = trip.endDate || start;
+    if (start && todayIso >= start && todayIso <= end) {
+      active.push(trip);
+    } else if (start && start > todayIso) {
+      upcoming.push(trip);
+    } else {
+      past.push(trip);
+    }
+  }
+
+  active.sort((a, b) => a.startDate.localeCompare(b.startDate));
+  upcoming.sort((a, b) => a.startDate.localeCompare(b.startDate));
+  // Past trips: most recent first, oldest at the very bottom
+  past.sort(
+    (a, b) =>
+      (b.endDate || b.startDate).localeCompare(a.endDate || a.startDate) ||
+      b.startDate.localeCompare(a.startDate)
+  );
+
+  return {
+    active,
+    upcoming,
+    past,
+    ordered: [...active, ...upcoming, ...past],
+  };
+}
+
 export const App: React.FC = () => {
+  const [todayIso, setTodayIso] = useState<string>(() => toIsoDate(new Date()));
   const [trips, setTrips] = useState<Trip[]>(() => loadTrips());
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [activeTripId, setActiveTripId] = useState<string>(() => trips[0]?.id || '');
+  const [activeTripId, setActiveTripId] = useState<string>(() => {
+    const grouped = groupTripsByStatus(loadTrips(), toIsoDate(new Date()));
+    return grouped.ordered[0]?.id || '';
+  });
   const [viewMode, setViewMode] = useState<ViewMode>('agenda');
   const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
+  const [upcomingCollapsed, setUpcomingCollapsed] = useState(false);
+  const [pastCollapsed, setPastCollapsed] = useState(true);
 
   // Desktop collapsible sidebar vs Mobile bottom-up Trips sheet
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
@@ -152,7 +198,6 @@ export const App: React.FC = () => {
     onAction?: () => void;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const [todayIso, setTodayIso] = useState<string>(() => toIsoDate(new Date()));
   const [heroTitleHidden, setHeroTitleHidden] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
@@ -237,7 +282,8 @@ export const App: React.FC = () => {
         setActiveTripId((curr) =>
           result.trips.some((t) => t.id === curr)
             ? curr
-            : result.trips[0]?.id || ''
+            : groupTripsByStatus(result.trips, toIsoDate(new Date())).ordered[0]
+                ?.id || ''
         );
       }
       setSyncing(false);
@@ -264,7 +310,8 @@ export const App: React.FC = () => {
         setActiveTripId((curr) =>
           synced.trips.some((t) => t.id === curr)
             ? curr
-            : synced.trips[0]?.id || ''
+            : groupTripsByStatus(synced.trips, toIsoDate(new Date())).ordered[0]
+                ?.id || ''
         );
       }
       if (active) setSyncing(false);
@@ -459,9 +506,17 @@ export const App: React.FC = () => {
     []
   );
 
+  const groupedTrips = useMemo(
+    () => groupTripsByStatus(trips, todayIso),
+    [trips, todayIso]
+  );
+
   const activeTrip = useMemo(
-    () => trips.find((t) => t.id === activeTripId) || trips[0] || null,
-    [trips, activeTripId]
+    () =>
+      trips.find((t) => t.id === activeTripId) ||
+      groupedTrips.ordered[0] ||
+      null,
+    [trips, activeTripId, groupedTrips]
   );
 
   const tripDates = useMemo(() => {
@@ -998,37 +1053,141 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        <div className="sidebar-section-label" style={{ paddingLeft: 22 }}>
-          Saved Trips
-        </div>
+        <nav className="sidebar-trips" aria-label="Saved trips">
+          {groupedTrips.active.length > 0 && (
+            <div className="sidebar-trip-group">
+              <div className="sidebar-group-heading">
+                <span>Active</span>
+                <span className="sidebar-group-count tabular">
+                  {groupedTrips.active.length}
+                </span>
+              </div>
+              {groupedTrips.active.map((trip) => {
+                const isActive = activeTrip?.id === trip.id;
+                return (
+                  <button
+                    key={trip.id}
+                    type="button"
+                    className={`trip-nav-item ${isActive ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTripId(trip.id);
+                      setSelectedDay('all');
+                      setMobileDrawerOpen(false);
+                    }}
+                  >
+                    <span
+                      className="trip-accent-dot"
+                      style={{ background: getAccentCssVar(trip.accent) }}
+                    />
+                    <div className="trip-nav-meta">
+                      <div className="trip-nav-title">{trip.title}</div>
+                      <div className="trip-nav-dates tabular">
+                        {formatDateRange(trip.startDate, trip.endDate)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-        <nav className="sidebar-trips">
-          {trips.map((trip) => {
-            const isActive = activeTrip?.id === trip.id;
-            return (
+          {groupedTrips.upcoming.length > 0 && (
+            <div className="sidebar-trip-group">
               <button
-                key={trip.id}
                 type="button"
-                className={`trip-nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTripId(trip.id);
-                  setSelectedDay('all');
-                  setMobileDrawerOpen(false);
-                }}
+                className="sidebar-group-toggle"
+                aria-expanded={!upcomingCollapsed}
+                onClick={() => setUpcomingCollapsed((v) => !v)}
               >
-                <span
-                  className="trip-accent-dot"
-                  style={{ background: getAccentCssVar(trip.accent) }}
+                <span className="sidebar-group-label">
+                  <span>Upcoming</span>
+                  <span className="sidebar-group-count tabular">
+                    {groupedTrips.upcoming.length}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={13}
+                  className={`sidebar-group-chevron ${upcomingCollapsed ? 'collapsed' : ''}`}
                 />
-                <div className="trip-nav-meta">
-                  <div className="trip-nav-title">{trip.title}</div>
-                  <div className="trip-nav-dates tabular">
-                    {formatDateRange(trip.startDate, trip.endDate)}
-                  </div>
-                </div>
               </button>
-            );
-          })}
+              {!upcomingCollapsed &&
+                groupedTrips.upcoming.map((trip) => {
+                  const isActive = activeTrip?.id === trip.id;
+                  return (
+                    <button
+                      key={trip.id}
+                      type="button"
+                      className={`trip-nav-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveTripId(trip.id);
+                        setSelectedDay('all');
+                        setMobileDrawerOpen(false);
+                      }}
+                    >
+                      <span
+                        className="trip-accent-dot"
+                        style={{ background: getAccentCssVar(trip.accent) }}
+                      />
+                      <div className="trip-nav-meta">
+                        <div className="trip-nav-title">{trip.title}</div>
+                        <div className="trip-nav-dates tabular">
+                          {formatDateRange(trip.startDate, trip.endDate)}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
+
+          {groupedTrips.past.length > 0 && (
+            <div className="sidebar-trip-group">
+              <button
+                type="button"
+                className="sidebar-group-toggle"
+                aria-expanded={!pastCollapsed}
+                onClick={() => setPastCollapsed((v) => !v)}
+              >
+                <span className="sidebar-group-label">
+                  <span>Past</span>
+                  <span className="sidebar-group-count tabular">
+                    {groupedTrips.past.length}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={13}
+                  className={`sidebar-group-chevron ${pastCollapsed ? 'collapsed' : ''}`}
+                />
+              </button>
+              {!pastCollapsed &&
+                groupedTrips.past.map((trip) => {
+                  const isActive = activeTrip?.id === trip.id;
+                  return (
+                    <button
+                      key={trip.id}
+                      type="button"
+                      className={`trip-nav-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveTripId(trip.id);
+                        setSelectedDay('all');
+                        setMobileDrawerOpen(false);
+                      }}
+                    >
+                      <span
+                        className="trip-accent-dot"
+                        style={{ background: getAccentCssVar(trip.accent) }}
+                      />
+                      <div className="trip-nav-meta">
+                        <div className="trip-nav-title">{trip.title}</div>
+                        <div className="trip-nav-dates tabular">
+                          {formatDateRange(trip.startDate, trip.endDate)}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
         </nav>
 
         <div className="sidebar-footer">
