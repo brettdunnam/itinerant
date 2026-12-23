@@ -728,8 +728,46 @@ export const App: React.FC = () => {
         ? todayIso
         : tripDates[0] || activeTrip?.startDate || todayIso;
 
+  const anyModalOpen = Boolean(
+    viewingItem ||
+      editingItem ||
+      creatingItemDefaults ||
+      importOpen ||
+      tripModalState.open ||
+      settingsOpen ||
+      accountOpen
+  );
+
+  // Lock background scroll & keyboard interaction while any modal is open
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewingItem(null);
+        setEditingItem(null);
+        setCreatingItemDefaults(null);
+        setImportOpen(false);
+        setTripModalState({ open: false });
+        setSettingsOpen(false);
+        setAccountOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [anyModalOpen]);
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${anyModalOpen ? 'modal-open' : ''}`}>
       {/* Mobile Drawer Backdrop */}
       <div
         className={`sidebar-backdrop ${mobileDrawerOpen ? 'visible' : ''}`}
@@ -742,6 +780,8 @@ export const App: React.FC = () => {
           mobileDrawerOpen ? 'mobile-open' : ''
         }`}
         aria-label="Trips and navigation"
+        aria-hidden={anyModalOpen || undefined}
+        inert={anyModalOpen || undefined}
       >
         <div className="sidebar-header">
           <div className="brand-lockup">
@@ -895,7 +935,11 @@ export const App: React.FC = () => {
       </aside>
 
       {/* Main Workspace */}
-      <div className="main-area">
+      <div
+        className="main-area"
+        aria-hidden={anyModalOpen || undefined}
+        inert={anyModalOpen || undefined}
+      >
         {/* New App Version Ready Banner */}
         {updateReady && (
           <div className="banner-bar">

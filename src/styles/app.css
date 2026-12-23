@@ -155,6 +155,25 @@ a {
   background: var(--bg-canvas);
 }
 
+/* Completely freeze background scrolling & clicks whenever any modal/sheet is open */
+.app-shell.modal-open > .sidebar,
+.app-shell.modal-open > .main-area,
+.app-shell.modal-open > .sidebar-backdrop {
+  pointer-events: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.app-shell.modal-open .workspace-scroll,
+.app-shell.modal-open .sidebar-trips,
+.app-shell.modal-open .map-stops-panel,
+.app-shell.modal-open .day-strip-wrap,
+.app-shell.modal-open .map-canvas-wrap {
+  overflow: hidden !important;
+  touch-action: none !important;
+  overscroll-behavior: none !important;
+}
+
 /* Sidebar (Desktop) */
 .sidebar {
   width: var(--sidebar-width);
@@ -984,7 +1003,7 @@ a {
 .doc-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 2600;
+  z-index: 3500;
   background: rgba(10, 10, 10, 0.94);
   display: flex;
   flex-direction: column;
@@ -1308,13 +1327,21 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 
 .sheet-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100dvh;
   background: rgba(12, 12, 11, 0.56);
-  z-index: 2000;
+  z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  overscroll-behavior: none;
+  touch-action: none;
+  pointer-events: auto;
   animation: fadeIn 150ms ease;
 }
 
@@ -1328,6 +1355,8 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
   animation: sheetPop 200ms var(--ease-out);
 }
@@ -1355,6 +1384,8 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   padding: 4px 24px 24px;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   flex: 1;
 }
@@ -1625,7 +1656,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   border-radius: var(--radius-pill);
   font-size: 13.5px;
   font-weight: 600;
-  z-index: 2500;
+  z-index: 3200;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   animation: fadeIn 150ms ease;
   white-space: nowrap;
