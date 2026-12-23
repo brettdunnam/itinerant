@@ -242,6 +242,7 @@ export function estimateTravelBetween(
 interface CachedCoords {
   lat: number;
   lng: number;
+  address?: string;
 }
 
 function readGeocodeCache(): Record<string, CachedCoords> {
@@ -267,48 +268,142 @@ export interface GeocodedPlace {
   address?: string;
 }
 
-async function queryPhotonSingle(
-  query: string
-): Promise<GeocodedPlace | null> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const url = new URL('https://photon.komoot.io/api/');
-      url.searchParams.set('q', query);
-      url.searchParams.set('limit', '1');
-      url.searchParams.set('lang', 'en');
+const SPECIFIC_ARCGIS_TYPES = new Set([
+  'POI',
+  'PointAddress',
+  'Subaddress',
+  'StreetAddress',
+  'StreetInt',
+]);
 
-      const res = await fetch(url.toString(), {
-        headers: { Accept: 'application/json' },
-      });
-      if (res.status === 429 || res.status >= 500) {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 700));
-          continue;
-        }
-        return null;
-      }
-      if (!res.ok) return null;
-      const data = (await res.json()) as { features?: PhotonFeature[] };
-      const f = data.features?.[0];
-      if (!f?.geometry?.coordinates) return null;
-      const [lng, lat] = f.geometry.coordinates;
-      const p = f.properties;
-      const streetLine = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
-      const regionLine = [p?.city, p?.state, p?.postcode].filter(Boolean).join(', ').trim();
-      const formatted = [
-        p?.name && p.name !== streetLine ? p.name : '',
-        streetLine,
-        regionLine,
-      ]
-        .filter(Boolean)
-        .join(', ');
+interface ArcGisCandidate {
+  address?: string;
+  location?: { x?: number; y?: number };
+  score?: number;
+  attributes?: {
+    PlaceName?: string;
+    Place_addr?: string;
+    Addr_type?: string;
+  };
+}
 
-      return { lat, lng, address: formatted || undefined };
-    } catch {
-      return null;
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 4000
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+function formatArcGisAddress(c: ArcGisCandidate): string | undefined {
+  const placeName = c.attributes?.PlaceName?.trim() || '';
+  const placeAddr = c.attributes?.Place_addr?.trim() || '';
+  if (placeName && placeAddr) {
+    if (placeAddr.toLowerCase().startsWith(placeName.toLowerCase())) {
+      return placeAddr;
+    }
+    return `${placeName}, ${placeAddr}`;
+  }
+  return placeAddr || c.address?.trim() || placeName || undefined;
+}
+
+async function queryArcGisCandidates(
+  query: string,
+  maxLocations = 4,
+  timeoutMs = 4000,
+  signal?: AbortSignal
+): Promise<ArcGisCandidate[]> {
+  try {
+    const url = new URL(
+      'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates'
+    );
+    url.searchParams.set('SingleLine', query);
+    url.searchParams.set('f', 'json');
+    url.searchParams.set('maxLocations', String(maxLocations));
+    url.searchParams.set('outFields', 'PlaceName,Place_addr,Addr_type');
+
+    const res = await fetchWithTimeout(
+      url.toString(),
+      { signal, headers: { Accept: 'application/json' } },
+      timeoutMs
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { candidates?: ArcGisCandidate[] };
+    return Array.isArray(data.candidates) ? data.candidates : [];
+  } catch {
+    return [];
+  }
+}
+
+function pickBestArcGisHit(candidates: ArcGisCandidate[]): GeocodedPlace | null {
+  if (candidates.length === 0) return null;
+
+  const valid = candidates.filter(
+    (c) =>
+      typeof c.location?.y === 'number' &&
+      typeof c.location?.x === 'number' &&
+      !Number.isNaN(c.location.y) &&
+      !Number.isNaN(c.location.x)
+  );
+  if (valid.length === 0) return null;
+
+  // Prefer specific POI / street-level matches over generic StreetName or city Locality fallbacks
+  const specific = valid.find(
+    (c) =>
+      SPECIFIC_ARCGIS_TYPES.has(c.attributes?.Addr_type || '') &&
+      (c.score ?? 0) >= 75
+  );
+  if (specific?.location) {
+    return {
+      lat: specific.location.y!,
+      lng: specific.location.x!,
+      address: formatArcGisAddress(specific),
+    };
+  }
+
+  const street = valid.find(
+    (c) => c.attributes?.Addr_type === 'StreetName' && (c.score ?? 0) >= 85
+  );
+  if (street?.location) {
+    return {
+      lat: street.location.y!,
+      lng: street.location.x!,
+      address: formatArcGisAddress(street),
+    };
+  }
+
   return null;
+}
+
+function withCityBias(query: string, cityBias?: string): string {
+  const normalized = query.trim();
+  const cityToken = cityBias?.split(',')[0]?.trim();
+  if (
+    cityBias &&
+    cityToken &&
+    !normalized.toLowerCase().includes(cityToken.toLowerCase())
+  ) {
+    return `${normalized}, ${cityBias}`;
+  }
+  return normalized;
 }
 
 export async function geocodeAddress(
@@ -318,7 +413,7 @@ export async function geocodeAddress(
   const normalized = query.trim();
   if (!normalized) return null;
 
-  // Instant built-in airport resolution for IATA codes like "PDX", "ORD Airport", "London Heathrow (LHR)"
+  // 1. Instant built-in airport resolution for IATA codes like "PDX", "ORD Airport", "London Heathrow (LHR)"
   const codeMatch =
     normalized.match(/^\s*([A-Z]{3})(?:\s+Airport)?\s*$/i) ||
     normalized.match(/\(\s*([A-Z]{3})\s*\)/);
@@ -327,40 +422,53 @@ export async function geocodeAddress(
     if (hub) return { lat: hub.lat, lng: hub.lng, address: hub.address };
   }
 
-  const cityToken = cityBias?.split(',')[0]?.trim();
-  const biasedQuery =
-    cityBias &&
-    cityToken &&
-    !normalized.toLowerCase().includes(cityToken.toLowerCase())
-      ? `${normalized}, ${cityBias}`
-      : normalized;
-
+  const biasedQuery = withCityBias(normalized, cityBias);
   const cacheKey = biasedQuery.toLowerCase();
   const cache = readGeocodeCache();
   if (cache[cacheKey]) {
     return cache[cacheKey];
   }
 
-  // 1. Photon POI + address search (fast, great for landmarks like "Apple Michigan Avenue, Chicago")
-  const photonHit = await queryPhotonSingle(biasedQuery);
-  if (photonHit) {
-    cache[cacheKey] = { lat: photonHit.lat, lng: photonHit.lng };
-    writeGeocodeCache(cache);
-    return photonHit;
+  const saveHit = (hit: GeocodedPlace): GeocodedPlace => {
+    const fresh = readGeocodeCache();
+    fresh[cacheKey] = { lat: hit.lat, lng: hit.lng, address: hit.address };
+    writeGeocodeCache(fresh);
+    return hit;
+  };
+
+  // 2. Primary: ArcGIS World Geocoding Service (fast global CDN, ~150-300ms, strong POI & address coverage)
+  const primaryCandidates = await queryArcGisCandidates(biasedQuery, 4, 4000);
+  const arcgisHit = pickBestArcGisHit(primaryCandidates);
+  if (arcgisHit) {
+    return saveHit(arcgisHit);
   }
 
-  // 2. Nominatim fallback
+  // 2b. Compound venue fallback (e.g. "Nature Boardwalk and Pavilion" -> "Nature Boardwalk, Chicago, IL")
+  const headVenue = normalized.split(/\s+(?:and|&|\+)\s+/i)[0]?.trim();
+  if (headVenue && headVenue.length >= 4 && headVenue !== normalized) {
+    const clauseCandidates = await queryArcGisCandidates(
+      withCityBias(headVenue, cityBias),
+      3,
+      3500
+    );
+    const clauseHit = pickBestArcGisHit(clauseCandidates);
+    if (clauseHit) {
+      return saveHit(clauseHit);
+    }
+  }
+
+  // 3. Fast Nominatim fallback (3.5s hard timeout so nothing can ever stall)
   try {
     const url = new URL('https://nominatim.openstreetmap.org/search');
     url.searchParams.set('q', biasedQuery);
     url.searchParams.set('format', 'json');
     url.searchParams.set('limit', '1');
 
-    const res = await fetch(url.toString(), {
-      headers: {
-        Accept: 'application/json',
-      },
-    });
+    const res = await fetchWithTimeout(
+      url.toString(),
+      { headers: { Accept: 'application/json' } },
+      3500
+    );
     if (!res.ok) return null;
 
     const data = (await res.json()) as Array<{ lat?: string; lon?: string }>;
@@ -370,12 +478,50 @@ export async function geocodeAddress(
     const lng = Number(data[0].lon);
     if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
 
-    cache[cacheKey] = { lat, lng };
-    writeGeocodeCache(cache);
-    return { lat, lng };
+    return saveHit({ lat, lng });
   } catch {
     return null;
   }
+}
+
+/**
+ * Resolve a deduplicated list of place queries in parallel (default 6 concurrent)
+ * so 20 unique places finish in ~0.8–1.5s total instead of sequential stalls.
+ */
+export async function geocodeBatch(
+  queries: string[],
+  cityBias?: string,
+  onProgress?: (done: number, total: number, hitCount: number) => void,
+  concurrency = 6
+): Promise<Map<string, GeocodedPlace>> {
+  const unique = Array.from(
+    new Set(queries.map((q) => q.trim()).filter(Boolean))
+  );
+  const results = new Map<string, GeocodedPlace>();
+  const total = unique.length;
+  if (total === 0) return results;
+
+  let cursor = 0;
+  let done = 0;
+  let hits = 0;
+
+  const worker = async () => {
+    while (cursor < total) {
+      const idx = cursor++;
+      const q = unique[idx];
+      const hit = await geocodeAddress(q, cityBias);
+      if (hit) {
+        results.set(q, hit);
+        hits += 1;
+      }
+      done += 1;
+      onProgress?.(done, total, hits);
+    }
+  };
+
+  const workerCount = Math.min(concurrency, total);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
 }
 
 export function searchLocalPlaces(query: string): PlaceSuggestion[] {
@@ -420,20 +566,6 @@ export function searchLocalPlaces(query: string): PlaceSuggestion[] {
   return scored.slice(0, 4).map((x) => x.s);
 }
 
-interface PhotonFeature {
-  geometry?: { coordinates?: [number, number] };
-  properties?: {
-    osm_id?: number;
-    name?: string;
-    housenumber?: string;
-    street?: string;
-    city?: string;
-    state?: string;
-    postcode?: string;
-    country?: string;
-  };
-}
-
 export async function searchRemoteAddresses(
   query: string,
   signal?: AbortSignal,
@@ -442,69 +574,45 @@ export async function searchRemoteAddresses(
   const q = query.trim();
   if (q.length < 2) return [];
 
-  const cityToken = cityBias?.split(',')[0]?.trim();
-  const searchQuery =
-    cityBias &&
-    cityToken &&
-    !q.toLowerCase().includes(cityToken.toLowerCase())
-      ? `${q}, ${cityBias}`
-      : q;
-
-  const fetchPhoton = async (term: string): Promise<PhotonFeature[]> => {
-    const url = new URL('https://photon.komoot.io/api/');
-    url.searchParams.set('q', term);
-    url.searchParams.set('limit', '6');
-    url.searchParams.set('lang', 'en');
-    const res = await fetch(url.toString(), {
-      signal,
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { features?: PhotonFeature[] };
-    return data.features || [];
-  };
+  const searchQuery = withCityBias(q, cityBias);
 
   try {
-    let features = await fetchPhoton(searchQuery);
-    if (features.length === 0 && searchQuery !== q) {
-      features = await fetchPhoton(q);
+    let candidates = await queryArcGisCandidates(searchQuery, 6, 4000, signal);
+    if (candidates.length === 0 && searchQuery !== q) {
+      candidates = await queryArcGisCandidates(q, 6, 4000, signal);
     }
 
     const results: PlaceSuggestion[] = [];
     const seen = new Set<string>();
 
-    for (const f of features) {
-      const coords = f.geometry?.coordinates;
-      const p = f.properties;
-      if (!coords || !p) continue;
-      const [lng, lat] = coords;
-
-      const streetLine = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
-      const regionLine = [p.city, p.state, p.postcode].filter(Boolean).join(', ').trim();
-      const fullAddress = [
-        p.name && p.name !== streetLine ? p.name : '',
-        streetLine,
-        regionLine,
-        p.country,
-      ]
-        .filter(Boolean)
-        .join(', ');
-
-      const title = p.name || streetLine || regionLine || q;
+    for (const c of candidates) {
+      if (
+        typeof c.location?.y !== 'number' ||
+        typeof c.location?.x !== 'number' ||
+        (c.score ?? 0) < 70
+      ) {
+        continue;
+      }
+      const lat = c.location.y;
+      const lng = c.location.x;
+      const placeName = c.attributes?.PlaceName?.trim() || '';
+      const placeAddr = c.attributes?.Place_addr?.trim() || '';
+      const title = placeName || c.address?.trim() || q;
       const subtitle =
-        (p.name && streetLine
-          ? [streetLine, regionLine, p.country].filter(Boolean).join(', ')
-          : [regionLine, p.country].filter(Boolean).join(', ')) || fullAddress;
+        placeAddr && placeAddr.toLowerCase() !== title.toLowerCase()
+          ? placeAddr
+          : c.address?.trim() || title;
+      const fullAddress = formatArcGisAddress(c) || title;
 
       const dedupKey = `${title}|${subtitle}`.toLowerCase();
       if (seen.has(dedupKey)) continue;
       seen.add(dedupKey);
 
       results.push({
-        key: `photon-${p.osm_id || results.length}-${lat.toFixed(4)}`,
+        key: `arcgis-${results.length}-${lat.toFixed(4)}-${lng.toFixed(4)}`,
         title,
         subtitle,
-        address: fullAddress || title,
+        address: fullAddress,
         lat,
         lng,
       });

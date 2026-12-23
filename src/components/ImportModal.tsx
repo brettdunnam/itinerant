@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -20,7 +20,7 @@ import {
 } from '../types';
 import { formatDayHeading, formatTime } from '../lib/dates';
 import { parseConfirmationText } from '../lib/importer';
-import { geocodeAddress } from '../lib/maps';
+import { geocodeBatch, type GeocodedPlace } from '../lib/maps';
 import { getSharedForwardingAddress } from '../lib/supabase';
 import { CategoryGlyph } from './GeometricMark';
 
@@ -71,7 +71,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [drafts, setDrafts] = useState<ItineraryItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
-  const [importingStatus, setImportingStatus] = useState<string | null>(null);
+  const resolvedCoordsRef = useRef<Map<string, GeocodedPlace>>(new Map());
+  const [pinProgress, setPinProgress] = useState<{
+    done: number;
+    total: number;
+    hits: number;
+  }>({ done: 0, total: 0, hits: 0 });
 
   // Document upload state (PDF / Word .docx)
   const [docLoading, setDocLoading] = useState<string | null>(null);
@@ -172,49 +177,66 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [drafts]);
 
-  const handleConfirmImport = async () => {
-    if (checkedDrafts.length === 0 || importingStatus) return;
+  const cityBias =
+    (importTarget === 'new' ? newTripDestination : activeTripDestination) ||
+    newTripDestination ||
+    activeTripDestination ||
+    undefined;
 
-    const cityBias =
-      (importTarget === 'new' ? newTripDestination : activeTripDestination) ||
-      newTripDestination ||
-      activeTripDestination ||
-      undefined;
+  // Pre-pin all unique places in parallel the moment Review Schedule opens
+  // so clicking "Create Trip" is instant (0ms wait).
+  useEffect(() => {
+    if (drafts.length === 0) {
+      setPinProgress({ done: 0, total: 0, hits: 0 });
+      return;
+    }
 
-    const uniqueQueries = new Set<string>();
-    for (const item of checkedDrafts) {
+    const queries: string[] = [];
+    for (const item of drafts) {
       if (item.location?.address && item.location.lat === undefined) {
-        uniqueQueries.add(item.location.address.trim());
+        queries.push(item.location.address.trim());
       }
       if (item.arrivalLocation?.address && item.arrivalLocation.lat === undefined) {
-        uniqueQueries.add(item.arrivalLocation.address.trim());
+        queries.push(item.arrivalLocation.address.trim());
       }
     }
 
-    const totalUnique = uniqueQueries.size;
-    setImportingStatus(
-      totalUnique > 0 ? `Pinning places (0/${totalUnique})…` : 'Adding…'
-    );
-
-    // Resolve each unique venue once with polite pacing so Photon never 503 rate-limits
-    const resolvedMap = new Map<
-      string,
-      { lat: number; lng: number; address?: string }
-    >();
-    let doneCount = 0;
-
-    for (const query of uniqueQueries) {
-      const coords = await geocodeAddress(query, cityBias);
-      if (coords) {
-        resolvedMap.set(query, coords);
-      }
-      doneCount += 1;
-      setImportingStatus(`Pinning places (${doneCount}/${totalUnique})…`);
-      if (doneCount < totalUnique) {
-        await new Promise((r) => setTimeout(r, 260));
-      }
+    const unique = Array.from(new Set(queries.filter(Boolean)));
+    if (unique.length === 0) {
+      setPinProgress({ done: 0, total: 0, hits: 0 });
+      return;
     }
 
+    let cancelled = false;
+    setPinProgress({ done: 0, total: unique.length, hits: 0 });
+
+    void geocodeBatch(
+      unique,
+      cityBias,
+      (done, total, hits) => {
+        if (!cancelled) {
+          setPinProgress({ done, total, hits });
+        }
+      },
+      6
+    ).then((hitsMap) => {
+      if (cancelled) return;
+      for (const [k, v] of hitsMap.entries()) {
+        resolvedCoordsRef.current.set(k, v);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [drafts, cityBias]);
+
+  const handleConfirmImport = () => {
+    if (checkedDrafts.length === 0) return;
+
+    // Apply every place already pinned in the background; any stragglers
+    // (if the user clicked within <1s) finish silently in App.tsx without blocking.
+    const resolvedMap = resolvedCoordsRef.current;
     const enriched: ItineraryItem[] = checkedDrafts.map((item) => {
       let nextItem = item;
       if (nextItem.location?.address && nextItem.location.lat === undefined) {
@@ -251,7 +273,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       return nextItem;
     });
 
-    setImportingStatus(null);
     if (importTarget === 'new' || !activeTripTitle) {
       onImportAsNewTrip(
         newTripTitle.trim() || enriched[0]?.title || 'New Trip',
@@ -740,12 +761,35 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         </div>
 
         <div className="sheet-footer">
-          <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-            {inReviewStep
-              ? parserMode === 'ai'
-                ? 'Locations pin automatically'
-                : 'Parsed locally'
-              : 'PDF, Word (.docx), or email'}
+          <span
+            style={{
+              fontSize: 12.5,
+              color: 'var(--ink-muted)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            {inReviewStep ? (
+              pinProgress.total > 0 && pinProgress.done < pinProgress.total ? (
+                <>
+                  <Loader2 size={12} className="spin" />
+                  <span>
+                    Pinning map ({pinProgress.done}/{pinProgress.total})…
+                  </span>
+                </>
+              ) : pinProgress.total > 0 ? (
+                <span>
+                  {pinProgress.hits} of {pinProgress.total} places pinned on map
+                </span>
+              ) : parserMode === 'ai' ? (
+                <span>Ready to add</span>
+              ) : (
+                <span>Parsed locally</span>
+              )
+            ) : (
+              'PDF, Word (.docx), or email'
+            )}
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
@@ -755,22 +799,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={checkedDrafts.length === 0 || Boolean(importingStatus)}
+                disabled={checkedDrafts.length === 0}
                 onClick={handleConfirmImport}
               >
-                {importingStatus ? (
-                  <Loader2 size={14} className="spin" />
-                ) : (
-                  <Check size={15} />
-                )}
+                <Check size={15} />
                 <span>
-                  {importingStatus
-                    ? importingStatus
-                    : importTarget === 'new' || !activeTripTitle
-                      ? `Create Trip (${checkedDrafts.length})`
-                      : `Add ${checkedDrafts.length} ${
-                          checkedDrafts.length === 1 ? 'Stop' : 'Stops'
-                        }`}
+                  {importTarget === 'new' || !activeTripTitle
+                    ? `Create Trip (${checkedDrafts.length})`
+                    : `Add ${checkedDrafts.length} ${
+                        checkedDrafts.length === 1 ? 'Stop' : 'Stops'
+                      }`}
                 </span>
               </button>
             )}

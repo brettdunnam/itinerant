@@ -48,6 +48,7 @@ import {
   getTripStatus,
   toIsoDate,
 } from './lib/dates';
+import { geocodeBatch } from './lib/maps';
 import {
   clearShareHash,
   loadSettings,
@@ -582,6 +583,92 @@ export const App: React.FC = () => {
     }));
   };
 
+  const backgroundPinTripItems = useCallback(
+    (tripId: string, itemsToCheck: ItineraryItem[], cityBias?: string) => {
+      const pendingQueries: string[] = [];
+      for (const item of itemsToCheck) {
+        if (item.location?.address && item.location.lat === undefined) {
+          pendingQueries.push(item.location.address.trim());
+        }
+        if (
+          item.arrivalLocation?.address &&
+          item.arrivalLocation.lat === undefined
+        ) {
+          pendingQueries.push(item.arrivalLocation.address.trim());
+        }
+      }
+      if (pendingQueries.length === 0) return;
+
+      void geocodeBatch(pendingQueries, cityBias, undefined, 6).then(
+        (resolved) => {
+          if (resolved.size === 0) return;
+          setTrips((prev) =>
+            prev.map((t) => {
+              if (t.id !== tripId) return t;
+              let changed = false;
+              const nextItems = t.items.map((item) => {
+                let nextItem = item;
+                if (
+                  nextItem.location?.address &&
+                  nextItem.location.lat === undefined
+                ) {
+                  const hit = resolved.get(nextItem.location.address.trim());
+                  if (hit) {
+                    changed = true;
+                    nextItem = {
+                      ...nextItem,
+                      location: {
+                        ...nextItem.location,
+                        address: hit.address || nextItem.location.address,
+                        lat: hit.lat,
+                        lng: hit.lng,
+                      },
+                    };
+                  }
+                }
+                if (
+                  nextItem.arrivalLocation?.address &&
+                  nextItem.arrivalLocation.lat === undefined
+                ) {
+                  const hit = resolved.get(
+                    nextItem.arrivalLocation.address.trim()
+                  );
+                  if (hit) {
+                    changed = true;
+                    nextItem = {
+                      ...nextItem,
+                      arrivalLocation: {
+                        ...nextItem.arrivalLocation,
+                        address:
+                          hit.address || nextItem.arrivalLocation.address,
+                        lat: hit.lat,
+                        lng: hit.lng,
+                      },
+                    };
+                  }
+                }
+                return nextItem;
+              });
+              if (!changed) return t;
+              const nextTrip: Trip = {
+                ...t,
+                items: nextItems,
+                updatedAt: new Date().toISOString(),
+              };
+              if (user) {
+                queueMicrotask(() => {
+                  void upsertCloudTrip(user.id, nextTrip);
+                });
+              }
+              return nextTrip;
+            })
+          );
+        }
+      );
+    },
+    [user]
+  );
+
   const handleImportItems = (newItems: ItineraryItem[]) => {
     if (!activeTrip && newItems.length > 0) {
       const dates = newItems.map((i) => i.date).sort();
@@ -600,12 +687,15 @@ export const App: React.FC = () => {
       setActiveTripId(newTrip.id);
       setSelectedDay('all');
       if (user) void upsertCloudTrip(user.id, newTrip);
+      backgroundPinTripItems(newTrip.id, newItems, newTrip.destination || undefined);
       setImportOpen(false);
       showToast(
         `Created trip with ${newItems.length} ${newItems.length === 1 ? 'item' : 'items'}`
       );
       return;
     }
+    const targetTripId = activeTrip?.id;
+    const targetDest = activeTrip?.destination || undefined;
     updateActiveTrip((trip) => {
       let nextStart = trip.startDate;
       let nextEnd = trip.endDate;
@@ -620,6 +710,9 @@ export const App: React.FC = () => {
         items: [...trip.items, ...newItems],
       };
     });
+    if (targetTripId) {
+      backgroundPinTripItems(targetTripId, newItems, targetDest);
+    }
     setImportOpen(false);
     showToast(
       `Imported ${newItems.length} ${newItems.length === 1 ? 'item' : 'items'}`
@@ -655,6 +748,7 @@ export const App: React.FC = () => {
       [...prev, newTrip].sort((a, b) => a.startDate.localeCompare(b.startDate))
     );
     if (user) void upsertCloudTrip(user.id, newTrip);
+    backgroundPinTripItems(newTrip.id, newItems, newTrip.destination || undefined);
     setActiveTripId(newTrip.id);
     setSelectedDay('all');
     setImportOpen(false);
