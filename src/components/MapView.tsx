@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, ChevronLeft, Compass, Loader2 } from 'lucide-react';
+import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import {
@@ -23,7 +23,6 @@ interface MapViewProps {
   selectedDay: string | 'all';
   todayIso: string;
   onSelectDay: (day: string | 'all') => void;
-  onOpenTrips: () => void;
   items: ItineraryItem[];
   resolvedTheme: 'light' | 'dark';
   settings: AppSettings;
@@ -140,7 +139,6 @@ export const MapView: React.FC<MapViewProps> = ({
   selectedDay,
   todayIso,
   onSelectDay,
-  onOpenTrips,
   items,
   resolvedTheme,
   settings,
@@ -453,17 +451,8 @@ export const MapView: React.FC<MapViewProps> = ({
         <div className="map-canvas-wrap">
           <div ref={mapElRef} className="map-canvas" />
 
-          {/* Flighty-style floating capsules directly over the edge-to-edge map */}
+          {/* iOS 26 Liquid Glass floating capsules directly over the edge-to-edge map */}
           <div className="map-floating-controls">
-            <button
-              type="button"
-              className="floating-pill-btn mobile-only-flex"
-              onClick={onOpenTrips}
-            >
-              <ChevronLeft size={15} />
-              <span>Trips</span>
-            </button>
-
             {tripDates.length > 1 && (
               <DayJumpMenu
                 tripDates={tripDates}

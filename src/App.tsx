@@ -9,10 +9,10 @@ import React, {
 } from 'react';
 import {
   CalendarDays,
-  ChevronLeft,
   Clock,
   Cloud,
   FileInput,
+  Luggage,
   Map as MapIcon,
   Monitor,
   Moon,
@@ -137,6 +137,7 @@ export const App: React.FC = () => {
   const [updateReady, setUpdateReady] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const pullStartYRef = useRef<number | null>(null);
+  const sheetSwipeYRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
   const tripsRef = useRef<Trip[]>(trips);
   tripsRef.current = trips;
@@ -881,9 +882,9 @@ export const App: React.FC = () => {
       accountOpen
   );
 
-  // Lock background scroll & keyboard interaction while any modal is open
+  // Lock background scroll & keyboard interaction while any modal or mobile Trips sheet is open
   useEffect(() => {
-    if (!anyModalOpen) return;
+    if (!anyModalOpen && !mobileDrawerOpen) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
     document.documentElement.style.overflow = 'hidden';
@@ -898,6 +899,7 @@ export const App: React.FC = () => {
         setTripModalState({ open: false });
         setSettingsOpen(false);
         setAccountOpen(false);
+        setMobileDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -907,17 +909,21 @@ export const App: React.FC = () => {
       document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [anyModalOpen]);
+  }, [anyModalOpen, mobileDrawerOpen]);
 
   return (
-    <div className={`app-shell ${anyModalOpen ? 'modal-open' : ''}`}>
-      {/* Mobile Drawer Backdrop */}
+    <div
+      className={`app-shell ${anyModalOpen ? 'modal-open' : ''} ${
+        mobileDrawerOpen ? 'trips-sheet-open' : ''
+      }`.trim()}
+    >
+      {/* Mobile Bottom Sheet Backdrop */}
       <div
         className={`sidebar-backdrop ${mobileDrawerOpen ? 'visible' : ''}`}
         onClick={() => setMobileDrawerOpen(false)}
       />
 
-      {/* Collapsible Sidebar (Desktop) / Slide-Over Drawer (Mobile) */}
+      {/* Collapsible Left Sidebar (Desktop) / Bottom-Up iOS Sheet (Mobile) */}
       <aside
         className={`sidebar ${!desktopSidebarOpen ? 'collapsed' : ''} ${
           mobileDrawerOpen ? 'mobile-open' : ''
@@ -926,32 +932,67 @@ export const App: React.FC = () => {
         aria-hidden={anyModalOpen || undefined}
         inert={anyModalOpen || undefined}
       >
-        <div className="sidebar-header">
-          <div className="brand-lockup">
-            <BrandMark size={28} />
-            <span className="brand-name">Itinerant</span>
+        <div
+          className="sidebar-sheet-handle"
+          onTouchStart={(e) => {
+            if (e.touches.length === 1) {
+              sheetSwipeYRef.current = e.touches[0].clientY;
+            }
+          }}
+          onTouchEnd={(e) => {
+            const startY = sheetSwipeYRef.current;
+            sheetSwipeYRef.current = null;
+            if (startY !== null && e.changedTouches.length === 1) {
+              if (e.changedTouches[0].clientY - startY > 44) {
+                setMobileDrawerOpen(false);
+              }
+            }
+          }}
+        >
+          <div className="sidebar-grabber" />
+          <div className="sidebar-header">
+            <div className="brand-lockup">
+              <BrandMark size={28} />
+              <span className="brand-name">Itinerant</span>
+            </div>
+            <button
+              type="button"
+              className="icon-btn icon-btn-subtle sidebar-mobile-close"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                if (window.innerWidth > 899) setDesktopSidebarOpen(false);
+              }}
+              aria-label="Close trips menu"
+            >
+              <X size={16} />
+            </button>
           </div>
-          <button
-            type="button"
-            className="icon-btn icon-btn-subtle sidebar-mobile-close"
-            onClick={() => {
-              setMobileDrawerOpen(false);
-              if (window.innerWidth > 860) setDesktopSidebarOpen(false);
-            }}
-            aria-label="Close trips menu"
-          >
-            <X size={16} />
-          </button>
         </div>
 
-        <button
-          type="button"
-          className="sidebar-new-trip-btn"
-          onClick={() => setTripModalState({ open: true })}
-        >
-          <Plus size={16} />
-          <span>New Trip</span>
-        </button>
+        <div className="sidebar-actions-row">
+          <button
+            type="button"
+            className="btn btn-primary sidebar-action-primary"
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              setTripModalState({ open: true });
+            }}
+          >
+            <Plus size={15} />
+            <span>New Trip</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary sidebar-action-secondary"
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              setImportOpen(true);
+            }}
+          >
+            <FileInput size={14} />
+            <span>Import</span>
+          </button>
+        </div>
 
         <div className="sidebar-section-label" style={{ paddingLeft: 22 }}>
           Saved Trips
@@ -1035,18 +1076,6 @@ export const App: React.FC = () => {
             type="button"
             className="sidebar-action-btn"
             onClick={() => {
-              setImportOpen(true);
-              setMobileDrawerOpen(false);
-            }}
-          >
-            <FileInput size={16} />
-            <span>Import Confirmation</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-action-btn"
-            onClick={() => {
               setSettingsOpen(true);
               setMobileDrawerOpen(false);
             }}
@@ -1101,8 +1130,8 @@ export const App: React.FC = () => {
       {/* Main Workspace */}
       <div
         className="main-area"
-        aria-hidden={anyModalOpen || undefined}
-        inert={anyModalOpen || undefined}
+        aria-hidden={anyModalOpen || mobileDrawerOpen || undefined}
+        inert={anyModalOpen || mobileDrawerOpen || undefined}
       >
         {/* New App Version Ready Banner */}
         {updateReady && (
@@ -1251,16 +1280,14 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule */}
+        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule (Liquid Glass) */}
         {activeTrip && viewMode !== 'map' && (
           <button
             type="button"
             className={`mobile-floating-title ${heroTitleHidden ? 'visible' : ''}`}
             style={{ color: getAccentCssVar(activeTrip.accent) }}
-            onClick={() =>
-              scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-            }
-            aria-label={`Scroll to top of ${activeTrip.title}`}
+            onClick={() => setMobileDrawerOpen(true)}
+            aria-label={`Switch trips (${activeTrip.title})`}
           >
             {activeTrip.title}
           </button>
@@ -1291,18 +1318,8 @@ export const App: React.FC = () => {
                     : 'Pull to refresh'}
               </span>
             </div>
-            <div className="workspace-inner" style={{ paddingTop: 20 }}>
-              <div className="mobile-top-nav">
-                <button
-                  type="button"
-                  className="ios-back-btn"
-                  onClick={() => setMobileDrawerOpen(true)}
-                >
-                  <ChevronLeft size={19} strokeWidth={2.2} />
-                  <span>Trips</span>
-                </button>
-              </div>
-              <div style={{ paddingTop: 48 }}>
+            <div className="workspace-inner" style={{ paddingTop: 28 }}>
+              <div style={{ paddingTop: 40 }}>
                 <BrandMark size={44} />
                 <h1 className="trip-title" style={{ marginTop: 22 }}>
                   Let&apos;s Plan Something!
@@ -1360,7 +1377,6 @@ export const App: React.FC = () => {
               selectedDay={selectedDay}
               todayIso={todayIso}
               onSelectDay={handleSelectDay}
-              onOpenTrips={() => setMobileDrawerOpen(true)}
               items={activeTrip.items}
               resolvedTheme={resolvedTheme}
               settings={settings}
@@ -1401,18 +1417,6 @@ export const App: React.FC = () => {
                 } as React.CSSProperties
               }
             >
-              {/* Quiet Native iOS "‹ Trips" Top Link (Mobile only) */}
-              <div className="mobile-top-nav">
-                <button
-                  type="button"
-                  className="ios-back-btn"
-                  onClick={() => setMobileDrawerOpen(true)}
-                >
-                  <ChevronLeft size={19} strokeWidth={2.2} />
-                  <span>Trips</span>
-                </button>
-              </div>
-
               {/* Clean Swiss Trip Header: Title (accent) → Location → Dates → Status */}
               <header className="trip-hero">
                 <div className="trip-title-row">
@@ -1537,22 +1541,39 @@ export const App: React.FC = () => {
           </button>
         )}
 
-        {/* Native iOS Floating Capsule Bottom Dock + Circular "+" Button (Mobile < 900px) */}
+        {/* Native iOS 26 Liquid Glass Floating Capsule Bottom Dock + Circular "+" Button (Mobile < 900px) */}
         <div className="mobile-floating-dock-wrap">
           <nav className="mobile-floating-dock" aria-label="Mobile view navigation">
             <button
               type="button"
-              className={`mobile-dock-btn ${viewMode === 'agenda' ? 'active' : ''}`}
-              onClick={() => setViewMode('agenda')}
+              className={`mobile-dock-btn ${mobileDrawerOpen ? 'active' : ''}`}
+              aria-expanded={mobileDrawerOpen}
+              onClick={() => setMobileDrawerOpen((v) => !v)}
             >
-              <CalendarDays size={18} strokeWidth={viewMode === 'agenda' ? 2.2 : 1.9} />
+              <Luggage size={18} strokeWidth={mobileDrawerOpen ? 2.2 : 1.9} />
+              <span>Trips</span>
+            </button>
+
+            <button
+              type="button"
+              className={`mobile-dock-btn ${!mobileDrawerOpen && viewMode === 'agenda' ? 'active' : ''}`}
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                setViewMode('agenda');
+              }}
+            >
+              <CalendarDays
+                size={18}
+                strokeWidth={!mobileDrawerOpen && viewMode === 'agenda' ? 2.2 : 1.9}
+              />
               <span>Agenda</span>
             </button>
 
             <button
               type="button"
-              className={`mobile-dock-btn ${viewMode === 'hours' ? 'active' : ''}`}
+              className={`mobile-dock-btn ${!mobileDrawerOpen && viewMode === 'hours' ? 'active' : ''}`}
               onClick={() => {
+                setMobileDrawerOpen(false);
                 if (selectedDay === 'all') {
                   setSelectedDay(
                     tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
@@ -1561,26 +1582,26 @@ export const App: React.FC = () => {
                 setViewMode('hours');
               }}
             >
-              <Clock size={18} strokeWidth={viewMode === 'hours' ? 2.2 : 1.9} />
+              <Clock
+                size={18}
+                strokeWidth={!mobileDrawerOpen && viewMode === 'hours' ? 2.2 : 1.9}
+              />
               <span>Hours</span>
             </button>
 
             <button
               type="button"
-              className={`mobile-dock-btn ${viewMode === 'map' ? 'active' : ''}`}
-              onClick={() => setViewMode('map')}
+              className={`mobile-dock-btn ${!mobileDrawerOpen && viewMode === 'map' ? 'active' : ''}`}
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                setViewMode('map');
+              }}
             >
-              <MapIcon size={18} strokeWidth={viewMode === 'map' ? 2.2 : 1.9} />
+              <MapIcon
+                size={18}
+                strokeWidth={!mobileDrawerOpen && viewMode === 'map' ? 2.2 : 1.9}
+              />
               <span>Map</span>
-            </button>
-
-            <button
-              type="button"
-              className={`mobile-dock-btn ${importOpen ? 'active' : ''}`}
-              onClick={() => setImportOpen(true)}
-            >
-              <FileInput size={18} strokeWidth={importOpen ? 2.2 : 1.9} />
-              <span>Import</span>
             </button>
           </nav>
 
@@ -1588,9 +1609,10 @@ export const App: React.FC = () => {
             type="button"
             className="mobile-fab"
             aria-label="Add to itinerary"
-            onClick={() =>
-              setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
-            }
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
+            }}
           >
             <Plus size={22} strokeWidth={2.3} />
           </button>
