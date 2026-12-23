@@ -45,34 +45,33 @@
   --brand-bg: #141413;
   --brand-fg: #fafaf7;
 
-  /* iOS 26 Liquid Glass floating chrome tokens (Light) */
+  /* iOS 26 Liquid Glass floating chrome tokens (Light) — airy optical translucency + 0.5px specular edge */
   --glass-bg: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.56) 100%
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.26) 100%
   );
   --glass-bg-hover: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(255, 255, 255, 0.72) 100%
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0.40) 100%
   );
   --glass-popover-bg: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.86) 0%,
-    rgba(255, 255, 255, 0.74) 100%
+    rgba(255, 255, 255, 0.64) 0%,
+    rgba(255, 255, 255, 0.50) 100%
   );
-  --glass-border: rgba(255, 255, 255, 0.72);
   --glass-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
-    inset 0 -1px 0 rgba(17, 17, 17, 0.06),
-    0 0 0 0.5px rgba(17, 17, 17, 0.09),
-    0 10px 30px rgba(0, 0, 0, 0.11),
-    0 2px 6px rgba(0, 0, 0, 0.05);
-  --glass-active-pill: rgba(17, 17, 17, 0.08);
-  --glass-active-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  --glass-backdrop: blur(22px) saturate(190%);
-  --fab-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
-    0 10px 28px rgba(0, 0, 0, 0.22);
+    inset 0 0 0 0.5px rgba(17, 17, 17, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    0 8px 28px rgba(0, 0, 0, 0.09),
+    0 1px 4px rgba(0, 0, 0, 0.04);
+  --glass-active-pill: rgba(17, 17, 17, 0.075);
+  --glass-active-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.58);
+  --glass-backdrop: blur(14px) saturate(190%);
+  --glass-popover-backdrop: blur(18px) saturate(195%);
+  --fab-rim: inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 26px rgba(0, 0, 0, 0.20);
 
   --sidebar-width: 276px;
   --topbar-height: 58px;
@@ -132,33 +131,32 @@ html[data-theme='dark'] {
   --brand-bg: #f3f2ec;
   --brand-fg: #131312;
 
-  /* iOS 26 Liquid Glass floating chrome tokens (Dark) */
+  /* iOS 26 Liquid Glass floating chrome tokens (Dark) — translucent smoked glass + 0.5px rim */
   --glass-bg: linear-gradient(
     180deg,
-    rgba(46, 46, 44, 0.74) 0%,
-    rgba(26, 26, 25, 0.60) 100%
+    rgba(40, 40, 38, 0.44) 0%,
+    rgba(22, 22, 21, 0.30) 100%
   );
   --glass-bg-hover: linear-gradient(
     180deg,
-    rgba(58, 58, 55, 0.82) 0%,
-    rgba(34, 34, 32, 0.72) 100%
+    rgba(52, 52, 49, 0.56) 0%,
+    rgba(30, 30, 28, 0.44) 100%
   );
   --glass-popover-bg: linear-gradient(
     180deg,
-    rgba(42, 42, 40, 0.86) 0%,
-    rgba(26, 26, 25, 0.78) 100%
+    rgba(38, 38, 36, 0.66) 0%,
+    rgba(22, 22, 21, 0.54) 100%
   );
-  --glass-border: rgba(255, 255, 255, 0.16);
   --glass-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
-    0 0 0 0.5px rgba(0, 0, 0, 0.52),
-    0 14px 36px rgba(0, 0, 0, 0.52);
-  --glass-active-pill: rgba(255, 255, 255, 0.14);
-  --glass-active-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.20);
-  --glass-backdrop: blur(24px) saturate(185%);
-  --fab-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
-    0 12px 32px rgba(0, 0, 0, 0.48);
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 10px 32px rgba(0, 0, 0, 0.42);
+  --glass-active-pill: rgba(255, 255, 255, 0.13);
+  --glass-active-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  --glass-backdrop: blur(15px) saturate(185%);
+  --glass-popover-backdrop: blur(18px) saturate(190%);
+  --fab-rim: inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 10px 28px rgba(0, 0, 0, 0.44);
 }
 
 *,
@@ -776,10 +774,10 @@ a {
 }
 
 .day-pill-group.floating {
+  border: none;
   background: var(--glass-bg);
   backdrop-filter: var(--glass-backdrop);
   -webkit-backdrop-filter: var(--glass-backdrop);
-  border-color: var(--glass-border);
   box-shadow: var(--glass-shadow);
   height: 36px;
 }
@@ -864,9 +862,9 @@ a {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--glass-popover-bg);
-  backdrop-filter: var(--glass-backdrop);
-  -webkit-backdrop-filter: var(--glass-backdrop);
-  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-popover-backdrop);
+  -webkit-backdrop-filter: var(--glass-popover-backdrop);
+  border: none;
   border-radius: 18px;
   box-shadow: var(--glass-shadow);
   padding: 6px;
@@ -1797,11 +1795,11 @@ a {
   gap: 6px;
   padding: 8px 14px;
   border-radius: var(--radius-pill);
+  border: none;
   background: var(--glass-bg);
   backdrop-filter: var(--glass-backdrop);
   -webkit-backdrop-filter: var(--glass-backdrop);
   color: var(--ink-primary);
-  border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
   font-size: 13px;
   font-weight: 600;
@@ -2446,10 +2444,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     max-width: 72vw;
     padding: 7px 16px;
     border-radius: var(--radius-pill);
+    border: none;
     background: var(--glass-bg);
     backdrop-filter: var(--glass-backdrop);
     -webkit-backdrop-filter: var(--glass-backdrop);
-    border: 1px solid var(--glass-border);
     box-shadow: var(--glass-shadow);
     font-size: 14.5px;
     font-weight: 700;
@@ -2542,10 +2540,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     max-width: 344px;
     padding: 4px;
     border-radius: var(--radius-pill);
+    border: none;
     background: var(--glass-bg);
     backdrop-filter: var(--glass-backdrop);
     -webkit-backdrop-filter: var(--glass-backdrop);
-    border: 1px solid var(--glass-border);
     box-shadow: var(--glass-shadow);
   }
 
