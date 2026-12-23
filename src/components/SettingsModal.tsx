@@ -477,7 +477,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <label className="ios-switch-row">
-                <span>Full-bleed color trip backgrounds</span>
+                <span>Full-bleed trip color on mobile</span>
                 <span className="ios-switch">
                   <input
                     type="checkbox"

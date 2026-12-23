@@ -524,9 +524,26 @@ export const App: React.FC = () => {
     [trips, activeTripId, groupedTrips]
   );
 
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 899px)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 899px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const activePalette = activeTrip ? getTripAccentSpec(activeTrip.accent) : null;
   const isFullBleedActive = Boolean(
-    settings.fullBleedColor && activeTrip && activePalette && viewMode !== 'map'
+    isMobileViewport &&
+      settings.fullBleedColor &&
+      activeTrip &&
+      activePalette &&
+      viewMode !== 'map'
   );
 
   // Apply theme to document, html/body overscroll bg & dynamic iOS status bar theme-color
