@@ -171,7 +171,8 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
@@ -221,6 +222,7 @@ a {
   min-height: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: transparent;
 }
 
@@ -504,10 +506,19 @@ a {
   transition: background 280ms ease;
 }
 
-/* Full-Bleed Jewel-Tone Trip Canvas (Mobile only — pure flat Paul Rand color, zero seams, WCAG AAA white ink) */
+/* Full-Bleed Jewel-Tone Trip Canvas (Mobile only — seamless bottom-up depth gradient, zero top seam, WCAG AAA white ink) */
 @media (max-width: 899px) {
   .main-area.trip-themed {
-    background: var(--trip-bg);
+    background:
+      linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.36) 0%,
+        rgba(0, 0, 0, 0.24) 25%,
+        rgba(0, 0, 0, 0.12) 50%,
+        rgba(0, 0, 0, 0.035) 70%,
+        rgba(0, 0, 0, 0) 84%
+      ),
+      var(--trip-bg);
     color: #ffffff;
 
     --ink-primary: #ffffff;
@@ -569,7 +580,7 @@ a {
   }
 
   .main-area.trip-themed .workspace-scroll {
-    background: var(--trip-bg);
+    background: transparent;
     overscroll-behavior-y: contain;
   }
 
