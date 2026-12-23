@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import {
   Bus,
   Car,
@@ -11,25 +11,89 @@ import {
 } from 'lucide-react';
 import { getTripAccentSpec, type ItemCategory, type TripAccent } from '../types';
 
-export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 64 64"
-    fill="none"
-    aria-hidden="true"
-    style={{ display: 'block', flexShrink: 0 }}
-  >
-    <rect width="64" height="64" rx="14" fill="var(--brand-bg)" />
-    <circle cx="24" cy="18.5" r="5.75" fill="var(--accent-vermilion)" />
-    <rect x="18.5" y="28" width="11" height="23" fill="var(--brand-fg)" />
-    <path
-      d="M34.5 28C43.25 28 48.5 33.25 48.5 39.5C48.5 45.75 43.25 51 34.5 51V43C38.5 43 40.5 41.5 40.5 39.5C40.5 37.5 38.5 36 34.5 36V28Z"
-      fill="var(--brand-fg)"
-    />
-    <rect x="34.5" y="12.5" width="11" height="11" fill="var(--accent-ochre)" />
-  </svg>
-);
+export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => {
+  const gradId = useId();
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 512 512"
+      fill="none"
+      aria-hidden="true"
+      style={{ display: 'block', flexShrink: 0 }}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#19523D" />
+          <stop offset="32%" stopColor="#144533" />
+          <stop offset="100%" stopColor="#0B2C20" />
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill={`url(#${gradId})`} />
+      <path
+        d="M 204 138 V 104 Q 204 82 226 82 H 286 Q 308 82 308 104 V 138"
+        stroke="#FFFFFF"
+        strokeWidth="28"
+        strokeLinecap="round"
+      />
+      <line
+        x1="184"
+        y1="414"
+        x2="184"
+        y2="434"
+        stroke="#FFFFFF"
+        strokeWidth="30"
+        strokeLinecap="round"
+      />
+      <line
+        x1="328"
+        y1="414"
+        x2="328"
+        y2="434"
+        stroke="#FFFFFF"
+        strokeWidth="30"
+        strokeLinecap="round"
+      />
+      <rect
+        x="132"
+        y="138"
+        width="248"
+        height="272"
+        rx="46"
+        stroke="#FFFFFF"
+        strokeWidth="30"
+      />
+      <line
+        x1="194"
+        y1="202"
+        x2="194"
+        y2="348"
+        stroke="#FFFFFF"
+        strokeWidth="28"
+        strokeLinecap="round"
+      />
+      <line
+        x1="318"
+        y1="202"
+        x2="318"
+        y2="348"
+        stroke="#FFFFFF"
+        strokeWidth="28"
+        strokeLinecap="round"
+      />
+      <line
+        x1="256"
+        y1="264"
+        x2="256"
+        y2="348"
+        stroke="#FFD0C7"
+        strokeWidth="28"
+        strokeLinecap="round"
+      />
+      <circle cx="256" cy="202" r="21" fill="#FFD0C7" />
+    </svg>
+  );
+};
 
 export function isTravelCategory(category: ItemCategory): boolean {
   return (

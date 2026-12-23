@@ -1,9 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#141413" />
-  <!-- Paul Rand inspired geometric 'i' + wayfinding path mark -->
-  <circle cx="192" cy="146" r="46" fill="#D63B2F" />
-  <rect x="148" y="224" width="88" height="184" fill="#FAFAF7" />
-  <path d="M276 224 L364 224 L364 408 L276 408 Z" fill="#1F4E8C" opacity="0" />
-  <path d="M276 224 C346 224 388 266 388 316 C388 366 346 408 276 408 L276 344 C308 344 324 332 324 316 C324 300 308 288 276 288 Z" fill="#FAFAF7" />
-  <rect x="276" y="100" width="88" height="88" fill="#B87D14" />
+  <defs>
+    <linearGradient id="itinerant-forest" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#19523D" />
+      <stop offset="32%" stop-color="#144533" />
+      <stop offset="100%" stop-color="#0B2C20" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#itinerant-forest)" />
+  <path d="M 204 138 V 104 Q 204 82 226 82 H 286 Q 308 82 308 104 V 138" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" />
+  <line x1="184" y1="414" x2="184" y2="434" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" />
+  <line x1="328" y1="414" x2="328" y2="434" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" />
+  <rect x="132" y="138" width="248" height="272" rx="46" fill="none" stroke="#FFFFFF" stroke-width="28" />
+  <line x1="194" y1="202" x2="194" y2="348" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" />
+  <line x1="318" y1="202" x2="318" y2="348" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" />
+  <line x1="256" y1="260" x2="256" y2="348" stroke="#FFD0C7" stroke-width="26" stroke-linecap="round" />
+  <circle cx="256" cy="204" r="19" fill="#FFD0C7" />
 </svg>
