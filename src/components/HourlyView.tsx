@@ -1,10 +1,11 @@
 import React, { useMemo, useRef } from 'react';
-import { PlaneLanding, Plus } from 'lucide-react';
+import { ChevronRight, PlaneLanding, Plus } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
   formatTime,
   formatTimezoneAwareDuration,
+  getDaySpan,
   timeToMinutes,
 } from '../lib/dates';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
@@ -49,6 +50,7 @@ interface HourlyBlockInput {
   key: string;
   item: ItineraryItem;
   isArrival: boolean;
+  labelSuffix?: string;
   startMin: number;
   endMin: number;
   displayTime: string;
@@ -59,6 +61,7 @@ interface PositionedEvent {
   key: string;
   item: ItineraryItem;
   isArrival: boolean;
+  labelSuffix?: string;
   startMin: number;
   endMin: number;
   displayTime: string;
@@ -84,6 +87,7 @@ function layoutEvents(blocks: HourlyBlockInput[]): PositionedEvent[] {
       key: b.key,
       item: b.item,
       isArrival: b.isArrival,
+      labelSuffix: b.labelSuffix,
       startMin: b.startMin,
       endMin,
       displayTime: b.displayTime,
@@ -140,12 +144,18 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
   onEditItem,
   onAddAtHour,
 }) => {
-  const dayBlocks = useMemo<HourlyBlockInput[]>(() => {
+  const { dayBlocks, stayingBanners } = useMemo(() => {
     const out: HourlyBlockInput[] = [];
+    const banners: Array<{ item: ItineraryItem; nightNum: number; totalNights: number }> = [];
+
     for (const item of items) {
-      const isMultiDayCapable =
+      const isMultiDayTransit =
         item.category === 'flight' || item.category === 'train' || item.category === 'bus';
-      const tzPair = isMultiDayCapable ? resolveItemTransitTimezones(item) : {};
+      const isMultiDayStay =
+        item.category === 'stay' && Boolean(item.endDate && item.endDate > item.date);
+      const isMultiDayRental =
+        item.category === 'car' && Boolean(item.endDate && item.endDate > item.date);
+      const tzPair = isMultiDayTransit ? resolveItemTransitTimezones(item) : {};
       const timing = formatTimezoneAwareDuration(
         item.date,
         item.startTime,
@@ -153,13 +163,17 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
         tzPair.depTz,
         tzPair.arrTz,
         item.endDate,
-        isMultiDayCapable
+        isMultiDayTransit
       );
 
       if (item.date === date) {
         const startMin = timeToMinutes(item.startTime);
         let endMin = 0;
-        if (timing.dayDelta > 0 && isMultiDayCapable) {
+        if (isMultiDayStay) {
+          endMin = Math.min(24 * 60, startMin + 45);
+        } else if (isMultiDayRental) {
+          endMin = Math.min(24 * 60, startMin + 45);
+        } else if (timing.dayDelta > 0 && isMultiDayTransit) {
           // Overnight flight extends cleanly to midnight on departure day
           endMin = 24 * 60;
         } else if (item.endTime) {
@@ -170,13 +184,53 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
           key: item.id,
           item,
           isArrival: false,
+          labelSuffix: isMultiDayStay
+            ? 'Check-in'
+            : isMultiDayRental
+              ? 'Pick-up'
+              : undefined,
           startMin,
           endMin,
           displayTime: item.startTime,
-          displayEndTime: timing.dayDelta > 0 ? undefined : item.endTime,
+          displayEndTime:
+            isMultiDayStay || isMultiDayRental || timing.dayDelta > 0
+              ? undefined
+              : item.endTime,
+        });
+      } else if (isMultiDayStay && item.endDate) {
+        if (date === item.endDate) {
+          const checkOutTime = item.endTime || '11:00';
+          const startMin = timeToMinutes(checkOutTime);
+          out.push({
+            key: `${item.id}:checkout`,
+            item,
+            isArrival: false,
+            labelSuffix: 'Check-out',
+            startMin,
+            endMin: Math.min(24 * 60, startMin + 45),
+            displayTime: checkOutTime,
+          });
+        } else if (date > item.date && date < item.endDate) {
+          banners.push({
+            item,
+            nightNum: getDaySpan(item.date, date) + 1,
+            totalNights: getDaySpan(item.date, item.endDate),
+          });
+        }
+      } else if (isMultiDayRental && item.endDate === date) {
+        const dropTime = item.endTime || item.startTime || '10:00';
+        const startMin = timeToMinutes(dropTime);
+        out.push({
+          key: `${item.id}:dropoff`,
+          item,
+          isArrival: false,
+          labelSuffix: 'Drop-off',
+          startMin,
+          endMin: Math.min(24 * 60, startMin + 45),
+          displayTime: dropTime,
         });
       } else if (
-        isMultiDayCapable &&
+        isMultiDayTransit &&
         item.endTime &&
         timing.resolvedEndDate === date &&
         timing.dayDelta !== 0
@@ -188,13 +242,17 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
           key: `${item.id}:arrival`,
           item,
           isArrival: true,
+          labelSuffix: 'Arrives',
           startMin,
           endMin: Math.max(startMin + 20, arrMin),
           displayTime: item.endTime,
         });
       }
     }
-    return out.sort((a, b) => a.startMin - b.startMin);
+    return {
+      dayBlocks: out.sort((a, b) => a.startMin - b.startMin),
+      stayingBanners: banners,
+    };
   }, [items, date]);
 
   const startHour = useMemo(() => {
@@ -278,6 +336,28 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
           Add
         </button>
       </div>
+
+      {stayingBanners.length > 0 && (
+        <div className="agenda-stay-banners" style={{ marginBottom: 18 }}>
+          {stayingBanners.map(({ item, nightNum, totalNights }) => (
+            <button
+              key={`${item.id}:hourly-stay:${date}`}
+              type="button"
+              className="agenda-stay-banner"
+              onClick={() => onEditItem(item)}
+            >
+              <CategoryGlyph category="stay" size={14} />
+              <span className="agenda-stay-banner-title">
+                Staying at {item.title}
+              </span>
+              <span className="agenda-stay-banner-meta tabular">
+                Night {nightNum} of {totalNights}
+              </span>
+              <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="hourly-grid-container">
         <div
@@ -382,7 +462,9 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                       />
                     )}
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {ev.isArrival ? `${ev.item.title} · Arrives` : ev.item.title}
+                      {ev.labelSuffix
+                        ? `${ev.item.title} · ${ev.labelSuffix}`
+                        : ev.item.title}
                     </span>
                   </span>
                   <span className="hourly-event-time tabular">{timeLabel}</span>

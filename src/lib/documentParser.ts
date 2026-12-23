@@ -277,6 +277,7 @@ function normalizeTime(raw: unknown, fallback = '10:00'): string {
 
 interface RawAiItem {
   date?: string;
+  endDate?: string | null;
   startTime?: string;
   endTime?: string | null;
   category?: string;
@@ -317,6 +318,11 @@ function normalizeAiItems(
       typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date.trim())
         ? r.date.trim()
         : defaultDate;
+    const rawEndDate =
+      typeof r.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.endDate.trim())
+        ? r.endDate.trim()
+        : undefined;
+    const endDate = rawEndDate && rawEndDate !== date ? rawEndDate : undefined;
 
     const startTime = normalizeTime(
       r.startTime,
@@ -378,6 +384,7 @@ function normalizeAiItems(
     result.push({
       id: createId('item'),
       date,
+      endDate,
       startTime,
       endTime,
       category,

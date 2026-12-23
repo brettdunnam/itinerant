@@ -18,6 +18,18 @@ export function addDays(isoDate: string, delta: number): string {
   return toIsoDate(d);
 }
 
+export function getDaySpan(startDate: string, endDate?: string): number {
+  if (!startDate || !endDate || endDate <= startDate) return 0;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.max(
+    0,
+    Math.round(
+      (parseLocalDate(endDate).getTime() - parseLocalDate(startDate).getTime()) /
+        msPerDay
+    )
+  );
+}
+
 export function getTripDates(
   startDate: string,
   endDate: string,

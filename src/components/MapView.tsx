@@ -366,10 +366,44 @@ export const MapView: React.FC<MapViewProps> = ({
       }
     }
 
-    // When isolated to a single day, also pin arrivals of overnight flights/transit landing that day
+    // When isolated to a single day, also pin arrivals of overnight flights/transit,
+    // ongoing multi-night stays, and returning rental cars on that day
     if (selectedDay !== 'all') {
       for (const item of items) {
         if (item.date === selectedDay) continue;
+
+        if (item.category === 'stay' && item.endDate && item.endDate > item.date) {
+          if (selectedDay > item.date && selectedDay <= item.endDate) {
+            const loc = resolvePointCoords(item.location);
+            if (loc) {
+              pins.unshift({
+                pinKey: `${item.id}:stay-day`,
+                item,
+                point: loc,
+                label: item.title,
+                roleTag: selectedDay === item.endDate ? 'Check-out' : 'Staying',
+                displayDate: selectedDay,
+              });
+            }
+          }
+          continue;
+        }
+
+        if (item.category === 'car' && item.endDate === selectedDay) {
+          const drop = resolvePointCoords(item.arrivalLocation || item.location);
+          if (drop) {
+            pins.unshift({
+              pinKey: `${item.id}:dropoff-day`,
+              item,
+              point: drop,
+              label: drop.name || item.title,
+              roleTag: 'Drop-off',
+              displayDate: selectedDay,
+            });
+          }
+          continue;
+        }
+
         if (
           item.category !== 'flight' &&
           item.category !== 'train' &&

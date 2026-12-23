@@ -69,56 +69,70 @@ function extractAllTimes(text: string): string[] {
   return times;
 }
 
-function extractDate(text: string, fallbackDate: string): string {
+function extractAllDates(text: string, fallbackDate: string): string[] {
   const fallbackYear = parseInt(fallbackDate.slice(0, 4), 10) || new Date().getFullYear();
+  const hits: Array<{ index: number; iso: string }> = [];
 
-  // ISO: 2026-10-14
-  const iso = text.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
-  if (iso) {
-    return `${iso[1]}-${pad2(Number(iso[2]))}-${pad2(Number(iso[3]))}`;
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/g)) {
+    hits.push({
+      index: m.index ?? 0,
+      iso: `${m[1]}-${pad2(Number(m[2]))}-${pad2(Number(m[3]))}`,
+    });
   }
 
-  // Month DD, YYYY or Month DD
-  const mdy = text.match(
-    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/i
-  );
-  if (mdy) {
-    const month = MONTHS[mdy[1].toLowerCase().replace(/\.$/, '')];
-    const day = Number(mdy[2]);
-    const year = mdy[3] ? Number(mdy[3]) : fallbackYear;
+  const mdyRegex =
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/gi;
+  for (const m of text.matchAll(mdyRegex)) {
+    const month = MONTHS[m[1].toLowerCase().replace(/\.$/, '')];
+    const day = Number(m[2]);
+    const year = m[3] ? Number(m[3]) : fallbackYear;
     if (month && day >= 1 && day <= 31) {
-      return `${year}-${pad2(month)}-${pad2(day)}`;
+      hits.push({
+        index: m.index ?? 0,
+        iso: `${year}-${pad2(month)}-${pad2(day)}`,
+      });
     }
   }
 
-  // DD Month YYYY or DD Month
-  const dmy = text.match(
-    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:,?\s+(20\d{2}))?\b/i
-  );
-  if (dmy) {
-    const day = Number(dmy[1]);
-    const month = MONTHS[dmy[2].toLowerCase().replace(/\.$/, '')];
-    const year = dmy[3] ? Number(dmy[3]) : fallbackYear;
+  const dmyRegex =
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:,?\s+(20\d{2}))?\b/gi;
+  for (const m of text.matchAll(dmyRegex)) {
+    const day = Number(m[1]);
+    const month = MONTHS[m[2].toLowerCase().replace(/\.$/, '')];
+    const year = m[3] ? Number(m[3]) : fallbackYear;
     if (month && day >= 1 && day <= 31) {
-      return `${year}-${pad2(month)}-${pad2(day)}`;
+      hits.push({
+        index: m.index ?? 0,
+        iso: `${year}-${pad2(month)}-${pad2(day)}`,
+      });
     }
   }
 
-  // MM/DD/YYYY
-  const slash = text.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2}|\d{2})\b/);
-  if (slash) {
-    const a = Number(slash[1]);
-    const b = Number(slash[2]);
-    let y = Number(slash[3]);
+  for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2}|\d{2})\b/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    let y = Number(m[3]);
     if (y < 100) y += 2000;
     const month = a <= 12 ? a : b;
     const day = a <= 12 ? b : a;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${y}-${pad2(month)}-${pad2(day)}`;
+      hits.push({
+        index: m.index ?? 0,
+        iso: `${y}-${pad2(month)}-${pad2(day)}`,
+      });
     }
   }
 
-  return fallbackDate;
+  hits.sort((a, b) => a.index - b.index);
+  const unique: string[] = [];
+  for (const h of hits) {
+    if (unique[unique.length - 1] !== h.iso) unique.push(h.iso);
+  }
+  return unique;
+}
+
+function extractDate(text: string, fallbackDate: string): string {
+  return extractAllDates(text, fallbackDate)[0] || fallbackDate;
 }
 
 function includesTerm(text: string, term: string): boolean {
@@ -349,10 +363,27 @@ function extractTitle(
 
 function parseSingleBlock(block: string, fallbackDate: string): ItineraryItem {
   const category = detectCategory(block);
-  const date = extractDate(block, fallbackDate);
+  const allDates = extractAllDates(block, fallbackDate);
+  const date = allDates[0] || extractDate(block, fallbackDate);
+  const supportsEndDate =
+    category === 'stay' ||
+    category === 'car' ||
+    category === 'flight' ||
+    category === 'train' ||
+    category === 'bus';
+  const endDate =
+    supportsEndDate && allDates.length >= 2 && allDates[1] > date
+      ? allDates[1]
+      : undefined;
+
   const times = extractAllTimes(block);
   const startTime = times[0] || (category === 'stay' ? '15:00' : '10:00');
-  const endTime = times.length >= 2 && times[1] !== times[0] ? times[1] : undefined;
+  const endTime =
+    times.length >= 2 && times[1] !== times[0]
+      ? times[1]
+      : category === 'stay' && endDate
+        ? '11:00'
+        : undefined;
 
   const { carrier, routeNumber } = extractCarrierAndRoute(block, category);
   const { title, origin, destination } = extractTitle(block, category, carrier, routeNumber);
@@ -379,6 +410,7 @@ function parseSingleBlock(block: string, fallbackDate: string): ItineraryItem {
   return {
     id: createId('item'),
     date,
+    endDate,
     startTime,
     endTime,
     category,

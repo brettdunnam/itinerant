@@ -7,10 +7,13 @@ import {
   type ItineraryItem,
 } from '../types';
 import {
+  addDays,
   createId,
   formatDayDelta,
   formatDayHeading,
+  formatTime,
   formatTimezoneAwareDuration,
+  getDaySpan,
 } from '../lib/dates';
 import {
   geocodeAddress,
@@ -79,9 +82,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   );
   const [selectedDepPlace, setSelectedDepPlace] = useState<PlaceSuggestion | null>(null);
   const [selectedDestPlace, setSelectedDestPlace] = useState<PlaceSuggestion | null>(null);
-  const [activeDropdown, setActiveDropdown] = useState<'dep' | 'dest' | 'addr' | null>(
-    null
-  );
+  const [activeDropdown, setActiveDropdown] = useState<
+    'dep' | 'dest' | 'addr' | 'title' | null
+  >(null);
   const [remoteSuggestions, setRemoteSuggestions] = useState<PlaceSuggestion[]>([]);
   const [title, setTitle] = useState(initialItem?.title || '');
   const [subtitle, setSubtitle] = useState(initialItem?.subtitle || '');
@@ -106,7 +109,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [isRentalCar, setIsRentalCar] = useState(
     Boolean(
       initialItem?.category === 'car' &&
-        (initialItem.confirmationCode || initialItem.subtitle)
+        (initialItem.confirmationCode ||
+          initialItem.subtitle ||
+          (initialItem.endDate && initialItem.endDate !== initialItem.date))
     )
   );
   const [showMoreDetails, setShowMoreDetails] = useState(
@@ -122,6 +127,31 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
   const isMultiDayTransit =
     category === 'flight' || category === 'train' || category === 'bus';
+  const isStay = category === 'stay';
+  const isMultiDayRental = category === 'car' && isRentalCar;
+
+  const handleSelectCategory = (nextCat: ItemCategory) => {
+    setCategory(nextCat);
+    if (!initialItem && nextCat === 'stay') {
+      if (startTime === defaultStartTime || !startTime) setStartTime('15:00');
+      if (!endTime) setEndTime('11:00');
+      if (!endDate || endDate <= date) {
+        setEndDate(addDays(date, 1));
+      }
+    }
+  };
+
+  const handleToggleRentalCar = (checked: boolean) => {
+    setIsRentalCar(checked);
+    if (checked && !initialItem) {
+      if (!endDate || endDate <= date) {
+        setEndDate(addDays(date, 1));
+      }
+      if (!endTime) {
+        setEndTime(startTime || '10:00');
+      }
+    }
+  };
 
   // Smart timezone-aware auto-detection of +1 day arrival for international & overnight flights/transit
   const draftTzPair = isMultiDayTransit
@@ -185,7 +215,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         )
       : null;
 
-  // Live debounced street-address & place autocomplete for Address, Car, Train, and Bus fields
+  // Live debounced street-address & place autocomplete for Hotel Name, Address, Car, Train, and Bus fields
   const activeQuery =
     activeDropdown === 'dep'
       ? departureCity
@@ -193,10 +223,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         ? destinationCity
         : activeDropdown === 'addr'
           ? address
-          : '';
+          : activeDropdown === 'title'
+            ? title
+            : '';
 
   const allowRemoteForDropdown =
     activeDropdown === 'addr' ||
+    (activeDropdown === 'title' && category === 'stay') ||
     ((activeDropdown === 'dep' || activeDropdown === 'dest') && category !== 'flight');
 
   useEffect(() => {
@@ -222,25 +255,36 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     };
   }, [activeDropdown, allowRemoteForDropdown, activeQuery, tripDestination]);
 
-  const getDropdownOptions = (field: 'dep' | 'dest' | 'addr'): PlaceSuggestion[] => {
+  const getDropdownOptions = (
+    field: 'dep' | 'dest' | 'addr' | 'title'
+  ): PlaceSuggestion[] => {
     if (activeDropdown !== field) return [];
-    const q = field === 'dep' ? departureCity : field === 'dest' ? destinationCity : address;
+    const q =
+      field === 'dep'
+        ? departureCity
+        : field === 'dest'
+          ? destinationCity
+          : field === 'title'
+            ? title
+            : address;
     if (!q.trim()) return [];
 
     const local: PlaceSuggestion[] =
-      field === 'addr'
-        ? searchLocalPlaces(q)
-        : searchTransitHubs(q, category).map((h) => ({
-            key: `hub-${h.kind}-${h.code || h.name}`,
-            code: h.code,
-            title: h.name,
-            subtitle: `${h.city}, ${h.country}`,
-            address: h.address,
-            lat: h.lat,
-            lng: h.lng,
-          }));
+      field === 'title'
+        ? []
+        : field === 'addr'
+          ? searchLocalPlaces(q)
+          : searchTransitHubs(q, category).map((h) => ({
+              key: `hub-${h.kind}-${h.code || h.name}`,
+              code: h.code,
+              title: h.name,
+              subtitle: `${h.city}, ${h.country}`,
+              address: h.address,
+              lat: h.lat,
+              lng: h.lng,
+            }));
 
-    if (field !== 'addr' && category === 'flight') {
+    if (field !== 'addr' && field !== 'title' && category === 'flight') {
       return local;
     }
 
@@ -311,10 +355,18 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     const shortDest = destPlace?.code || dest;
 
     const derivedTitle =
-      isTransitMode && shortDep && shortDest
-        ? `${shortDep} → ${shortDest}`
-        : title.trim() ||
-          (isTransitMode && (shortDep || shortDest) ? shortDep || shortDest : '');
+      category === 'car' && isRentalCar
+        ? subtitle.trim()
+          ? subtitle.trim()
+          : shortDep && shortDest && shortDep !== shortDest
+            ? `${shortDep} → ${shortDest}`
+            : shortDep
+              ? `${shortDep} Car Rental`
+              : title.trim() || 'Car Rental'
+        : isTransitMode && shortDep && shortDest
+          ? `${shortDep} → ${shortDest}`
+          : title.trim() ||
+            (isTransitMode && (shortDep || shortDest) ? shortDep || shortDest : '');
 
     if (!derivedTitle) return;
 
@@ -345,16 +397,25 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         }
       }
       arrivalLoc = { name: destLabel, address: arrAddr, lat: arrLat, lng: arrLng };
+    } else if (category === 'car' && isRentalCar && primaryAddress) {
+      // Same drop-off location as pick-up when left blank on a rental car
+      arrivalLoc = {
+        name: depLabel || primaryAddress,
+        address: primaryAddress,
+        lat: finalLat,
+        lng: finalLng,
+      };
     } else if (!isTransitMode) {
       arrivalLoc = undefined;
     }
 
+    const supportsEndDate = isMultiDayTransit || isStay || isMultiDayRental;
     const item: ItineraryItem = {
       id: initialItem?.id || createId('item'),
       date,
       endDate:
-        isMultiDayTransit && endDate && endDate !== date ? endDate : undefined,
-      startTime: startTime || '09:00',
+        supportsEndDate && endDate && endDate !== date ? endDate : undefined,
+      startTime: startTime || (isStay ? '15:00' : '09:00'),
       endTime: endTime || undefined,
       category,
       title: derivedTitle,
@@ -422,7 +483,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       key={cat}
                       type="button"
                       className={`category-pill-btn ${category === cat ? 'active' : ''}`}
-                      onClick={() => setCategory(cat)}
+                      onClick={() => handleSelectCategory(cat)}
                     >
                       <CategoryGlyph category={cat} size={14} />
                       <span>{CATEGORY_META[cat].shortLabel}</span>
@@ -430,6 +491,21 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Contextual Rental Car switch up top for Car so multi-day Pick-up/Drop-off is obvious */}
+              {category === 'car' && (
+                <label className="ios-switch-row">
+                  <span>Multi-day rental car (agency, drop-off date &amp; booking #)</span>
+                  <span className="ios-switch">
+                    <input
+                      type="checkbox"
+                      checked={isRentalCar}
+                      onChange={(e) => handleToggleRentalCar(e.target.checked)}
+                    />
+                    <span className="ios-switch-track" aria-hidden="true" />
+                  </span>
+                </label>
+              )}
 
               {isTransit ? (
                 <div className="form-grid-2">
@@ -532,10 +608,12 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         category === 'flight'
                           ? 'Tokyo or HND'
                           : category === 'car'
-                            ? 'Street address or city'
+                            ? isRentalCar
+                              ? 'Same as pick-up'
+                              : 'Street address or city'
                             : 'Paris Gare du Nord'
                       }
-                      required
+                      required={!(category === 'car' && isRentalCar)}
                     />
                     {getDropdownOptions('dest').length > 0 && (
                       <div className="autocomplete-menu" role="listbox">
@@ -568,18 +646,31 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="field">
+                <div className="field autocomplete-wrap">
                   <label className="field-label" htmlFor="item-title">
-                    Title
+                    {isStay ? 'Hotel / Property Name' : 'Title'}
                   </label>
                   <input
                     id="item-title"
                     className="field-input"
+                    autoComplete="off"
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onFocus={() => {
+                      if (isStay) setActiveDropdown('title');
+                    }}
+                    onBlur={() =>
+                      setTimeout(
+                        () => setActiveDropdown((c) => (c === 'title' ? null : c)),
+                        160
+                      )
+                    }
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      if (isStay) setActiveDropdown('title');
+                    }}
                     placeholder={
-                      category === 'stay'
-                        ? 'Hotel Check-in'
+                      isStay
+                        ? 'Search hotel or property (e.g. 7132 Therme)'
                         : category === 'dining'
                           ? 'Dinner at Monk'
                           : category === 'ticket'
@@ -588,10 +679,126 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     }
                     required
                   />
+                  {isStay && getDropdownOptions('title').length > 0 && (
+                    <div className="autocomplete-menu" role="listbox">
+                      {getDropdownOptions('title').map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          className="autocomplete-option"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setTitle(opt.title);
+                            setAddress(opt.address);
+                            setLat(opt.lat);
+                            setLng(opt.lng);
+                            setGeoStatus(`Pinned ${opt.title}`);
+                            setActiveDropdown(null);
+                          }}
+                        >
+                          <div className="autocomplete-main">
+                            <div className="autocomplete-title">{opt.title}</div>
+                            <div className="autocomplete-sub">{opt.subtitle}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
-              {isMultiDayTransit ? (
+              {isStay || isMultiDayRental ? (
+                <>
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-date">
+                        {isStay ? 'Check-in Date' : 'Pick-up Date'}
+                      </label>
+                      <input
+                        id="item-date"
+                        type="date"
+                        className="field-input tabular"
+                        value={date}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          setDate(nextDate);
+                          if (!endDate || endDate <= nextDate) {
+                            setEndDate(addDays(nextDate, 1));
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-start">
+                        {isStay ? 'Check-in Time' : 'Pick-up Time'}
+                      </label>
+                      <input
+                        id="item-start"
+                        type="time"
+                        className="field-input tabular"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-end-date">
+                        {isStay ? 'Check-out Date' : 'Drop-off Date'}
+                      </label>
+                      <input
+                        id="item-end-date"
+                        type="date"
+                        className="field-input tabular"
+                        min={date}
+                        value={endDate}
+                        onChange={(e) => {
+                          setEndDate(e.target.value);
+                          setEndDateManual(true);
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-end">
+                        {isStay ? 'Check-out Time' : 'Drop-off Time'}
+                      </label>
+                      <input
+                        id="item-end"
+                        type="time"
+                        className="field-input tabular"
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const span = getDaySpan(date, endDate);
+                    if (span <= 0) return null;
+                    const outHead = formatDayHeading(endDate);
+                    const unit = isStay
+                      ? span === 1
+                        ? 'night'
+                        : 'nights'
+                      : span === 1
+                        ? 'day'
+                        : 'days';
+                    const outTimeLabel = endTime
+                      ? ` at ${formatTime(endTime, settings.timeFormat)}`
+                      : '';
+                    return (
+                      <div className="flight-timing-preview tabular">
+                        {span} {unit} · {isStay ? 'Check-out' : 'Return'}{' '}
+                        {outHead.weekdayShort}, {outHead.compact}
+                        {outTimeLabel}
+                      </div>
+                    );
+                  })()}
+                </>
+              ) : isMultiDayTransit ? (
                 <>
                   <div className="form-grid-2">
                     <div className="field">
@@ -860,51 +1067,35 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               )}
 
-              {/* Contextual Rental Car toggle for Car / Drive */}
-              {category === 'car' && (
-                <>
-                  <label className="ios-switch-row">
-                    <span>Rental car (add agency &amp; confirmation #)</span>
-                    <span className="ios-switch">
-                      <input
-                        type="checkbox"
-                        checked={isRentalCar}
-                        onChange={(e) => setIsRentalCar(e.target.checked)}
-                      />
-                      <span className="ios-switch-track" aria-hidden="true" />
-                    </span>
-                  </label>
-
-                  {isRentalCar && (
-                    <div className="form-grid-2">
-                      <div className="field">
-                        <label className="field-label" htmlFor="item-subtitle">
-                          Rental Agency / Vehicle
-                        </label>
-                        <input
-                          id="item-subtitle"
-                          className="field-input"
-                          value={subtitle}
-                          onChange={(e) => setSubtitle(e.target.value)}
-                          placeholder="Enterprise · Midsize SUV"
-                        />
-                      </div>
-                      <div className="field">
-                        <label className="field-label" htmlFor="item-code">
-                          Confirmation #
-                        </label>
-                        <input
-                          id="item-code"
-                          className="field-input"
-                          style={{ fontFamily: 'var(--font-mono)' }}
-                          value={confirmationCode}
-                          onChange={(e) => setConfirmationCode(e.target.value)}
-                          placeholder="ENT8492"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </>
+              {/* Rental car agency & confirmation fields when toggle is enabled */}
+              {category === 'car' && isRentalCar && (
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-subtitle">
+                      Rental Agency / Vehicle
+                    </label>
+                    <input
+                      id="item-subtitle"
+                      className="field-input"
+                      value={subtitle}
+                      onChange={(e) => setSubtitle(e.target.value)}
+                      placeholder="Enterprise · Midsize SUV"
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-code">
+                      Confirmation #
+                    </label>
+                    <input
+                      id="item-code"
+                      className="field-input"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                      value={confirmationCode}
+                      onChange={(e) => setConfirmationCode(e.target.value)}
+                      placeholder="ENT8492"
+                    />
+                  </div>
+                </div>
               )}
 
               {/* Progressive disclosure for optional booking metadata & notes */}

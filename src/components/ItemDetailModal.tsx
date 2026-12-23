@@ -21,6 +21,7 @@ import {
   formatDayHeading,
   formatTime,
   formatTimezoneAwareDuration,
+  getDaySpan,
 } from '../lib/dates';
 import {
   getDirectionsUrl,
@@ -107,8 +108,20 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     item.endDate,
     isMultiDayCapable
   );
+  const isMultiDayStay =
+    item.category === 'stay' && Boolean(item.endDate && item.endDate > item.date);
+  const isMultiDayRental =
+    item.category === 'car' && Boolean(item.endDate && item.endDate > item.date);
+  const spanDays =
+    item.endDate && item.endDate > item.date
+      ? getDaySpan(item.date, item.endDate)
+      : 0;
   const arrivalHeading =
-    timing.dayDelta !== 0 ? formatDayHeading(timing.resolvedEndDate) : null;
+    isMultiDayStay || isMultiDayRental
+      ? formatDayHeading(item.endDate!)
+      : timing.dayDelta !== 0
+        ? formatDayHeading(timing.resolvedEndDate)
+        : null;
   const mapsLabel =
     resolveMapsProvider(settings.mapsProvider) === 'apple'
       ? 'Apple Maps'
@@ -265,7 +278,43 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
 
             <div className="detail-grid">
-              {arrivalHeading && item.endTime ? (
+              {arrivalHeading && (isMultiDayStay || isMultiDayRental) ? (
+                <>
+                  <div className="detail-item">
+                    <span className="field-label">
+                      {isMultiDayStay ? 'Check-in' : 'Pick-up'}
+                    </span>
+                    <span className="detail-value tabular">
+                      {heading.weekdayShort}, {heading.monthShort} {heading.dayNum} ·{' '}
+                      {formatTime(item.startTime, settings.timeFormat)}
+                    </span>
+                  </div>
+                  <div className="detail-item">
+                    <span className="field-label">
+                      {isMultiDayStay ? 'Check-out' : 'Drop-off'}
+                    </span>
+                    <span className="detail-value tabular">
+                      {arrivalHeading.weekdayShort}, {arrivalHeading.monthShort}{' '}
+                      {arrivalHeading.dayNum}
+                      {item.endTime
+                        ? ` · ${formatTime(item.endTime, settings.timeFormat)}`
+                        : ''}
+                    </span>
+                    {spanDays > 0 && (
+                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                        {spanDays}{' '}
+                        {isMultiDayStay
+                          ? spanDays === 1
+                            ? 'night'
+                            : 'nights'
+                          : spanDays === 1
+                            ? 'day'
+                            : 'days'}
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : arrivalHeading && item.endTime ? (
                 <>
                   <div className="detail-item">
                     <span className="field-label">Departs</span>
