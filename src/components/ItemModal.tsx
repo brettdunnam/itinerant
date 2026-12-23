@@ -10,6 +10,7 @@ import { createId } from '../lib/dates';
 import {
   geocodeAddress,
   getDirectionsUrl,
+  openDirections,
   searchLocalPlaces,
   searchRemoteAddresses,
   type PlaceSuggestion,
@@ -637,6 +638,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         rel="noopener noreferrer"
                         className="address-link"
                         style={{ marginTop: 0, fontSize: 12.5 }}
+                        onClick={(e) =>
+                          openDirections(
+                            { address: address.trim(), lat, lng },
+                            settings.mapsProvider,
+                            e
+                          )
+                        }
                       >
                         <span>Open in Maps</span>
                         <ArrowUpRight size={13} />

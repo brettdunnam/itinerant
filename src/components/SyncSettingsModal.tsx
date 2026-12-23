@@ -219,14 +219,13 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                 <select
                   id="pref-maps"
                   className="field-select"
-                  value={settings.mapsProvider}
+                  value={settings.mapsProvider === 'apple' ? 'apple' : 'google'}
                   onChange={(e) =>
                     onUpdateSettings({ mapsProvider: e.target.value as MapsProvider })
                   }
                 >
-                  <option value="auto">Automatic (Apple Maps on iOS/Mac, Google on Desktop)</option>
-                  <option value="apple">Always Apple Maps</option>
-                  <option value="google">Always Google Maps</option>
+                  <option value="google">Google Maps (Default)</option>
+                  <option value="apple">Apple Maps</option>
                 </select>
               </div>
 

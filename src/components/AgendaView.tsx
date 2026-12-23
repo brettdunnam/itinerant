@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Car, Copy, Footprints, Plus, Pencil, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Car, Footprints, Plus } from 'lucide-react';
 import {
   CATEGORY_META,
   type AppSettings,
@@ -7,7 +7,6 @@ import {
 } from '../types';
 import {
   formatDayHeading,
-  formatDuration,
   formatTime,
   sortItemsByTime,
 } from '../lib/dates';
@@ -15,6 +14,8 @@ import {
   estimateTravelBetween,
   getDirectionsUrl,
   getRouteBetweenUrl,
+  openDirections,
+  openRouteBetween,
 } from '../lib/maps';
 import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 
@@ -23,10 +24,8 @@ interface AgendaViewProps {
   selectedDay: string | 'all';
   items: ItineraryItem[];
   settings: AppSettings;
-  onEditItem: (item: ItineraryItem) => void;
-  onDeleteItem: (itemId: string) => void;
+  onSelectItem: (item: ItineraryItem) => void;
   onAddForDay: (date: string) => void;
-  onCopyCode: (code: string) => void;
 }
 
 export const AgendaView: React.FC<AgendaViewProps> = ({
@@ -34,10 +33,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   selectedDay,
   items,
   settings,
-  onEditItem,
-  onDeleteItem,
+  onSelectItem,
   onAddForDay,
-  onCopyCode,
 }) => {
   const visibleDates =
     selectedDay === 'all' ? tripDates : tripDates.filter((d) => d === selectedDay);
@@ -92,17 +89,19 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               <div className="agenda-list">
                 {dayItems.map((item, idx) => {
                   const meta = CATEGORY_META[item.category];
-                  const duration = formatDuration(item.startTime, item.endTime);
                   const routePoint = item.location?.address
                     ? item.location
                     : item.arrivalLocation?.address
                       ? item.arrivalLocation
                       : undefined;
+                  const shortLocationLabel =
+                    routePoint?.name || routePoint?.address || 'Open in Maps';
 
                   const nextItem = dayItems[idx + 1];
-                  const fromPoint = item.arrivalLocation?.lat != null
-                    ? item.arrivalLocation
-                    : item.location;
+                  const fromPoint =
+                    item.arrivalLocation?.lat != null
+                      ? item.arrivalLocation
+                      : item.location;
                   const toPoint = nextItem?.location;
                   const showConnector =
                     Boolean(nextItem) &&
@@ -119,13 +118,13 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                     <React.Fragment key={item.id}>
                       <article
                         className="agenda-row"
-                        onClick={() => onEditItem(item)}
+                        onClick={() => onSelectItem(item)}
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            onEditItem(item);
+                            onSelectItem(item);
                           }
                         }}
                       >
@@ -136,7 +135,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           {item.endTime && (
                             <div className="agenda-end-time">
                               {formatTime(item.endTime, settings.timeFormat)}
-                              {duration ? ` · ${duration}` : ''}
                             </div>
                           )}
                         </div>
@@ -158,27 +156,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             <div className="agenda-subtitle">{item.subtitle}</div>
                           )}
 
-                          {(item.confirmationCode || item.gateOrPlatform || item.seat) && (
-                            <div className="agenda-meta-row">
-                              {item.confirmationCode && (
-                                <button
-                                  type="button"
-                                  className="code-chip"
-                                  title="Copy confirmation code"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onCopyCode(item.confirmationCode!);
-                                  }}
-                                >
-                                  <span>{item.confirmationCode}</span>
-                                  <Copy size={11} />
-                                </button>
-                              )}
-                              {item.gateOrPlatform && <span>{item.gateOrPlatform}</span>}
-                              {item.seat && <span>Seat {item.seat}</span>}
-                            </div>
-                          )}
-
                           {routePoint && (
                             <div>
                               <a
@@ -186,38 +163,16 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="address-link"
-                                title="Open route in Maps"
-                                onClick={(e) => e.stopPropagation()}
+                                title="Open in Maps"
+                                onClick={(e) =>
+                                  openDirections(routePoint, settings.mapsProvider, e)
+                                }
                               >
-                                <span className="address-text">{routePoint.address}</span>
+                                <span className="address-text">{shortLocationLabel}</span>
                                 <ArrowUpRight size={14} style={{ flexShrink: 0 }} />
                               </a>
                             </div>
                           )}
-
-                          {item.notes && <p className="agenda-notes">{item.notes}</p>}
-                        </div>
-
-                        <div
-                          className="agenda-row-actions"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title="Edit item"
-                            onClick={() => onEditItem(item)}
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title="Delete item"
-                            onClick={() => onDeleteItem(item.id)}
-                          >
-                            <Trash2 size={15} />
-                          </button>
                         </div>
                       </article>
 
@@ -234,7 +189,16 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             target="_blank"
                             rel="noopener noreferrer"
                             className="travel-connector-link tabular"
-                            title="Open directions between stops in Maps"
+                            title="Open directions between stops"
+                            onClick={(e) =>
+                              openRouteBetween(
+                                fromPoint,
+                                toPoint,
+                                travelEst.mode,
+                                settings.mapsProvider,
+                                e
+                              )
+                            }
                           >
                             {travelEst.mode === 'walk' ? (
                               <Footprints size={13} />

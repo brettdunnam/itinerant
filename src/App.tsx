@@ -62,6 +62,7 @@ import { AgendaView } from './components/AgendaView';
 import { HourlyView } from './components/HourlyView';
 import { MapView } from './components/MapView';
 import { ItemModal } from './components/ItemModal';
+import { ItemDetailModal } from './components/ItemDetailModal';
 import { ImportModal } from './components/ImportModal';
 import { TripModal } from './components/TripModal';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
@@ -100,6 +101,7 @@ export const App: React.FC = () => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Modals
+  const [viewingItem, setViewingItem] = useState<ItineraryItem | null>(null);
   const [editingItem, setEditingItem] = useState<ItineraryItem | null>(null);
   const [creatingItemDefaults, setCreatingItemDefaults] = useState<{
     date: string;
@@ -966,7 +968,7 @@ export const App: React.FC = () => {
             items={activeTrip.items}
             resolvedTheme={resolvedTheme}
             settings={settings}
-            onEditItem={setEditingItem}
+            onEditItem={setViewingItem}
             onUpdateItemCoords={handleUpdateItemCoords}
           />
         ) : (
@@ -1080,12 +1082,10 @@ export const App: React.FC = () => {
                   selectedDay={selectedDay}
                   items={activeTrip.items}
                   settings={settings}
-                  onEditItem={setEditingItem}
-                  onDeleteItem={handleDeleteItem}
+                  onSelectItem={setViewingItem}
                   onAddForDay={(date) =>
                     setCreatingItemDefaults({ date, startTime: '10:00' })
                   }
-                  onCopyCode={handleCopyCode}
                 />
               ) : (
                 <HourlyView
@@ -1093,7 +1093,7 @@ export const App: React.FC = () => {
                   dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
                   items={activeTrip.items}
                   settings={settings}
-                  onEditItem={setEditingItem}
+                  onEditItem={setViewingItem}
                   onAddAtHour={(date, hour) =>
                     setCreatingItemDefaults({
                       date,
@@ -1150,6 +1150,20 @@ export const App: React.FC = () => {
           </button>
         </nav>
       </div>
+
+      {/* Read-only Detail Sheet (Overview → Detail → Edit) */}
+      {viewingItem && !editingItem && (
+        <ItemDetailModal
+          item={viewingItem}
+          settings={settings}
+          onEdit={(item) => {
+            setViewingItem(null);
+            setEditingItem(item);
+          }}
+          onCopyCode={handleCopyCode}
+          onClose={() => setViewingItem(null)}
+        />
+      )}
 
       {/* Add / Edit Stop Sheet */}
       {(editingItem || creatingItemDefaults) && (

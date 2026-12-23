@@ -7,7 +7,12 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
-import { geocodeAddress, getDirectionsUrl } from '../lib/maps';
+import {
+  geocodeAddress,
+  getDirectionsUrl,
+  openDirections,
+  resolveMapsProvider,
+} from '../lib/maps';
 import { findAirportByCode } from '../data/transitHubs';
 import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 import type { LocationPoint } from '../types';
@@ -282,6 +287,10 @@ export const MapView: React.FC<MapViewProps> = ({
       pinEl.style.cursor = 'pointer';
 
       const dirUrl = getDirectionsUrl(pin.point, settings.mapsProvider);
+      const mapsName =
+        resolveMapsProvider(settings.mapsProvider) === 'apple'
+          ? 'Apple Maps'
+          : 'Google Maps';
       const safeTitle = pin.label.replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const safeAddr = (pin.point.address || '')
         .replace(/</g, '&lt;')
@@ -294,16 +303,24 @@ export const MapView: React.FC<MapViewProps> = ({
       );
       const rolePrefix = pin.roleTag ? `${pin.roleTag} · ` : '';
 
-      const popup = new maplibregl.Popup({ offset: 18, closeButton: true }).setHTML(`
-        <div style="min-width:190px">
-          <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${rolePrefix}${timeLabel}</div>
-          <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">${safeTitle}</div>
-          <div style="font-size:12.5px;opacity:.75;margin-bottom:10px;line-height:1.35">${safeAddr}</div>
-          <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:${dark ? '#6293D6' : '#1F4E8C'};text-decoration:none">
-            Route in Maps ↗
-          </a>
-        </div>
-      `);
+      const popupEl = document.createElement('div');
+      popupEl.style.minWidth = '190px';
+      popupEl.innerHTML = `
+        <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${rolePrefix}${timeLabel}</div>
+        <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">${safeTitle}</div>
+        <div style="font-size:12.5px;opacity:.75;margin-bottom:10px;line-height:1.35">${safeAddr}</div>
+        <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:${dark ? '#6293D6' : '#1F4E8C'};text-decoration:none">
+          Open in ${mapsName} ↗
+        </a>
+      `;
+      const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
+      routeLink?.addEventListener('click', (ev) => {
+        openDirections(pin.point, settings.mapsProvider, ev);
+      });
+
+      const popup = new maplibregl.Popup({ offset: 18, closeButton: true }).setDOMContent(
+        popupEl
+      );
 
       pinEl.addEventListener('click', () => setSelectedId(pin.pinKey));
 
@@ -538,7 +555,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         rel="noopener noreferrer"
                         className="address-link"
                         style={{ marginTop: 4, fontSize: 12.5 }}
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) => openDirections(pin.point, settings.mapsProvider, e)}
                       >
                         <span className="address-text">{pin.point.address}</span>
                         <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
@@ -557,7 +574,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           onEditItem(pin.item);
                         }}
                       >
-                        Edit details
+                        View details
                       </button>
                     </div>
                   </div>

@@ -675,10 +675,10 @@ a {
 
 .agenda-row {
   display: grid;
-  grid-template-columns: 94px 20px 1fr auto;
+  grid-template-columns: 94px 20px 1fr;
   align-items: start;
   gap: 14px;
-  padding: 14px 14px;
+  padding: 13px 14px;
   margin-left: -14px;
   margin-right: -14px;
   border-radius: var(--radius-md);
@@ -896,6 +896,25 @@ a {
   height: 17px;
   accent-color: var(--ink-primary);
   cursor: pointer;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px 16px;
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.detail-value {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-primary);
 }
 
 /* ==========================================================================

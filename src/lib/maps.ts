@@ -13,20 +13,117 @@ export interface PlaceSuggestion {
 
 const GEOCODE_CACHE_KEY = 'itinerant:v1:geocode-cache';
 
-export function isAppleDevice(): boolean {
+export function isIOSDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const platform = navigator.platform || '';
   return (
     /iPad|iPhone|iPod/.test(ua) ||
-    /Mac/.test(platform) ||
     (platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   );
 }
 
 export function resolveMapsProvider(pref: MapsProvider): 'apple' | 'google' {
-  if (pref === 'apple' || pref === 'google') return pref;
-  return isAppleDevice() ? 'apple' : 'google';
+  if (pref === 'apple') return 'apple';
+  return 'google';
+}
+
+function getNativeDirectionsUrl(
+  point: LocationPoint,
+  provider: 'apple' | 'google'
+): string | null {
+  if (!isIOSDevice()) return null;
+  const query = point.address || point.name || '';
+  const hasCoords = typeof point.lat === 'number' && typeof point.lng === 'number';
+  const dest = query || (hasCoords ? `${point.lat},${point.lng}` : '');
+  if (!dest) return null;
+
+  if (provider === 'google') {
+    const params = new URLSearchParams();
+    params.set('daddr', dest);
+    params.set('directionsmode', 'driving');
+    return `comgooglemaps://?${params.toString()}`;
+  }
+
+  const params = new URLSearchParams();
+  params.set('daddr', dest);
+  params.set('dirflg', 'd');
+  return `maps://?${params.toString()}`;
+}
+
+function getNativeRouteBetweenUrl(
+  from: LocationPoint,
+  to: LocationPoint,
+  mode: 'drive' | 'walk' | 'transit',
+  provider: 'apple' | 'google'
+): string | null {
+  if (!isIOSDevice()) return null;
+  const fromStr =
+    from.address ||
+    (from.lat != null && from.lng != null ? `${from.lat},${from.lng}` : from.name || '');
+  const toStr =
+    to.address ||
+    (to.lat != null && to.lng != null ? `${to.lat},${to.lng}` : to.name || '');
+  if (!toStr) return null;
+
+  if (provider === 'google') {
+    const params = new URLSearchParams();
+    if (fromStr) params.set('saddr', fromStr);
+    params.set('daddr', toStr);
+    params.set(
+      'directionsmode',
+      mode === 'walk' ? 'walking' : mode === 'transit' ? 'transit' : 'driving'
+    );
+    return `comgooglemaps://?${params.toString()}`;
+  }
+
+  const params = new URLSearchParams();
+  if (fromStr) params.set('saddr', fromStr);
+  params.set('daddr', toStr);
+  params.set('dirflg', mode === 'walk' ? 'w' : mode === 'transit' ? 'r' : 'd');
+  return `maps://?${params.toString()}`;
+}
+
+function launchNativeWithFallback(nativeUrl: string, webUrl: string): void {
+  const startedAt = Date.now();
+  window.location.href = nativeUrl;
+  window.setTimeout(() => {
+    if (document.visibilityState === 'visible' && Date.now() - startedAt < 1800) {
+      window.open(webUrl, '_blank', 'noopener,noreferrer');
+    }
+  }, 700);
+}
+
+export function openDirections(
+  point: LocationPoint,
+  pref: MapsProvider = 'google',
+  event?: { preventDefault: () => void; stopPropagation: () => void }
+): void {
+  event?.stopPropagation();
+  const provider = resolveMapsProvider(pref);
+  const nativeUrl = getNativeDirectionsUrl(point, provider);
+  if (nativeUrl) {
+    event?.preventDefault();
+    const webUrl = getDirectionsUrl(point, pref);
+    launchNativeWithFallback(nativeUrl, webUrl);
+  }
+}
+
+export function openRouteBetween(
+  from: LocationPoint,
+  to: LocationPoint,
+  mode: 'drive' | 'walk' | 'transit' = 'drive',
+  pref: MapsProvider = 'google',
+  event?: { preventDefault: () => void; stopPropagation: () => void }
+): void {
+  event?.stopPropagation();
+  const provider = resolveMapsProvider(pref);
+  const nativeUrl = getNativeRouteBetweenUrl(from, to, mode, provider);
+  if (nativeUrl) {
+    event?.preventDefault();
+    const webUrl = getRouteBetweenUrl(from, to, mode, pref);
+    launchNativeWithFallback(nativeUrl, webUrl);
+  }
 }
 
 export function getDirectionsUrl(

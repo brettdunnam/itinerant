@@ -9,7 +9,7 @@ const SETTINGS_KEY = 'itinerant:v1:settings';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
-  mapsProvider: 'auto',
+  mapsProvider: 'google',
   timeFormat: '12h',
 };
 
