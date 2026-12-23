@@ -1067,9 +1067,11 @@ export const App: React.FC = () => {
           {groupedTrips.active.length > 0 && (
             <div className="sidebar-trip-group">
               <div className="sidebar-group-heading">
-                <span>Active</span>
-                <span className="sidebar-group-count tabular">
-                  {groupedTrips.active.length}
+                <span className="sidebar-group-label">
+                  <span>Active</span>
+                  <span className="sidebar-group-count tabular">
+                    {groupedTrips.active.length}
+                  </span>
                 </span>
               </div>
               {groupedTrips.active.map((trip) => {
