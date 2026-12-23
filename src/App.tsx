@@ -529,7 +529,7 @@ export const App: React.FC = () => {
     settings.fullBleedColor && activeTrip && activePalette && viewMode !== 'map'
   );
 
-  // Apply theme to document & dynamic iOS status bar theme-color (matches full-bleed trip color!)
+  // Apply theme to document, html/body overscroll bg & dynamic iOS status bar theme-color
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
     const barColor =
@@ -538,8 +538,11 @@ export const App: React.FC = () => {
         : resolvedTheme === 'dark'
           ? '#131312'
           : '#FFFFFF';
+    document.documentElement.style.backgroundColor = barColor;
+    document.body.style.backgroundColor = barColor;
     const metaTags = document.querySelectorAll('meta[name="theme-color"]');
     metaTags.forEach((tag) => {
+      tag.removeAttribute('media');
       tag.setAttribute('content', barColor);
     });
   }, [resolvedTheme, isFullBleedActive, activePalette]);
