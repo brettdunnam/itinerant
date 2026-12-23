@@ -17,6 +17,7 @@ import {
   type ItineraryItem,
 } from '../types';
 import {
+  formatDayDelta,
   formatDayHeading,
   formatTime,
   formatTimezoneAwareDuration,
@@ -95,13 +96,19 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const meta = CATEGORY_META[item.category];
   const heading = formatDayHeading(item.date);
   const tzPair = resolveItemTransitTimezones(item);
+  const isMultiDayCapable =
+    item.category === 'flight' || item.category === 'train' || item.category === 'bus';
   const timing = formatTimezoneAwareDuration(
     item.date,
     item.startTime,
     item.endTime,
     tzPair.depTz,
-    tzPair.arrTz
+    tzPair.arrTz,
+    item.endDate,
+    isMultiDayCapable
   );
+  const arrivalHeading =
+    timing.dayDelta !== 0 ? formatDayHeading(timing.resolvedEndDate) : null;
   const mapsLabel =
     resolveMapsProvider(settings.mapsProvider) === 'apple'
       ? 'Apple Maps'
@@ -258,30 +265,56 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
 
             <div className="detail-grid">
-              <div className="detail-item">
-                <span className="field-label">Date</span>
-                <span className="detail-value tabular">
-                  {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
-                </span>
-              </div>
+              {arrivalHeading && item.endTime ? (
+                <>
+                  <div className="detail-item">
+                    <span className="field-label">Departs</span>
+                    <span className="detail-value tabular">
+                      {heading.weekdayShort}, {heading.monthShort} {heading.dayNum} ·{' '}
+                      {formatTime(item.startTime, settings.timeFormat)}
+                    </span>
+                  </div>
+                  <div className="detail-item">
+                    <span className="field-label">Arrives</span>
+                    <span className="detail-value tabular">
+                      {arrivalHeading.weekdayShort}, {arrivalHeading.monthShort}{' '}
+                      {arrivalHeading.dayNum} ·{' '}
+                      {formatTime(item.endTime, settings.timeFormat)}{' '}
+                      ({formatDayDelta(timing.dayDelta)}d)
+                    </span>
+                    {(timing.duration || timing.tzNote) && (
+                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                        {[timing.duration, timing.tzNote].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="detail-item">
+                    <span className="field-label">Date</span>
+                    <span className="detail-value tabular">
+                      {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
+                    </span>
+                  </div>
 
-              <div className="detail-item">
-                <span className="field-label">Time</span>
-                <span className="detail-value tabular">
-                  {formatTime(item.startTime, settings.timeFormat)}
-                  {item.endTime
-                    ? ` – ${formatTime(item.endTime, settings.timeFormat)}${
-                        timing.nextDay ? ' (+1d)' : ''
-                      }`
-                    : ''}
-                  {timing.duration ? ` · ${timing.duration}` : ''}
-                </span>
-                {timing.tzNote && (
-                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                    {timing.tzNote}
-                  </span>
-                )}
-              </div>
+                  <div className="detail-item">
+                    <span className="field-label">Time</span>
+                    <span className="detail-value tabular">
+                      {formatTime(item.startTime, settings.timeFormat)}
+                      {item.endTime
+                        ? ` – ${formatTime(item.endTime, settings.timeFormat)}`
+                        : ''}
+                      {timing.duration ? ` · ${timing.duration}` : ''}
+                    </span>
+                    {timing.tzNote && (
+                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                        {timing.tzNote}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
 
               {item.confirmationCode && (
                 <div className="detail-item">

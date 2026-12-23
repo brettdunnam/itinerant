@@ -1,12 +1,13 @@
 import React, { useMemo, useRef } from 'react';
-import { Plus } from 'lucide-react';
+import { PlaneLanding, Plus } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
   formatTime,
-  sortItemsByTime,
+  formatTimezoneAwareDuration,
   timeToMinutes,
 } from '../lib/dates';
+import { resolveItemTransitTimezones } from '../data/transitHubs';
 import { CategoryGlyph } from './GeometricMark';
 import { DayJumpMenu } from './DayJumpMenu';
 
@@ -44,37 +45,49 @@ function getCategoryAccent(category: ItemCategory): { border: string; bg: string
   }
 }
 
-interface PositionedEvent {
+interface HourlyBlockInput {
+  key: string;
   item: ItineraryItem;
+  isArrival: boolean;
   startMin: number;
   endMin: number;
+  displayTime: string;
+  displayEndTime?: string;
+}
+
+interface PositionedEvent {
+  key: string;
+  item: ItineraryItem;
+  isArrival: boolean;
+  startMin: number;
+  endMin: number;
+  displayTime: string;
+  displayEndTime?: string;
   col: number;
   totalCols: number;
   nextSameColStartMin: number | null;
 }
 
-function layoutEvents(items: ItineraryItem[]): PositionedEvent[] {
-  const sorted = sortItemsByTime(items);
-  const events: PositionedEvent[] = sorted.map((item, idx) => {
-    const startMin = timeToMinutes(item.startTime);
-    let endMin: number;
-    if (item.endTime) {
-      endMin = timeToMinutes(item.endTime);
-      if (endMin <= startMin) endMin = Math.min(24 * 60, startMin + 30);
-    } else {
-      // No end time: default to 60m, but never artificially collide with the next scheduled item
-      const nextStart =
-        idx + 1 < sorted.length ? timeToMinutes(sorted[idx + 1].startTime) : null;
-      const defaultEnd = Math.min(24 * 60, startMin + 60);
+function layoutEvents(blocks: HourlyBlockInput[]): PositionedEvent[] {
+  const sorted = [...blocks].sort((a, b) => a.startMin - b.startMin);
+  const events: PositionedEvent[] = sorted.map((b, idx) => {
+    let endMin = b.endMin;
+    if (endMin <= b.startMin) {
+      const nextStart = idx + 1 < sorted.length ? sorted[idx + 1].startMin : null;
+      const defaultEnd = Math.min(24 * 60, b.startMin + 60);
       endMin =
-        nextStart !== null && nextStart > startMin && nextStart < defaultEnd
-          ? Math.max(startMin + 15, nextStart)
+        nextStart !== null && nextStart > b.startMin && nextStart < defaultEnd
+          ? Math.max(b.startMin + 15, nextStart)
           : defaultEnd;
     }
     return {
-      item,
-      startMin,
+      key: b.key,
+      item: b.item,
+      isArrival: b.isArrival,
+      startMin: b.startMin,
       endMin,
+      displayTime: b.displayTime,
+      displayEndTime: b.displayEndTime,
       col: 0,
       totalCols: 1,
       nextSameColStartMin: null,
@@ -127,16 +140,68 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
   onEditItem,
   onAddAtHour,
 }) => {
-  const dayItems = useMemo(
-    () => sortItemsByTime(items.filter((i) => i.date === date)),
-    [items, date]
-  );
+  const dayBlocks = useMemo<HourlyBlockInput[]>(() => {
+    const out: HourlyBlockInput[] = [];
+    for (const item of items) {
+      const isMultiDayCapable =
+        item.category === 'flight' || item.category === 'train' || item.category === 'bus';
+      const tzPair = isMultiDayCapable ? resolveItemTransitTimezones(item) : {};
+      const timing = formatTimezoneAwareDuration(
+        item.date,
+        item.startTime,
+        item.endTime,
+        tzPair.depTz,
+        tzPair.arrTz,
+        item.endDate,
+        isMultiDayCapable
+      );
+
+      if (item.date === date) {
+        const startMin = timeToMinutes(item.startTime);
+        let endMin = 0;
+        if (timing.dayDelta > 0 && isMultiDayCapable) {
+          // Overnight flight extends cleanly to midnight on departure day
+          endMin = 24 * 60;
+        } else if (item.endTime) {
+          const parsedEnd = timeToMinutes(item.endTime);
+          endMin = parsedEnd > startMin ? parsedEnd : Math.min(24 * 60, startMin + 30);
+        }
+        out.push({
+          key: item.id,
+          item,
+          isArrival: false,
+          startMin,
+          endMin,
+          displayTime: item.startTime,
+          displayEndTime: timing.dayDelta > 0 ? undefined : item.endTime,
+        });
+      } else if (
+        isMultiDayCapable &&
+        item.endTime &&
+        timing.resolvedEndDate === date &&
+        timing.dayDelta !== 0
+      ) {
+        // Landing-day arrival block ends right at the arrival timestamp (30m touchdown visual)
+        const arrMin = timeToMinutes(item.endTime);
+        const startMin = Math.max(0, arrMin - 30);
+        out.push({
+          key: `${item.id}:arrival`,
+          item,
+          isArrival: true,
+          startMin,
+          endMin: Math.max(startMin + 20, arrMin),
+          displayTime: item.endTime,
+        });
+      }
+    }
+    return out.sort((a, b) => a.startMin - b.startMin);
+  }, [items, date]);
 
   const startHour = useMemo(() => {
-    if (dayItems.length === 0) return 7;
-    const earliest = Math.floor(timeToMinutes(dayItems[0].startTime) / 60);
+    if (dayBlocks.length === 0) return 7;
+    const earliest = Math.floor(dayBlocks[0].startMin / 60);
     return Math.max(0, Math.min(7, earliest));
-  }, [dayItems]);
+  }, [dayBlocks]);
 
   const endHour = 23;
   const hours = useMemo(() => {
@@ -146,7 +211,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
   }, [startHour]);
 
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
-  const positioned = useMemo(() => layoutEvents(dayItems), [dayItems]);
+  const positioned = useMemo(() => layoutEvents(dayBlocks), [dayBlocks]);
   const heading = formatDayHeading(date);
   const currentIdx = tripDates.indexOf(date);
   const prevDate = currentIdx > 0 ? tripDates[currentIdx - 1] : null;
@@ -265,16 +330,16 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
             const palette = getCategoryAccent(ev.item.category);
             const widthPct = 100 / ev.totalCols;
             const leftPct = ev.col * widthPct;
-            const timeLabel = formatTime(ev.item.startTime, settings.timeFormat);
-            const endTimeLabel = ev.item.endTime
-              ? ` – ${formatTime(ev.item.endTime, settings.timeFormat)}`
+            const timeLabel = formatTime(ev.displayTime, settings.timeFormat);
+            const endTimeLabel = ev.displayEndTime
+              ? ` – ${formatTime(ev.displayEndTime, settings.timeFormat)}`
               : '';
 
             return (
               <div
-                key={ev.item.id}
+                key={ev.key}
                 className={`hourly-event ${densityClass}`.trim()}
-                title={`${timeLabel}${endTimeLabel} · ${ev.item.title}${
+                title={`${ev.isArrival ? 'Arrives ' : ''}${timeLabel}${endTimeLabel} · ${ev.item.title}${
                   ev.item.subtitle ? ` (${ev.item.subtitle})` : ''
                 }`}
                 style={{
@@ -303,21 +368,35 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                     className="hourly-event-title"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
-                    <CategoryGlyph
-                      category={ev.item.category}
-                      size={finalHeight < 24 ? 11 : 14}
-                    />
+                    {ev.isArrival && ev.item.category === 'flight' ? (
+                      <PlaneLanding
+                        size={finalHeight < 24 ? 11 : 14}
+                        strokeWidth={2}
+                        style={{ color: 'var(--accent-vermilion)', flexShrink: 0 }}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <CategoryGlyph
+                        category={ev.item.category}
+                        size={finalHeight < 24 ? 11 : 14}
+                      />
+                    )}
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {ev.item.title}
+                      {ev.isArrival ? `${ev.item.title} · Arrives` : ev.item.title}
                     </span>
                   </span>
                   <span className="hourly-event-time tabular">{timeLabel}</span>
                 </div>
-                {finalHeight >= 46 && (ev.item.subtitle || ev.item.location?.address) && (
-                  <div className="hourly-event-sub">
-                    {ev.item.subtitle || ev.item.location?.address}
-                  </div>
-                )}
+                {finalHeight >= 46 &&
+                  (ev.isArrival
+                    ? ev.item.arrivalLocation?.name || ev.item.subtitle
+                    : ev.item.subtitle || ev.item.location?.address) && (
+                    <div className="hourly-event-sub">
+                      {ev.isArrival
+                        ? ev.item.arrivalLocation?.name || ev.item.subtitle
+                        : ev.item.subtitle || ev.item.location?.address}
+                    </div>
+                  )}
               </div>
             );
           })}

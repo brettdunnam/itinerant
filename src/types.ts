@@ -28,7 +28,8 @@ export interface ItemAttachment {
 
 export interface ItineraryItem {
   id: string;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (departure / start date)
+  endDate?: string; // YYYY-MM-DD (optional, for overnight / +1 day flights & transit)
   startTime: string; // HH:mm (24h)
   endTime?: string; // HH:mm (24h)
   category: ItemCategory;

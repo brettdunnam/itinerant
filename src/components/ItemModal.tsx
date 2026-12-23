@@ -6,7 +6,12 @@ import {
   type ItemCategory,
   type ItineraryItem,
 } from '../types';
-import { createId } from '../lib/dates';
+import {
+  createId,
+  formatDayDelta,
+  formatDayHeading,
+  formatTimezoneAwareDuration,
+} from '../lib/dates';
 import {
   geocodeAddress,
   getDirectionsUrl,
@@ -18,6 +23,7 @@ import {
 import {
   findAirportByCode,
   formatHubDisplay,
+  resolveItemTransitTimezones,
   searchTransitHubs,
 } from '../data/transitHubs';
 import { CategoryGlyph } from './GeometricMark';
@@ -80,6 +86,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [title, setTitle] = useState(initialItem?.title || '');
   const [subtitle, setSubtitle] = useState(initialItem?.subtitle || '');
   const [date, setDate] = useState(initialItem?.date || defaultDate);
+  const [endDate, setEndDate] = useState(
+    initialItem?.endDate || initialItem?.date || defaultDate
+  );
+  const [endDateManual, setEndDateManual] = useState(Boolean(initialItem?.endDate));
   const [startTime, setStartTime] = useState(initialItem?.startTime || defaultStartTime);
   const [endTime, setEndTime] = useState(initialItem?.endTime || '');
   const [address, setAddress] = useState(initialItem?.location?.address || '');
@@ -109,6 +119,71 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   );
   const [locating, setLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+
+  const isMultiDayTransit =
+    category === 'flight' || category === 'train' || category === 'bus';
+
+  // Smart timezone-aware auto-detection of +1 day arrival for international & overnight flights/transit
+  const draftTzPair = isMultiDayTransit
+    ? resolveItemTransitTimezones({
+        id: 'draft',
+        date,
+        startTime,
+        category,
+        title: `${departureCity} → ${destinationCity}`,
+        location: {
+          name: departureCity,
+          address: selectedDepPlace?.address || departureCity,
+          lat: selectedDepPlace?.lat ?? lat,
+          lng: selectedDepPlace?.lng ?? lng,
+        },
+        arrivalLocation: {
+          name: destinationCity,
+          address: selectedDestPlace?.address || destinationCity,
+          lat: selectedDestPlace?.lat,
+          lng: selectedDestPlace?.lng,
+        },
+      })
+    : {};
+
+  useEffect(() => {
+    if (!isMultiDayTransit || endDateManual) return;
+    if (!endTime) {
+      setEndDate(date);
+      return;
+    }
+    const inferred = formatTimezoneAwareDuration(
+      date,
+      startTime,
+      endTime,
+      draftTzPair.depTz,
+      draftTzPair.arrTz,
+      undefined,
+      true
+    );
+    setEndDate(inferred.resolvedEndDate);
+  }, [
+    isMultiDayTransit,
+    endDateManual,
+    date,
+    startTime,
+    endTime,
+    draftTzPair.depTz,
+    draftTzPair.arrTz,
+  ]);
+
+  const draftTiming =
+    isMultiDayTransit && endTime
+      ? formatTimezoneAwareDuration(
+          date,
+          startTime,
+          endTime,
+          draftTzPair.depTz,
+          draftTzPair.arrTz,
+          endDate || date,
+          true
+        )
+      : null;
 
   // Live debounced street-address & place autocomplete for Address, Car, Train, and Bus fields
   const activeQuery =
@@ -277,6 +352,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     const item: ItineraryItem = {
       id: initialItem?.id || createId('item'),
       date,
+      endDate:
+        isMultiDayTransit && endDate && endDate !== date ? endDate : undefined,
       startTime: startTime || '09:00',
       endTime: endTime || undefined,
       category,
@@ -514,48 +591,138 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               )}
 
-              {/* Date on its own row + Start / End cleanly 50/50 so PM never clips */}
-              <div className="field">
-                <label className="field-label" htmlFor="item-date">
-                  Date
-                </label>
-                <input
-                  id="item-date"
-                  type="date"
-                  className="field-input tabular"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </div>
+              {isMultiDayTransit ? (
+                <>
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-date">
+                        Departs Date
+                      </label>
+                      <input
+                        id="item-date"
+                        type="date"
+                        className="field-input tabular"
+                        value={date}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          setDate(nextDate);
+                          if (!endDateManual) {
+                            setEndDate(nextDate);
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-start">
+                        Departs Time
+                      </label>
+                      <input
+                        id="item-start"
+                        type="time"
+                        className="field-input tabular"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
 
-              <div className="form-grid-2">
-                <div className="field">
-                  <label className="field-label" htmlFor="item-start">
-                    Start
-                  </label>
-                  <input
-                    id="item-start"
-                    type="time"
-                    className="field-input tabular"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="item-end">
-                    End
-                  </label>
-                  <input
-                    id="item-end"
-                    type="time"
-                    className="field-input tabular"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                  />
-                </div>
-              </div>
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-end-date">
+                        Arrives Date
+                        {draftTiming && draftTiming.dayDelta !== 0
+                          ? ` (${formatDayDelta(draftTiming.dayDelta)}d)`
+                          : ''}
+                      </label>
+                      <input
+                        id="item-end-date"
+                        type="date"
+                        className="field-input tabular"
+                        value={endDate}
+                        onChange={(e) => {
+                          setEndDate(e.target.value);
+                          setEndDateManual(true);
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-end">
+                        Arrives Time
+                      </label>
+                      <input
+                        id="item-end"
+                        type="time"
+                        className="field-input tabular"
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {draftTiming && (draftTiming.duration || draftTiming.tzNote) && (
+                    <div className="flight-timing-preview tabular">
+                      {[
+                        draftTiming.duration,
+                        draftTiming.dayDelta !== 0
+                          ? `Arrives ${formatDayHeading(draftTiming.resolvedEndDate).weekdayShort}, ${
+                              formatDayHeading(draftTiming.resolvedEndDate).compact
+                            } (${formatDayDelta(draftTiming.dayDelta)})`
+                          : null,
+                        draftTiming.tzNote,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Date on its own row + Start / End cleanly 50/50 so PM never clips */}
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-date">
+                      Date
+                    </label>
+                    <input
+                      id="item-date"
+                      type="date"
+                      className="field-input tabular"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-start">
+                        Start
+                      </label>
+                      <input
+                        id="item-start"
+                        type="time"
+                        className="field-input tabular"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-end">
+                        End
+                      </label>
+                      <input
+                        id="item-end"
+                        type="time"
+                        className="field-input tabular"
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               {/* Address field only for non-transit stops (flights/trains/buses/cars already have From & To) */}
               {!isTransit && (

@@ -6,14 +6,22 @@ import maplibregl, {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { ArrowUpRight, Compass, Loader2, X } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
-import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
+import {
+  formatDayHeading,
+  formatTime,
+  formatTimezoneAwareDuration,
+  sortItemsByTime,
+} from '../lib/dates';
 import {
   geocodeBatch,
   getDirectionsUrl,
   openDirections,
   resolveMapsProvider,
 } from '../lib/maps';
-import { findAirportByCode } from '../data/transitHubs';
+import {
+  findAirportByCode,
+  resolveItemTransitTimezones,
+} from '../data/transitHubs';
 import { CategoryGlyph } from './GeometricMark';
 import { DayJumpMenu } from './DayJumpMenu';
 import type { LocationPoint } from '../types';
@@ -240,6 +248,7 @@ interface MappedPin {
   point: LocationPoint;
   label: string;
   roleTag?: string;
+  displayDate?: string;
 }
 
 function resolvePointCoords(point?: LocationPoint): LocationPoint | null {
@@ -324,9 +333,22 @@ export const MapView: React.FC<MapViewProps> = ({
           point: dep,
           label: arr ? `${dep.name || item.title}` : item.title,
           roleTag: arr ? 'Departure' : undefined,
+          displayDate: item.date,
         });
       }
       if (arr) {
+        const isMultiDayCapable =
+          item.category === 'flight' || item.category === 'train' || item.category === 'bus';
+        const tzPair = isMultiDayCapable ? resolveItemTransitTimezones(item) : {};
+        const timing = formatTimezoneAwareDuration(
+          item.date,
+          item.startTime,
+          item.endTime,
+          tzPair.depTz,
+          tzPair.arrTz,
+          item.endDate,
+          isMultiDayCapable
+        );
         const sameSpot =
           dep &&
           Math.abs((dep.lat ?? 0) - (arr.lat ?? 0)) < 0.001 &&
@@ -338,12 +360,50 @@ export const MapView: React.FC<MapViewProps> = ({
             point: arr,
             label: arr.name || item.title,
             roleTag: 'Arrival',
+            displayDate: timing.resolvedEndDate,
           });
         }
       }
     }
+
+    // When isolated to a single day, also pin arrivals of overnight flights/transit landing that day
+    if (selectedDay !== 'all') {
+      for (const item of items) {
+        if (item.date === selectedDay) continue;
+        if (
+          item.category !== 'flight' &&
+          item.category !== 'train' &&
+          item.category !== 'bus'
+        ) {
+          continue;
+        }
+        const arr = resolvePointCoords(item.arrivalLocation);
+        if (!arr) continue;
+        const tzPair = resolveItemTransitTimezones(item);
+        const timing = formatTimezoneAwareDuration(
+          item.date,
+          item.startTime,
+          item.endTime,
+          tzPair.depTz,
+          tzPair.arrTz,
+          item.endDate,
+          true
+        );
+        if (timing.resolvedEndDate === selectedDay && timing.dayDelta !== 0) {
+          pins.unshift({
+            pinKey: `${item.id}:arr-day`,
+            item,
+            point: arr,
+            label: arr.name || item.title,
+            roleTag: 'Arrival',
+            displayDate: selectedDay,
+          });
+        }
+      }
+    }
+
     return pins;
-  }, [filteredItems]);
+  }, [filteredItems, items, selectedDay]);
 
   const unmappedItems = useMemo(
     () =>
@@ -729,7 +789,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       }}
                     >
                       {pin.roleTag ? `${pin.roleTag} · ` : ''}
-                      {formatDayHeading(pin.item.date).compact} ·{' '}
+                      {formatDayHeading(pin.displayDate || pin.item.date).compact} ·{' '}
                       {formatTime(
                         pin.roleTag === 'Arrival' && pin.item.endTime
                           ? pin.item.endTime

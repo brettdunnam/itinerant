@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Footprints,
   Paperclip,
+  PlaneLanding,
   Plus,
 } from 'lucide-react';
 import {
@@ -13,10 +14,12 @@ import {
   type ItineraryItem,
 } from '../types';
 import {
+  formatDayDelta,
   formatDayHeading,
   formatTime,
   formatTimezoneAwareDuration,
-  sortItemsByTime,
+  timeToMinutes,
+  type TimezoneTimingResult,
 } from '../lib/dates';
 import {
   estimateTravelBetween,
@@ -39,6 +42,14 @@ interface AgendaViewProps {
   onAddForDay: (date: string) => void;
 }
 
+interface AgendaDayEntry {
+  key: string;
+  kind: 'primary' | 'arrival';
+  sortMinutes: number;
+  item: ItineraryItem;
+  timing: TimezoneTimingResult;
+}
+
 export const AgendaView: React.FC<AgendaViewProps> = ({
   tripDates,
   selectedDay,
@@ -53,13 +64,62 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
     selectedDay === 'all' ? tripDates : tripDates.filter((d) => d === selectedDay);
   const canIsolate = selectedDay === 'all' && tripDates.length > 1;
 
+  // Precompute timezone-aware timings once so multi-day flights/transit appear cleanly on both departure & arrival days
+  const timingById = new Map<string, TimezoneTimingResult>();
+  for (const item of items) {
+    const isMultiDayCapable =
+      item.category === 'flight' || item.category === 'train' || item.category === 'bus';
+    const tzPair = resolveItemTransitTimezones(item);
+    timingById.set(
+      item.id,
+      formatTimezoneAwareDuration(
+        item.date,
+        item.startTime,
+        item.endTime,
+        tzPair.depTz,
+        tzPair.arrTz,
+        item.endDate,
+        isMultiDayCapable
+      )
+    );
+  }
+
   return (
     <div>
       {visibleDates.map((date) => {
         const dayIndex = tripDates.indexOf(date) + 1;
         const heading = formatDayHeading(date);
-        const dayItems = sortItemsByTime(items.filter((i) => i.date === date));
         const isToday = date === todayIso;
+
+        const dayEntries: AgendaDayEntry[] = [];
+        for (const item of items) {
+          const timing = timingById.get(item.id)!;
+          if (item.date === date) {
+            dayEntries.push({
+              key: item.id,
+              kind: 'primary',
+              sortMinutes: timeToMinutes(item.startTime),
+              item,
+              timing,
+            });
+          } else if (
+            item.endTime &&
+            (item.category === 'flight' ||
+              item.category === 'train' ||
+              item.category === 'bus') &&
+            timing.resolvedEndDate === date &&
+            timing.dayDelta !== 0
+          ) {
+            dayEntries.push({
+              key: `${item.id}:arrival`,
+              kind: 'arrival',
+              sortMinutes: timeToMinutes(item.endTime),
+              item,
+              timing,
+            });
+          }
+        }
+        dayEntries.sort((a, b) => a.sortMinutes - b.sortMinutes);
 
         return (
           <section
@@ -109,43 +169,52 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               </button>
             </div>
 
-            {dayItems.length === 0 ? (
+            {dayEntries.length === 0 ? (
               <div className="empty-day-prompt">
                 <span>Nothing scheduled.</span>
               </div>
             ) : (
               <div className="agenda-list">
-                {dayItems.map((item, idx) => {
+                {dayEntries.map((entry, idx) => {
+                  const { item, timing, kind } = entry;
+                  const isArrival = kind === 'arrival';
                   const meta = CATEGORY_META[item.category];
-                  const hasNext = idx < dayItems.length - 1;
-                  const routePoint = item.location?.address
-                    ? item.location
-                    : item.arrivalLocation?.address
+                  const hasNext = idx < dayEntries.length - 1;
+
+                  const routePoint = isArrival
+                    ? item.arrivalLocation?.address
                       ? item.arrivalLocation
-                      : undefined;
+                      : undefined
+                    : item.location?.address
+                      ? item.location
+                      : item.arrivalLocation?.address
+                        ? item.arrivalLocation
+                        : undefined;
                   const shortLocationLabel =
                     routePoint?.name || routePoint?.address || 'Open in Maps';
-
-                  const tzPair = resolveItemTransitTimezones(item);
-                  const timing = formatTimezoneAwareDuration(
-                    item.date,
-                    item.startTime,
-                    item.endTime,
-                    tzPair.depTz,
-                    tzPair.arrTz
-                  );
                   const attachmentCount = item.attachments?.length || 0;
 
-                  const nextItem = dayItems[idx + 1];
-                  const fromPoint =
-                    item.arrivalLocation?.lat != null
+                  const nextEntry = dayEntries[idx + 1];
+                  const fromPoint = isArrival
+                    ? item.arrivalLocation
+                    : timing.dayDelta === 0 && item.arrivalLocation?.lat != null
                       ? item.arrivalLocation
                       : item.location;
-                  const toPoint = nextItem?.location;
+                  const toPoint = nextEntry
+                    ? nextEntry.kind === 'arrival'
+                      ? nextEntry.item.arrivalLocation
+                      : nextEntry.item.location
+                    : undefined;
                   const showConnector =
-                    Boolean(nextItem) &&
-                    nextItem.category !== 'flight' &&
-                    nextItem.category !== 'car' &&
+                    Boolean(nextEntry) &&
+                    nextEntry.kind === 'primary' &&
+                    nextEntry.item.category !== 'flight' &&
+                    nextEntry.item.category !== 'car' &&
+                    !(
+                      !isArrival &&
+                      timing.dayDelta !== 0 &&
+                      item.category === 'flight'
+                    ) &&
                     Boolean(fromPoint) &&
                     Boolean(toPoint);
                   const travelEst =
@@ -153,10 +222,18 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                       ? estimateTravelBetween(fromPoint, toPoint)
                       : null;
 
+                  const depCompact = formatDayHeading(item.date).compact;
+                  const arrivalSubtitle = [
+                    item.subtitle,
+                    `Departed ${depCompact}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+
                   return (
-                    <React.Fragment key={item.id}>
+                    <React.Fragment key={entry.key}>
                       <article
-                        className="agenda-row"
+                        className={`agenda-row ${isArrival ? 'agenda-row-arrival' : ''}`.trim()}
                         onClick={() => onSelectItem(item)}
                         role="button"
                         tabIndex={0}
@@ -168,20 +245,48 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         }}
                       >
                         <div className="agenda-time-col tabular">
-                          <div className="agenda-start-time">
-                            {formatTime(item.startTime, settings.timeFormat)}
-                          </div>
-                          {item.endTime && (
-                            <div className="agenda-end-time">
-                              {formatTime(item.endTime, settings.timeFormat)}
-                              {timing.nextDay ? ' +1' : ''}
-                            </div>
+                          {isArrival ? (
+                            <>
+                              <div className="agenda-start-time">
+                                {formatTime(item.endTime, settings.timeFormat)}
+                              </div>
+                              <div className="agenda-end-time">Arrives</div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="agenda-start-time">
+                                {formatTime(item.startTime, settings.timeFormat)}
+                              </div>
+                              {item.endTime && (
+                                <div className="agenda-end-time">
+                                  {formatTime(item.endTime, settings.timeFormat)}
+                                  {timing.dayDelta !== 0
+                                    ? ` ${formatDayDelta(timing.dayDelta)}`
+                                    : ''}
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
 
-                        <div className="agenda-glyph-col" title={meta.label}>
+                        <div
+                          className="agenda-glyph-col"
+                          title={isArrival ? `${meta.label} arrival` : meta.label}
+                        >
                           <span className="agenda-glyph-node">
-                            <CategoryGlyph category={item.category} size={16} />
+                            {isArrival && item.category === 'flight' ? (
+                              <PlaneLanding
+                                size={16}
+                                strokeWidth={2}
+                                style={{
+                                  color: 'var(--accent-vermilion)',
+                                  flexShrink: 0,
+                                }}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <CategoryGlyph category={item.category} size={16} />
+                            )}
                           </span>
                           {hasNext && (
                             <span className="agenda-spine-line" aria-hidden="true" />
@@ -191,7 +296,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         <div className="agenda-body">
                           <div className="agenda-title-line">
                             <h3 className="agenda-item-title">{item.title}</h3>
-                            {attachmentCount > 0 && (
+                            {isArrival && (
+                              <span className="agenda-arrival-tag">
+                                {item.category === 'flight' ? 'Landing' : 'Arrives'}
+                              </span>
+                            )}
+                            {!isArrival && attachmentCount > 0 && (
                               <span
                                 className="agenda-attachment-dot"
                                 title={`${attachmentCount} ${attachmentCount === 1 ? 'document' : 'documents'} attached`}
@@ -202,8 +312,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             )}
                           </div>
 
-                          {item.subtitle && (
-                            <div className="agenda-subtitle">{item.subtitle}</div>
+                          {(isArrival ? arrivalSubtitle : item.subtitle) && (
+                            <div className="agenda-subtitle">
+                              {isArrival ? arrivalSubtitle : item.subtitle}
+                            </div>
                           )}
 
                           {routePoint && (

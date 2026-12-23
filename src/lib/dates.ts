@@ -39,6 +39,7 @@ export function getTripDates(
 
   for (const item of items) {
     if (item.date) dateSet.add(item.date);
+    if (item.endDate) dateSet.add(item.endDate);
   }
 
   return Array.from(dateSet).sort();
@@ -228,34 +229,108 @@ function getTzShortAbbr(tz: string, isoDate: string): string {
   }
 }
 
+export function formatDayDelta(dayDelta: number): string {
+  if (!dayDelta) return '';
+  return dayDelta > 0 ? `+${dayDelta}` : `${dayDelta}`;
+}
+
+export interface TimezoneTimingResult {
+  duration: string | null;
+  tzNote?: string;
+  dayDelta: number;
+  nextDay?: boolean;
+  resolvedEndDate: string;
+}
+
 export function formatTimezoneAwareDuration(
   isoDate: string,
   startTime?: string,
   endTime?: string,
   depTz?: string,
-  arrTz?: string
-): { duration: string | null; tzNote?: string; nextDay?: boolean } {
-  if (!startTime || !endTime) return { duration: null };
+  arrTz?: string,
+  explicitEndDate?: string,
+  allowOvernightInfer = false
+): TimezoneTimingResult {
+  if (!startTime || !endTime) {
+    return {
+      duration: null,
+      dayDelta: 0,
+      resolvedEndDate: explicitEndDate || isoDate,
+    };
+  }
+
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const hasExplicit = Boolean(explicitEndDate && /^\d{4}-\d{2}-\d{2}$/.test(explicitEndDate));
+  let dayDelta = hasExplicit
+    ? Math.round(
+        (parseLocalDate(explicitEndDate!).getTime() - parseLocalDate(isoDate).getTime()) /
+          msPerDay
+      )
+    : 0;
+
+  // Same timezone or no timezone data
   if (!depTz || !arrTz || depTz === arrTz) {
-    return { duration: formatDuration(startTime, endTime) };
+    let diff = timeToMinutes(endTime) - timeToMinutes(startTime) + dayDelta * 1440;
+    if (!hasExplicit && diff <= 0) {
+      if (allowOvernightInfer) {
+        dayDelta = 1;
+        diff += 1440;
+      } else {
+        diff += 1440;
+      }
+    }
+    const hrs = Math.floor(diff / 60);
+    const mins = diff % 60;
+    const duration =
+      diff > 0 && diff <= 48 * 60
+        ? hrs === 0
+          ? `${mins}m`
+          : mins === 0
+            ? `${hrs}h`
+            : `${hrs}h ${mins}m`
+        : null;
+    const resolvedEndDate = dayDelta !== 0 ? addDays(isoDate, dayDelta) : isoDate;
+    return {
+      duration,
+      dayDelta,
+      nextDay: dayDelta > 0,
+      resolvedEndDate,
+    };
   }
 
   const depOff = getTzOffsetMinutes(depTz, isoDate, startTime);
-  const arrOff = getTzOffsetMinutes(arrTz, isoDate, endTime);
+  const arrDateProbe = hasExplicit ? explicitEndDate! : isoDate;
+  let arrOff = getTzOffsetMinutes(arrTz, arrDateProbe, endTime);
   if (depOff === null || arrOff === null) {
-    return { duration: formatDuration(startTime, endTime) };
+    return {
+      duration: formatDuration(startTime, endTime),
+      dayDelta,
+      nextDay: dayDelta > 0,
+      resolvedEndDate: dayDelta !== 0 ? addDays(isoDate, dayDelta) : isoDate,
+    };
   }
 
   const depUtcMin = timeToMinutes(startTime) - depOff;
-  const arrUtcMin = timeToMinutes(endTime) - arrOff;
-  let diff = arrUtcMin - depUtcMin;
-  let nextDay = false;
-  if (diff <= 0) {
-    diff += 24 * 60;
-    nextDay = true;
+  let arrUtcMin = timeToMinutes(endTime) - arrOff;
+  let diff = arrUtcMin - depUtcMin + dayDelta * 1440;
+
+  if (!hasExplicit && diff <= 0) {
+    dayDelta = 1;
+    const nextDate = addDays(isoDate, 1);
+    arrOff = getTzOffsetMinutes(arrTz, nextDate, endTime) ?? arrOff;
+    arrUtcMin = timeToMinutes(endTime) - arrOff;
+    diff = arrUtcMin - depUtcMin + 1440;
   }
-  if (diff <= 0 || diff > 24 * 60) {
-    return { duration: formatDuration(startTime, endTime) };
+
+  const resolvedEndDate = dayDelta !== 0 ? addDays(isoDate, dayDelta) : isoDate;
+
+  if (diff <= 0 || diff > 48 * 60) {
+    return {
+      duration: formatDuration(startTime, endTime),
+      dayDelta,
+      nextDay: dayDelta > 0,
+      resolvedEndDate,
+    };
   }
 
   const hrs = Math.floor(diff / 60);
@@ -265,7 +340,7 @@ export function formatTimezoneAwareDuration(
 
   const deltaHours = (arrOff - depOff) / 60;
   const depAbbr = getTzShortAbbr(depTz, isoDate);
-  const arrAbbr = getTzShortAbbr(arrTz, isoDate);
+  const arrAbbr = getTzShortAbbr(arrTz, resolvedEndDate);
   const sign = deltaHours > 0 ? '+' : '';
   const deltaLabel =
     deltaHours === 0
@@ -281,7 +356,13 @@ export function formatTimezoneAwareDuration(
         : `${deltaLabel} timezone`
       : undefined;
 
-  return { duration, tzNote, nextDay };
+  return {
+    duration,
+    tzNote,
+    dayDelta,
+    nextDay: dayDelta > 0,
+    resolvedEndDate,
+  };
 }
 
 export function sortItemsByTime(items: ItineraryItem[]): ItineraryItem[] {

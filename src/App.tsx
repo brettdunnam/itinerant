@@ -545,7 +545,9 @@ export const App: React.FC = () => {
         ? trip.items.map((i) => (i.id === item.id ? item : i))
         : [...trip.items, item];
       const nextStart = item.date < trip.startDate ? item.date : trip.startDate;
-      const nextEnd = item.date > trip.endDate ? item.date : trip.endDate;
+      const itemLatest =
+        item.endDate && item.endDate > item.date ? item.endDate : item.date;
+      const nextEnd = itemLatest > trip.endDate ? itemLatest : trip.endDate;
       return { ...trip, startDate: nextStart, endDate: nextEnd, items: nextItems };
     });
     setEditingItem(null);
