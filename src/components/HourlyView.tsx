@@ -197,6 +197,13 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
               ? undefined
               : item.endTime,
         });
+        if (isMultiDayStay && item.endDate) {
+          banners.push({
+            item,
+            nightNum: 1,
+            totalNights: getDaySpan(item.date, item.endDate),
+          });
+        }
       } else if (isMultiDayStay && item.endDate) {
         if (date === item.endDate) {
           const checkOutTime = item.endTime || '11:00';
@@ -351,7 +358,9 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                 Staying at {item.title}
               </span>
               <span className="agenda-stay-banner-meta tabular">
-                Night {nightNum} of {totalNights}
+                {totalNights === 1
+                  ? '1 night'
+                  : `Night ${nightNum} of ${totalNights}`}
               </span>
               <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
             </button>

@@ -116,6 +116,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               item,
               timing,
             });
+            if (isMultiDayStay && item.endDate) {
+              const totalNights = getDaySpan(item.date, item.endDate);
+              stayingBanners.push({ item, nightNum: 1, totalNights });
+            }
           } else if (isMultiDayStay && item.endDate) {
             if (date === item.endDate) {
               dayEntries.push({
@@ -219,7 +223,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                       Staying at {item.title}
                     </span>
                     <span className="agenda-stay-banner-meta tabular">
-                      Night {nightNum} of {totalNights}
+                      {totalNights === 1
+                        ? '1 night'
+                        : `Night ${nightNum} of ${totalNights}`}
                     </span>
                     <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
                   </button>
