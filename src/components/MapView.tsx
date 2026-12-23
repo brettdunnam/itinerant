@@ -47,6 +47,135 @@ const ENGLISH_TEXT_EXPR: ExpressionSpecification = [
 
 const styleCache: Partial<Record<'light' | 'dark', StyleSpecification>> = {};
 
+function parseColorToLightnessAndAlpha(
+  color: string
+): { l: number; a: number } | null {
+  const s = color.trim();
+  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    const raw = hex[1];
+    const r =
+      parseInt(raw.length === 3 ? raw[0] + raw[0] : raw.slice(0, 2), 16) / 255;
+    const g =
+      parseInt(raw.length === 3 ? raw[1] + raw[1] : raw.slice(2, 4), 16) / 255;
+    const b =
+      parseInt(raw.length === 3 ? raw[2] + raw[2] : raw.slice(4, 6), 16) / 255;
+    const l = (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
+    return { l: l * 100, a: 1 };
+  }
+  const hsl = s.match(
+    /^hsla?\(\s*[\d.]+\s*,\s*[\d.]+%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+)\s*)?\)$/i
+  );
+  if (hsl) {
+    return { l: parseFloat(hsl[1]), a: hsl[2] !== undefined ? parseFloat(hsl[2]) : 1 };
+  }
+  const rgb = s.match(
+    /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i
+  );
+  if (rgb) {
+    const r = parseFloat(rgb[1]) / 255;
+    const g = parseFloat(rgb[2]) / 255;
+    const b = parseFloat(rgb[3]) / 255;
+    const l = (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
+    return { l: l * 100, a: rgb[4] !== undefined ? parseFloat(rgb[4]) : 1 };
+  }
+  return null;
+}
+
+/**
+ * Strip cold blue saturation from Fiord colors and map into warm obsidian/graphite
+ * (hue 45°, saturation 3–4%) matching Itinerant's #131312 dark theme.
+ */
+function toWarmGraphite(value: unknown, isText = false): unknown {
+  if (typeof value === 'string') {
+    const parsed = parseColorToLightnessAndAlpha(value);
+    if (!parsed) return value;
+    // Deepen dark/midtone fills so land & roads sit in rich charcoal rather than bright slate;
+    // keep text labels crisp and legible in warm silver.
+    const mappedL = isText
+      ? Math.max(14, Math.min(84, parsed.l * 1.05))
+      : Math.max(7, Math.min(58, parsed.l * 0.56));
+    const sat = isText ? 5 : 3;
+    return parsed.a < 0.999
+      ? `hsla(45, ${sat}%, ${mappedL.toFixed(1)}%, ${parsed.a})`
+      : `hsl(45, ${sat}%, ${mappedL.toFixed(1)}%)`;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => toWarmGraphite(item, isText));
+  }
+  return value;
+}
+
+function applyObsidianDarkLayer(
+  layer: StyleSpecification['layers'][number]
+): StyleSpecification['layers'][number] {
+  const id = layer.id.toLowerCase();
+  const rawPaint =
+    'paint' in layer && layer.paint
+      ? ({ ...(layer.paint as Record<string, unknown>) } as Record<string, unknown>)
+      : null;
+
+  if (!rawPaint) return layer;
+
+  // Desaturate all color properties across every layer first
+  for (const key of Object.keys(rawPaint)) {
+    if (key.includes('color')) {
+      const isText = key === 'text-color';
+      rawPaint[key] = toWarmGraphite(rawPaint[key], isText);
+    }
+  }
+
+  // Hand-tune key cartographic anchor layers for high-contrast architectural obsidian/graphite
+  if (id === 'background') {
+    rawPaint['background-color'] = '#1b1b19';
+  } else if (id === 'water') {
+    rawPaint['fill-color'] = '#0d0d0c';
+  } else if (id === 'waterway') {
+    rawPaint['line-color'] = '#111110';
+    rawPaint['line-opacity'] = 0.9;
+  } else if (id === 'building') {
+    rawPaint['fill-color'] = '#242421';
+    rawPaint['fill-opacity'] = 0.65;
+  } else if (id === 'park' || id === 'landcover_wood') {
+    rawPaint['fill-color'] = '#1f211d';
+    rawPaint['fill-opacity'] = 0.55;
+  } else if (id === 'park_outline') {
+    rawPaint['line-color'] = '#2a2c27';
+  } else if (id === 'landuse_residential') {
+    rawPaint['fill-color'] = '#1e1e1c';
+    rawPaint['fill-opacity'] = 0.45;
+  } else if (id === 'road_area_pier' || id === 'road_pier') {
+    if ('fill-color' in rawPaint) rawPaint['fill-color'] = '#232320';
+    if ('line-color' in rawPaint) rawPaint['line-color'] = '#2c2c29';
+  } else if (id === 'highway_minor' || id === 'highway_path') {
+    rawPaint['line-color'] = '#2e2e2b';
+  } else if (id === 'highway_major_casing' || id === 'highway_motorway_casing') {
+    rawPaint['line-color'] = '#40403c';
+  } else if (id === 'highway_major_inner' || id === 'tunnel_motorway_inner') {
+    rawPaint['line-color'] = '#252522';
+  } else if (id === 'highway_major_subtle') {
+    rawPaint['line-color'] = '#343430';
+  } else if (id.startsWith('railway')) {
+    rawPaint['line-color'] = id.includes('dash') ? '#3b3b37' : '#181816';
+  } else if (id === 'highway_name_other' || id === 'water_name') {
+    rawPaint['text-color'] = '#9c9a92';
+    rawPaint['text-halo-color'] = '#141412';
+  } else if (id === 'highway_ref') {
+    rawPaint['text-color'] = '#c9c7bf';
+    rawPaint['text-halo-color'] = '#141412';
+  } else if (id.startsWith('place_')) {
+    const isMajor =
+      id.includes('city') || id.includes('town') || id.includes('country');
+    rawPaint['text-color'] = isMajor ? '#dcdad2' : '#a8a69e';
+    rawPaint['text-halo-color'] = 'rgba(18, 18, 16, 0.85)';
+  }
+
+  return {
+    ...layer,
+    paint: rawPaint,
+  } as StyleSpecification['layers'][number];
+}
+
 async function loadEnglishStyle(
   theme: 'light' | 'dark'
 ): Promise<StyleSpecification> {
@@ -60,21 +189,25 @@ async function loadEnglishStyle(
     // Remove dashed ferry lines in oceans for clean water presentation
     .filter((layer) => !layer.id.toLowerCase().includes('ferry'))
     .map((layer) => {
+      let nextLayer = layer;
       if (
-        layer.type === 'symbol' &&
-        layer.layout &&
-        'text-field' in layer.layout &&
-        !layer.id.includes('shield')
+        nextLayer.type === 'symbol' &&
+        nextLayer.layout &&
+        'text-field' in nextLayer.layout &&
+        !nextLayer.id.includes('shield')
       ) {
-        return {
-          ...layer,
+        nextLayer = {
+          ...nextLayer,
           layout: {
-            ...layer.layout,
+            ...nextLayer.layout,
             'text-field': ENGLISH_TEXT_EXPR,
           },
         };
       }
-      return layer;
+      if (theme === 'dark') {
+        nextLayer = applyObsidianDarkLayer(nextLayer);
+      }
+      return nextLayer;
     });
 
   const processed: StyleSpecification = { ...style, layers };
