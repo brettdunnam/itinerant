@@ -295,3 +295,126 @@ export function subscribeToCloudTrips(
     )
     .subscribe();
 }
+
+function generateShareToken(): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
+export function buildLiveShareUrl(token: string): string {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}?share=${encodeURIComponent(token)}`;
+}
+
+export async function getTripShareToken(
+  userId: string,
+  tripId: string
+): Promise<string | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  try {
+    const { data, error } = await supabase
+      .from('trip_shares')
+      .select('share_token')
+      .eq('user_id', userId)
+      .eq('trip_id', tripId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return (data as { share_token: string }).share_token;
+  } catch {
+    return null;
+  }
+}
+
+export async function createOrGetTripShareToken(
+  userId: string,
+  trip: Trip
+): Promise<{ token: string | null; error?: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { token: null, error: 'You are offline — connect to create a live link' };
+  }
+
+  // Ensure the trip exists in Supabase before linking trip_shares
+  const synced = await upsertCloudTrip(userId, trip);
+  if (!synced) {
+    return { token: null, error: 'Could not sync trip before sharing' };
+  }
+
+  const existing = await getTripShareToken(userId, trip.id);
+  if (existing) return { token: existing };
+
+  const token = generateShareToken();
+  const { error } = await supabase.from('trip_shares').insert({
+    share_token: token,
+    user_id: userId,
+    trip_id: trip.id,
+  });
+
+  if (error) {
+    return { token: null, error: error.message };
+  }
+  return { token };
+}
+
+export async function revokeTripShareToken(
+  userId: string,
+  tripId: string
+): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  try {
+    const { error } = await supabase
+      .from('trip_shares')
+      .delete()
+      .eq('user_id', userId)
+      .eq('trip_id', tripId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+interface SharedTripRpcRow {
+  id: string;
+  title: string;
+  destination: string;
+  start_date: string;
+  end_date: string;
+  accent: string;
+  notes: string | null;
+  items: ItineraryItem[] | null;
+  updated_at: string;
+}
+
+export async function fetchLiveSharedTrip(token: string): Promise<Trip | null> {
+  const clean = token.trim();
+  if (!clean) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_shared_trip', {
+      p_token: clean,
+    });
+    if (error || !data) return null;
+    const rows = Array.isArray(data) ? (data as SharedTripRpcRow[]) : [data as SharedTripRpcRow];
+    const row = rows[0];
+    if (!row || !row.id) return null;
+
+    const validAccents = TRIP_ACCENTS.map((a) => a.id);
+    const accent = validAccents.includes(row.accent as TripAccent)
+      ? (row.accent as TripAccent)
+      : 'vermilion';
+
+    return {
+      id: row.id,
+      title: row.title,
+      destination: row.destination || '',
+      startDate: row.start_date,
+      endDate: row.end_date,
+      accent,
+      notes: row.notes || undefined,
+      items: Array.isArray(row.items) ? row.items : [],
+      updatedAt: row.updated_at || new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}

@@ -377,6 +377,76 @@ export function formatTimezoneAwareDuration(
   };
 }
 
+export interface DestinationLocalTimeInfo {
+  placeLabel: string;
+  timeText: string;
+  diffLabel: string;
+}
+
+/**
+ * Formats the current local time in a destination timezone and returns null if
+ * the destination is currently in the exact same UTC offset as the user's device.
+ */
+export function formatDestinationLocalTime(
+  tz: string,
+  placeLabel: string,
+  timeFormat: TimeFormat,
+  now: Date = new Date()
+): DestinationLocalTimeInfo | null {
+  try {
+    const localOffsetMin = -now.getTimezoneOffset();
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+
+    const map: Record<string, number> = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = parseInt(p.value, 10);
+    }
+    const hourVal = map.hour === 24 ? 0 : map.hour;
+    const destAsUtcMs = Date.UTC(
+      map.year,
+      (map.month || 1) - 1,
+      map.day || 1,
+      hourVal || 0,
+      map.minute || 0
+    );
+    const nowUtcMin = Math.floor(now.getTime() / 60000);
+    const destOffsetMin = Math.round(destAsUtcMs / 60000 - nowUtcMin);
+    const diffMin = destOffsetMin - localOffsetMin;
+
+    // Same timezone offset as user — keep header quiet
+    if (Math.abs(diffMin) < 15) return null;
+
+    const diffHours = Math.round((diffMin / 60) * 2) / 2;
+    const sign = diffHours > 0 ? '+' : '';
+    const diffLabel = Number.isInteger(diffHours)
+      ? `${sign}${diffHours}h`
+      : `${sign}${diffHours.toFixed(1)}h`;
+
+    const timeText = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hour: timeFormat === '24h' ? '2-digit' : 'numeric',
+      minute: '2-digit',
+      hour12: timeFormat !== '24h',
+    }).format(now);
+
+    return {
+      placeLabel,
+      timeText,
+      diffLabel,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function sortItemsByTime(items: ItineraryItem[]): ItineraryItem[] {
   return [...items].sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date);

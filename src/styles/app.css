@@ -538,12 +538,12 @@ a {
     --btn-primary-hover: rgba(255, 255, 255, 0.90);
     --btn-primary-active: rgba(255, 255, 255, 0.82);
 
-    /* Crisp white single-lineweight glyphs over deep jewel tones (prevents red-on-red / green-on-green) */
-    --accent-vermilion: rgba(255, 255, 255, 0.94);
-    --accent-cobalt: rgba(255, 255, 255, 0.94);
-    --accent-ochre: rgba(255, 255, 255, 0.94);
-    --accent-pine: rgba(255, 255, 255, 0.94);
-    --accent-terracotta: rgba(255, 255, 255, 0.94);
+    /* Luminous chalk-pastel single-lineweight glyphs (WCAG AA/AAA over all 12 dark jewel tones) */
+    --accent-vermilion: #ffd0c7;
+    --accent-cobalt: #c4e4ff;
+    --accent-ochre: #ffe6a8;
+    --accent-pine: #bcefd8;
+    --accent-terracotta: #ffd4b0;
 
     /* Clean translucent white washes for Hourly timeline blocks */
     --wash-vermilion: rgba(255, 255, 255, 0.13);
@@ -1061,12 +1061,25 @@ a {
 
 .trip-status-row {
   margin-top: 8px;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-muted);
+}
+
+.trip-localtime-glance {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.trip-localtime-dot {
+  opacity: 0.45;
 }
 
 .trip-progress-track {
@@ -1431,21 +1444,108 @@ a {
   gap: 2px;
 }
 
+.agenda-swipe-wrap {
+  position: relative;
+  margin-left: -14px;
+  margin-right: -14px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.agenda-swipe-tray {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.agenda-swipe-tray-left {
+  left: 4px;
+}
+
+.agenda-swipe-tray-right {
+  right: 4px;
+}
+
+.agenda-swipe-action {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 11px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: filter 120ms ease;
+}
+
+.agenda-swipe-action:active {
+  filter: brightness(0.9);
+}
+
+.agenda-swipe-action-maps {
+  background: rgba(24, 102, 210, 0.92);
+}
+
+.agenda-swipe-action-edit {
+  background: rgba(68, 68, 70, 0.92);
+}
+
+.agenda-swipe-action-delete {
+  background: rgba(204, 42, 30, 0.94);
+}
+
 .agenda-row {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: 88px 22px 1fr;
   align-items: stretch;
   gap: 14px;
   padding: 12px 14px;
-  margin-left: -14px;
-  margin-right: -14px;
   border-radius: var(--radius-md);
   transition: background 150ms ease;
   cursor: pointer;
+  touch-action: pan-y;
+  will-change: transform;
 }
 
 .agenda-row:hover {
   background: var(--bg-hover);
+}
+
+.agenda-ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--rule-faint);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: background 140ms ease, transform 120ms ease;
+}
+
+.agenda-ticket-chip:hover {
+  background: var(--bg-active);
+}
+
+.agenda-ticket-chip:active {
+  transform: scale(0.96);
 }
 
 .agenda-time-col {
@@ -1868,6 +1968,34 @@ a {
   max-height: 100%;
   object-fit: contain;
   border-radius: var(--radius-sm);
+  background: #ffffff;
+}
+
+.doc-lightbox-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.doc-lightbox-pager button {
+  color: #ffffff;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doc-lightbox-pager button:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .doc-lightbox-frame {
@@ -2763,17 +2891,82 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   border-top: 1px solid var(--rule-faint);
 }
 
-/* Toast & Share Banner */
-.banner-bar {
-  display: flex;
+/* Floating Smoked Liquid Glass Pills — App Updates, Live Read-Only Share & Toasts */
+.floating-banner {
+  position: fixed;
+  bottom: calc(24px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 24px;
-  background: var(--ink-primary);
-  color: var(--ink-inverse);
-  font-size: 13.5px;
-  flex-wrap: wrap;
+  gap: 10px;
+  max-width: calc(100vw - 28px);
+  padding: 8px 10px 8px 16px;
+  border-radius: var(--radius-pill);
+  background: rgba(20, 20, 19, 0.88);
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 32px rgba(0, 0, 0, 0.34);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 3100;
+  animation: fadeIn 180ms ease;
+}
+
+.floating-banner-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.floating-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.floating-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
+  color: #141413;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: opacity 140ms ease, transform 120ms ease;
+}
+
+.floating-banner-cta:hover {
+  opacity: 0.9;
+}
+
+.floating-banner-cta:active {
+  transform: scale(0.96);
+}
+
+.floating-banner-dismiss {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.72);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.floating-banner-dismiss:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
 
 .toast {
@@ -2784,20 +2977,25 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   display: inline-flex;
   align-items: center;
   gap: 14px;
-  background: var(--ink-primary);
-  color: var(--ink-inverse);
+  max-width: calc(100vw - 28px);
+  background: rgba(20, 20, 19, 0.90);
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  color: #ffffff;
   padding: 10px 18px;
   border-radius: var(--radius-pill);
   font-size: 13.5px;
   font-weight: 600;
   z-index: 3200;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 10px 28px rgba(0, 0, 0, 0.34);
   animation: fadeIn 150ms ease;
   white-space: nowrap;
 }
 
 .toast-action-btn {
-  color: var(--toast-action);
+  color: #ffd0c7;
   font-size: 13.5px;
   font-weight: 700;
   padding: 2px 4px;
@@ -2994,13 +3192,14 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     position: fixed;
     top: calc(10px + var(--safe-top));
     left: 50%;
     transform: translate(-50%, -10px);
     opacity: 0;
     pointer-events: none;
-    max-width: 72vw;
+    max-width: 78vw;
     padding: 7px 16px;
     border-radius: var(--radius-pill);
     border: none;
@@ -3013,9 +3212,21 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     letter-spacing: -0.02em;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
     z-index: 1100;
     transition: opacity 200ms ease, transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .mobile-floating-title-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .mobile-floating-title-day {
+    flex-shrink: 0;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.76;
   }
 
   .mobile-floating-title.visible {
@@ -3041,12 +3252,15 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     transform: none;
   }
 
+  .agenda-swipe-wrap {
+    margin-left: -10px;
+    margin-right: -10px;
+  }
+
   .agenda-row {
     grid-template-columns: 74px 20px 1fr;
     gap: 10px;
     padding: 12px 10px;
-    margin-left: -10px;
-    margin-right: -10px;
   }
 
   .travel-connector {
@@ -3233,6 +3447,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   .field-select,
   .field-textarea {
     font-size: 16px;
+  }
+
+  .floating-banner {
+    bottom: calc(80px + var(--safe-bottom));
   }
 
   .toast {

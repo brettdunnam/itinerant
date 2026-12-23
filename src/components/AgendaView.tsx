@@ -1,17 +1,21 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Car,
   ChevronRight,
   Footprints,
+  Navigation,
   Paperclip,
+  Pencil,
   PlaneLanding,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   CATEGORY_META,
   type AppSettings,
   type ItineraryItem,
+  type LocationPoint,
 } from '../types';
 import {
   formatDayDelta,
@@ -38,10 +42,240 @@ interface AgendaViewProps {
   todayIso: string;
   items: ItineraryItem[];
   settings: AppSettings;
+  readOnly?: boolean;
   onSelectDay: (day: string | 'all') => void;
   onSelectItem: (item: ItineraryItem) => void;
+  onEditItem?: (item: ItineraryItem) => void;
+  onDeleteItem?: (itemId: string) => void;
+  onQuickPreviewAttachment?: (item: ItineraryItem) => void;
   onAddForDay: (date: string) => void;
 }
+
+const RIGHT_ACTION_WIDTH = 82;
+const LEFT_ACTION_WIDTH = 136;
+const FULL_SWIPE_MAPS = 128;
+
+interface SwipeableAgendaRowProps {
+  rowKey: string;
+  isOpen: boolean;
+  className: string;
+  routePoint?: LocationPoint;
+  mapsProvider: AppSettings['mapsProvider'];
+  canEdit: boolean;
+  onSetOpenKey: (key: string | null) => void;
+  onOpenDetail: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  children: React.ReactNode;
+}
+
+const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
+  rowKey,
+  isOpen,
+  className,
+  routePoint,
+  mapsProvider,
+  canEdit,
+  onSetOpenKey,
+  onOpenDetail,
+  onEdit,
+  onDelete,
+  children,
+}) => {
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    baseOffset: number;
+    axis: 'none' | 'h' | 'v';
+    moved: boolean;
+  } | null>(null);
+
+  // Close smoothly if another row became open
+  const effectiveOffset = dragging ? offset : isOpen ? offset : 0;
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchStartRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      baseOffset: effectiveOffset,
+      axis: 'none',
+      moved: false,
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    if (!start || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+
+    if (start.axis === 'none') {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        start.axis = 'v';
+        return;
+      }
+      start.axis = 'h';
+      setDragging(true);
+    }
+
+    if (start.axis !== 'h') return;
+    start.moved = true;
+
+    let raw = start.baseOffset + dx;
+
+    // Limit swipe directions to available actions
+    if (!routePoint && raw > 0) raw = 0;
+    if (!canEdit && raw < 0) raw = 0;
+
+    // Gentle iOS rubber-band resistance beyond action widths
+    const maxRight = routePoint ? FULL_SWIPE_MAPS + 24 : 0;
+    const maxLeft = canEdit ? LEFT_ACTION_WIDTH + 28 : 0;
+    if (raw > RIGHT_ACTION_WIDTH) {
+      raw = RIGHT_ACTION_WIDTH + (raw - RIGHT_ACTION_WIDTH) * 0.45;
+      raw = Math.min(raw, maxRight);
+    } else if (raw < -LEFT_ACTION_WIDTH) {
+      raw = -LEFT_ACTION_WIDTH + (raw + LEFT_ACTION_WIDTH) * 0.35;
+      raw = Math.max(raw, -maxLeft);
+    }
+
+    setOffset(raw);
+  };
+
+  const handleTouchEnd = () => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || start.axis !== 'h') return;
+
+    setDragging(false);
+
+    // Full right-swipe directly opens Maps like Apple Mail full-swipe
+    if (routePoint && offset >= FULL_SWIPE_MAPS - 12) {
+      setOffset(0);
+      onSetOpenKey(null);
+      openDirections(routePoint, mapsProvider);
+      return;
+    }
+
+    if (routePoint && offset >= RIGHT_ACTION_WIDTH * 0.5) {
+      setOffset(RIGHT_ACTION_WIDTH);
+      onSetOpenKey(rowKey);
+      return;
+    }
+
+    if (canEdit && offset <= -LEFT_ACTION_WIDTH * 0.42) {
+      setOffset(-LEFT_ACTION_WIDTH);
+      onSetOpenKey(rowKey);
+      return;
+    }
+
+    setOffset(0);
+    if (isOpen) onSetOpenKey(null);
+  };
+
+  const handleRowClick = () => {
+    if (Math.abs(effectiveOffset) > 4) {
+      setOffset(0);
+      onSetOpenKey(null);
+      return;
+    }
+    onOpenDetail();
+  };
+
+  return (
+    <div className="agenda-swipe-wrap">
+      {routePoint && effectiveOffset > 2 && (
+        <div
+          className="agenda-swipe-tray agenda-swipe-tray-left"
+          style={{ width: Math.max(0, effectiveOffset - 6) }}
+        >
+          <button
+            type="button"
+            className="agenda-swipe-action agenda-swipe-action-maps"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOffset(0);
+              onSetOpenKey(null);
+              openDirections(routePoint, mapsProvider);
+            }}
+          >
+            <Navigation size={15} strokeWidth={2.1} />
+            <span>Maps</span>
+          </button>
+        </div>
+      )}
+
+      {canEdit && effectiveOffset < -2 && (
+        <div
+          className="agenda-swipe-tray agenda-swipe-tray-right"
+          style={{ width: Math.max(0, Math.abs(effectiveOffset) - 6) }}
+        >
+          {onEdit && (
+            <button
+              type="button"
+              className="agenda-swipe-action agenda-swipe-action-edit"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOffset(0);
+                onSetOpenKey(null);
+                onEdit();
+              }}
+            >
+              <Pencil size={15} strokeWidth={2} />
+              <span>Edit</span>
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              className="agenda-swipe-action agenda-swipe-action-delete"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOffset(0);
+                onSetOpenKey(null);
+                onDelete();
+              }}
+            >
+              <Trash2 size={15} strokeWidth={2} />
+              <span>Delete</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      <article
+        className={className}
+        style={{
+          transform: effectiveOffset ? `translate3d(${effectiveOffset}px, 0, 0)` : undefined,
+          transition: dragging
+            ? 'none'
+            : 'transform 240ms cubic-bezier(0.25, 1, 0.5, 1), background 150ms ease',
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        onClick={handleRowClick}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleRowClick();
+          }
+        }}
+      >
+        {children}
+      </article>
+    </div>
+  );
+};
 
 interface AgendaDayEntry {
   key: string;
@@ -63,10 +297,15 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   todayIso,
   items,
   settings,
+  readOnly = false,
   onSelectDay,
   onSelectItem,
+  onEditItem,
+  onDeleteItem,
+  onQuickPreviewAttachment,
   onAddForDay,
 }) => {
+  const [openSwipeKey, setOpenSwipeKey] = useState<string | null>(null);
   const visibleDates =
     selectedDay === 'all' ? tripDates : tripDates.filter((d) => d === selectedDay);
   const canIsolate = selectedDay === 'all' && tripDates.length > 1;
@@ -165,6 +404,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
           <section
             key={date}
             id={`day-${date}`}
+            data-agenda-day={date}
+            data-day-num={dayIndex}
             className={`agenda-day-block ${isToday ? 'is-today' : ''}`}
           >
             <div className="agenda-day-header">
@@ -198,15 +439,17 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                 </div>
               )}
 
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ padding: '5px 12px', fontSize: 12.5 }}
-                onClick={() => onAddForDay(date)}
-              >
-                <Plus size={13} />
-                Add
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '5px 12px', fontSize: 12.5 }}
+                  onClick={() => onAddForDay(date)}
+                >
+                  <Plus size={13} />
+                  Add
+                </button>
+              )}
             </div>
 
             {stayingBanners.length > 0 && (
@@ -366,19 +609,19 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
                   return (
                     <React.Fragment key={entry.key}>
-                      <article
+                      <SwipeableAgendaRow
+                        rowKey={entry.key}
+                        isOpen={openSwipeKey === entry.key}
                         className={`agenda-row ${
                           isArrival || isCheckout || isDropoff ? 'agenda-row-arrival' : ''
                         }`.trim()}
-                        onClick={() => onSelectItem(item)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onSelectItem(item);
-                          }
-                        }}
+                        routePoint={routePoint}
+                        mapsProvider={settings.mapsProvider}
+                        canEdit={!readOnly && Boolean(onEditItem || onDeleteItem)}
+                        onSetOpenKey={setOpenSwipeKey}
+                        onOpenDetail={() => onSelectItem(item)}
+                        onEdit={onEditItem ? () => onEditItem(item) : undefined}
+                        onDelete={onDeleteItem ? () => onDeleteItem(item.id) : undefined}
                       >
                         <div className="agenda-time-col tabular">
                           {isArrival ? (
@@ -467,13 +710,28 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                               <span className="agenda-arrival-tag">{statusTag}</span>
                             )}
                             {kind === 'primary' && attachmentCount > 0 && (
-                              <span
-                                className="agenda-attachment-dot"
-                                title={`${attachmentCount} ${attachmentCount === 1 ? 'document' : 'documents'} attached`}
+                              <button
+                                type="button"
+                                className="agenda-ticket-chip"
+                                title={`Preview ${attachmentCount} attached ${
+                                  attachmentCount === 1 ? 'document' : 'documents'
+                                }`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (onQuickPreviewAttachment) {
+                                    onQuickPreviewAttachment(item);
+                                  } else {
+                                    onSelectItem(item);
+                                  }
+                                }}
                               >
-                                <Paperclip size={12} />
-                                {attachmentCount > 1 && <span>{attachmentCount}</span>}
-                              </span>
+                                <Paperclip size={11} />
+                                <span>
+                                  {attachmentCount === 1
+                                    ? 'Ticket'
+                                    : `${attachmentCount} docs`}
+                                </span>
+                              </button>
                             )}
                           </div>
 
@@ -499,7 +757,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             </div>
                           )}
                         </div>
-                      </article>
+                      </SwipeableAgendaRow>
 
                       {travelEst && fromPoint && toPoint && (
                         <div className="travel-connector">

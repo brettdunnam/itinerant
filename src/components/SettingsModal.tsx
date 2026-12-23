@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Copy,
   Download,
   Link2,
+  Link2Off,
   LogOut,
   Mail,
   Monitor,
@@ -28,8 +29,12 @@ import {
   parseTripsJson,
 } from '../lib/storage';
 import {
+  buildLiveShareUrl,
+  createOrGetTripShareToken,
   getForwardingAddress,
   getSharedForwardingAddress,
+  getTripShareToken,
+  revokeTripShareToken,
   supabase,
   type UserProfile,
 } from '../lib/supabase';
@@ -78,6 +83,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [liveShareToken, setLiveShareToken] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!user || !activeTrip || !isOnline) {
+      setLiveShareToken(null);
+      return;
+    }
+    getTripShareToken(user.id, activeTrip.id).then((tok) => {
+      if (active) setLiveShareToken(tok);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, activeTrip, isOnline]);
 
   const personalAddress = profile
     ? getForwardingAddress(profile.inbound_token)
@@ -141,28 +162,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const resolveShareLink = async (): Promise<{ url: string; isLive: boolean } | null> => {
+    if (!activeTrip) return null;
+    if (user && isOnline) {
+      setShareBusy(true);
+      const { token, error } = await createOrGetTripShareToken(user.id, activeTrip);
+      setShareBusy(false);
+      if (token) {
+        setLiveShareToken(token);
+        return { url: buildLiveShareUrl(token), isLive: true };
+      }
+      if (error) onToast(error);
+    }
+    return { url: createShareLink(activeTrip), isLive: false };
+  };
+
   const handleCopyShareLink = async () => {
-    if (!activeTrip) return;
-    const link = createShareLink(activeTrip);
+    const resolved = await resolveShareLink();
+    if (!resolved) return;
     try {
-      await navigator.clipboard.writeText(link);
-      onToast('Share link copied — open on another device to import');
+      await navigator.clipboard.writeText(resolved.url);
+      onToast(
+        resolved.isLive
+          ? 'Live read-only link copied — stays updated automatically'
+          : 'Snapshot link copied'
+      );
     } catch {
-      window.prompt('Copy this trip link:', link);
+      window.prompt('Copy this trip link:', resolved.url);
     }
   };
 
   const handleNativeShare = async () => {
     if (!activeTrip || !navigator.share) return;
-    const link = createShareLink(activeTrip);
+    const resolved = await resolveShareLink();
+    if (!resolved) return;
     try {
       await navigator.share({
         title: `${activeTrip.title} — Itinerant`,
-        text: `Open ${activeTrip.title} in Itinerant`,
-        url: link,
+        text: resolved.isLive
+          ? `View live itinerary for ${activeTrip.title}`
+          : `Open ${activeTrip.title} in Itinerant`,
+        url: resolved.url,
       });
     } catch {
       // User cancelled share sheet
+    }
+  };
+
+  const handleRevokeShareLink = async () => {
+    if (!user || !activeTrip) return;
+    setShareBusy(true);
+    const ok = await revokeTripShareToken(user.id, activeTrip.id);
+    setShareBusy(false);
+    if (ok) {
+      setLiveShareToken(null);
+      onToast('Live share link disabled');
+    } else {
+      onToast('Could not disable link right now');
     }
   };
 
@@ -534,15 +590,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* 3. Share & Backup */}
             <section className="form-stack" style={{ gap: 10 }}>
               <span className="field-label">Share &amp; Backup</span>
+              {activeTrip && user && (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 13,
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {liveShareToken
+                    ? 'Live read-only link is active — anyone with the link sees your latest updates automatically (tickets stay private).'
+                    : 'Create a short read-only link for family or travel companions — updates automatically when your plans change.'}
+                </p>
+              )}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {activeTrip && (
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={handleCopyShareLink}
+                    disabled={shareBusy}
+                    onClick={() => void handleCopyShareLink()}
                   >
                     <Link2 size={14} />
-                    Copy “{activeTrip.title}” Link
+                    {shareBusy
+                      ? 'Creating Link…'
+                      : user
+                        ? `Copy Live Link`
+                        : `Copy “${activeTrip.title}” Link`}
                   </button>
                 )}
 
@@ -552,12 +627,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={handleNativeShare}
+                      disabled={shareBusy}
+                      onClick={() => void handleNativeShare()}
                     >
                       <Share2 size={14} />
                       Share Trip
                     </button>
                   )}
+
+                {activeTrip && user && liveShareToken && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={shareBusy}
+                    onClick={() => void handleRevokeShareLink()}
+                  >
+                    <Link2Off size={14} />
+                    Disable Link
+                  </button>
+                )}
 
                 <button
                   type="button"

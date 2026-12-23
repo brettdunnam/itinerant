@@ -1,4 +1,4 @@
-import type { ItemCategory, ItineraryItem } from '../types';
+import type { ItemCategory, ItineraryItem, Trip } from '../types';
 
 export interface TransitHub {
   code?: string;
@@ -284,4 +284,105 @@ export function resolveItemTransitTimezones(item: ItineraryItem): {
     depTz: depHub?.tz,
     arrTz: arrHub?.tz,
   };
+}
+
+const REGION_TIMEZONES: Array<{ keywords: string[]; tz: string; label: string }> = [
+  { keywords: ['london', 'england', 'scotland', 'edinburgh', 'uk', 'united kingdom', 'britain'], tz: 'Europe/London', label: 'London' },
+  { keywords: ['zurich', 'zürich', 'geneva', 'basel', 'vals', 'switzerland', 'swiss', 'alps'], tz: 'Europe/Zurich', label: 'Zurich' },
+  { keywords: ['paris', 'lyon', 'nice', 'marseille', 'france'], tz: 'Europe/Paris', label: 'Paris' },
+  { keywords: ['rome', 'milan', 'venice', 'florence', 'naples', 'amalfi', 'italy'], tz: 'Europe/Rome', label: 'Italy' },
+  { keywords: ['madrid', 'barcelona', 'seville', 'spain'], tz: 'Europe/Madrid', label: 'Spain' },
+  { keywords: ['lisbon', 'porto', 'portugal'], tz: 'Europe/Lisbon', label: 'Lisbon' },
+  { keywords: ['amsterdam', 'rotterdam', 'netherlands'], tz: 'Europe/Amsterdam', label: 'Amsterdam' },
+  { keywords: ['berlin', 'munich', 'frankfurt', 'hamburg', 'germany'], tz: 'Europe/Berlin', label: 'Germany' },
+  { keywords: ['vienna', 'salzburg', 'austria'], tz: 'Europe/Vienna', label: 'Vienna' },
+  { keywords: ['prague', 'czech'], tz: 'Europe/Prague', label: 'Prague' },
+  { keywords: ['copenhagen', 'denmark'], tz: 'Europe/Copenhagen', label: 'Copenhagen' },
+  { keywords: ['stockholm', 'sweden'], tz: 'Europe/Stockholm', label: 'Stockholm' },
+  { keywords: ['oslo', 'norway'], tz: 'Europe/Oslo', label: 'Oslo' },
+  { keywords: ['reykjavik', 'iceland'], tz: 'Atlantic/Reykjavik', label: 'Iceland' },
+  { keywords: ['dublin', 'ireland'], tz: 'Europe/Dublin', label: 'Dublin' },
+  { keywords: ['athens', 'santorini', 'greece'], tz: 'Europe/Athens', label: 'Athens' },
+  { keywords: ['istanbul', 'turkey'], tz: 'Europe/Istanbul', label: 'Istanbul' },
+  { keywords: ['tokyo', 'kyoto', 'osaka', 'hakone', 'japan'], tz: 'Asia/Tokyo', label: 'Tokyo' },
+  { keywords: ['seoul', 'busan', 'korea'], tz: 'Asia/Seoul', label: 'Seoul' },
+  { keywords: ['hong kong'], tz: 'Asia/Hong_Kong', label: 'Hong Kong' },
+  { keywords: ['taipei', 'taiwan'], tz: 'Asia/Taipei', label: 'Taipei' },
+  { keywords: ['singapore'], tz: 'Asia/Singapore', label: 'Singapore' },
+  { keywords: ['bangkok', 'chiang mai', 'phuket', 'thailand'], tz: 'Asia/Bangkok', label: 'Bangkok' },
+  { keywords: ['dubai', 'abu dhabi', 'uae'], tz: 'Asia/Dubai', label: 'Dubai' },
+  { keywords: ['sydney', 'melbourne', 'australia'], tz: 'Australia/Sydney', label: 'Sydney' },
+  { keywords: ['auckland', 'queenstown', 'new zealand'], tz: 'Pacific/Auckland', label: 'Auckland' },
+  { keywords: ['honolulu', 'maui', 'kauai', 'oahu', 'hawaii'], tz: 'Pacific/Honolulu', label: 'Hawaii' },
+  { keywords: ['anchorage', 'alaska'], tz: 'America/Anchorage', label: 'Alaska' },
+  { keywords: ['new york', 'nyc', 'brooklyn', 'manhattan', 'boston', 'miami', 'orlando', 'atlanta', 'washington', 'philadelphia', 'charlotte', 'toronto', 'montreal'], tz: 'America/New_York', label: 'Eastern' },
+  { keywords: ['chicago', 'wisconsin', 'milwaukee', 'madison', 'minneapolis', 'dallas', 'austin', 'houston', 'nashville', 'new orleans', 'st. louis'], tz: 'America/Chicago', label: 'Central' },
+  { keywords: ['denver', 'colorado', 'salt lake', 'utah', 'boise', 'calgary', 'montana', 'wyoming'], tz: 'America/Denver', label: 'Mountain' },
+  { keywords: ['phoenix', 'scottsdale', 'sedona', 'arizona'], tz: 'America/Phoenix', label: 'Arizona' },
+  { keywords: ['portland', 'seattle', 'san francisco', 'los angeles', 'san diego', 'las vegas', 'vancouver', 'california', 'oregon'], tz: 'America/Los_Angeles', label: 'Pacific' },
+  { keywords: ['mexico city', 'cdmx', 'oaxaca'], tz: 'America/Mexico_City', label: 'Mexico City' },
+  { keywords: ['cancun', 'cancún', 'tulum'], tz: 'America/Cancun', label: 'Cancún' },
+];
+
+export function resolveTripDestinationTimezone(trip: Trip): {
+  tz: string;
+  placeLabel: string;
+} | null {
+  const candidates = [trip.destination, trip.title].filter(Boolean);
+
+  for (const raw of candidates) {
+    const lower = raw.toLowerCase();
+    // Pick the earliest matching destination mention in the string (e.g. "London & Zurich" → London)
+    let bestMatch: { pos: number; tz: string; label: string } | null = null;
+    for (const entry of REGION_TIMEZONES) {
+      for (const kw of entry.keywords) {
+        const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+        const m = re.exec(lower);
+        if (m && (bestMatch === null || m.index < bestMatch.pos)) {
+          bestMatch = { pos: m.index, tz: entry.tz, label: entry.label };
+        }
+      }
+    }
+    if (bestMatch) {
+      return { tz: bestMatch.tz, placeLabel: bestMatch.label };
+    }
+
+    // Fallback to airport/rail hub city names
+    const hub = [...AIRPORTS, ...RAIL_AND_BUS_HUBS].find(
+      (h) => h.tz && (lower.includes(h.city.toLowerCase()) || lower.includes(h.country.toLowerCase()))
+    );
+    if (hub?.tz) {
+      return { tz: hub.tz, placeLabel: hub.city };
+    }
+  }
+
+  // Fallback: inspect the arrival hub of the trip's first outbound flight/train
+  for (const item of trip.items) {
+    if (item.category === 'flight' || item.category === 'train') {
+      const arrHub =
+        matchHubFromText(item.arrivalLocation?.name, item.category === 'flight') ||
+        matchHubFromText(item.arrivalLocation?.address, item.category === 'flight');
+      if (arrHub?.tz) {
+        return { tz: arrHub.tz, placeLabel: arrHub.city };
+      }
+      const route = item.title.match(/\b[A-Z]{3}\s*(?:→|->|to)\s*([A-Z]{3})\b/);
+      if (route?.[1]) {
+        const hit = findAirportByCode(route[1]);
+        if (hit?.tz) return { tz: hit.tz, placeLabel: hit.city };
+      }
+    }
+  }
+
+  // Fallback: inspect hotel / stay addresses
+  for (const item of trip.items) {
+    const addr = `${item.location?.name || ''} ${item.location?.address || ''}`.toLowerCase();
+    if (!addr.trim()) continue;
+    for (const entry of REGION_TIMEZONES) {
+      if (entry.keywords.some((kw) => new RegExp(`\\b${kw}\\b`, 'i').test(addr))) {
+        return { tz: entry.tz, placeLabel: entry.label };
+      }
+    }
+  }
+
+  return null;
 }

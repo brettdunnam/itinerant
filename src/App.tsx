@@ -50,10 +50,12 @@ interface BeforeInstallPromptEvent extends Event {
 import {
   createId,
   formatDateRange,
+  formatDestinationLocalTime,
   getTripDates,
   getTripStatus,
   toIsoDate,
 } from './lib/dates';
+import { resolveTripDestinationTimezone } from './data/transitHubs';
 import { geocodeBatch, isIOSDevice } from './lib/maps';
 import {
   clearShareHash,
@@ -69,6 +71,7 @@ import {
 import {
   deleteCloudTrip,
   ensureUserProfile,
+  fetchLiveSharedTrip,
   getForwardingAddress,
   subscribeToCloudTrips,
   supabase,
@@ -79,6 +82,7 @@ import {
 import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { DayJumpMenu } from './components/DayJumpMenu';
+import { DocumentLightbox } from './components/DocumentLightbox';
 import { HourlyView } from './components/HourlyView';
 import { ItemModal } from './components/ItemModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
@@ -199,8 +203,19 @@ export const App: React.FC = () => {
   const tripsRef = useRef<Trip[]>(trips);
   tripsRef.current = trips;
 
-  // Incoming shared trip via URL hash
+  // Incoming shared trip via URL hash or live ?share= token
   const [incomingSharedTrip, setIncomingSharedTrip] = useState<Trip | null>(null);
+  const [liveShareToken, setLiveShareToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('share');
+  });
+  const [liveSharedTrip, setLiveSharedTrip] = useState<Trip | null>(null);
+  const [quickPreviewAttachments, setQuickPreviewAttachments] = useState<
+    ItemAttachment[] | null
+  >(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [scrolledDayNum, setScrolledDayNum] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [toast, setToast] = useState<{
     message: string;
     actionLabel?: string;
@@ -432,6 +447,18 @@ export const App: React.FC = () => {
       return;
     }
 
+    if (liveShareToken) {
+      const fresh = await fetchLiveSharedTrip(liveShareToken);
+      setRefreshing(false);
+      if (fresh) {
+        setLiveSharedTrip(fresh);
+        showToast('Live itinerary updated');
+      } else {
+        showToast('This shared link is no longer active');
+      }
+      return;
+    }
+
     if (user) {
       await pullCloudTrips(user.id);
       setRefreshing(false);
@@ -439,7 +466,7 @@ export const App: React.FC = () => {
     } else {
       window.location.reload();
     }
-  }, [refreshing, user, pullCloudTrips]);
+  }, [refreshing, user, pullCloudTrips, liveShareToken]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     const el = scrollContainerRef.current;
@@ -490,6 +517,35 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', checkHash);
   }, []);
 
+  // Load live read-only shared trip when ?share=<token> is present
+  useEffect(() => {
+    if (!liveShareToken) {
+      setLiveSharedTrip(null);
+      return;
+    }
+    let active = true;
+    fetchLiveSharedTrip(liveShareToken).then((trip) => {
+      if (!active) return;
+      if (trip) {
+        setLiveSharedTrip(trip);
+      } else {
+        setLiveSharedTrip(null);
+        setLiveShareToken(null);
+        window.history.replaceState(null, '', window.location.pathname);
+        showToast('Shared trip link was not found or has been disabled');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [liveShareToken]);
+
+  // Refresh destination local time clock every minute
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const showToast = useCallback(
     (msg: string, action?: { label: string; onAction: () => void }) => {
       if (toastTimerRef.current) {
@@ -516,13 +572,56 @@ export const App: React.FC = () => {
     [trips, todayIso]
   );
 
-  const activeTrip = useMemo(
+  const ownActiveTrip = useMemo(
     () =>
       trips.find((t) => t.id === activeTripId) ||
       groupedTrips.ordered[0] ||
       null,
     [trips, activeTripId, groupedTrips]
   );
+
+  const isReadOnlyShare = Boolean(liveSharedTrip);
+  const activeTrip = liveSharedTrip || ownActiveTrip;
+
+  const destinationLocalTime = useMemo(() => {
+    if (!activeTrip) return null;
+    const resolved = resolveTripDestinationTimezone(activeTrip);
+    if (!resolved) return null;
+    return formatDestinationLocalTime(
+      resolved.tz,
+      resolved.placeLabel,
+      settings.timeFormat,
+      nowTick
+    );
+  }, [activeTrip, settings.timeFormat, nowTick]);
+
+  const clearLiveShareUrl = () => {
+    const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+    window.history.replaceState(null, '', cleanUrl);
+    setLiveShareToken(null);
+    setLiveSharedTrip(null);
+  };
+
+  const handleSelectOwnTrip = (tripId: string) => {
+    if (liveShareToken) clearLiveShareUrl();
+    setActiveTripId(tripId);
+    setSelectedDay('all');
+    setMobileDrawerOpen(false);
+  };
+
+  const handleSaveLiveShareCopy = () => {
+    if (!liveSharedTrip) return;
+    const copy: Trip = {
+      ...liveSharedTrip,
+      id: createId('trip'),
+      updatedAt: new Date().toISOString(),
+    };
+    setTrips((prev) => [...prev, copy]);
+    setActiveTripId(copy.id);
+    if (user) void upsertCloudTrip(user.id, copy);
+    clearLiveShareUrl();
+    showToast(`Saved copy of “${copy.title}”`);
+  };
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -569,14 +668,30 @@ export const App: React.FC = () => {
     return getTripDates(activeTrip.startDate, activeTrip.endDate, activeTrip.items);
   }, [activeTrip]);
 
-  // Reset scroll-linked mobile topbar title when switching trips or views
+  // Reset scroll-linked mobile topbar title & day context when switching trips or views
   useEffect(() => {
     setHeroTitleHidden(viewMode === 'map');
-  }, [activeTripId, viewMode]);
+    setScrolledDayNum(null);
+  }, [activeTripId, viewMode, selectedDay, liveShareToken]);
 
   const handleWorkspaceScroll = (e: React.UIEvent<HTMLElement>) => {
-    const hidden = e.currentTarget.scrollTop > 56;
+    const container = e.currentTarget;
+    const hidden = container.scrollTop > 56;
     setHeroTitleHidden((prev) => (prev === hidden ? prev : hidden));
+
+    if (viewMode === 'agenda' && selectedDay === 'all' && tripDates.length > 1) {
+      const sections = container.querySelectorAll<HTMLElement>('[data-day-num]');
+      let currentDay: number | null = null;
+      for (const sec of sections) {
+        if (sec.getBoundingClientRect().top <= 120) {
+          const num = parseInt(sec.dataset.dayNum || '', 10);
+          if (!Number.isNaN(num)) currentDay = num;
+        } else {
+          break;
+        }
+      }
+      setScrolledDayNum((prev) => (prev === currentDay ? prev : currentDay));
+    }
   };
 
   // Ensure selectedDay stays valid when switching trips
@@ -975,7 +1090,8 @@ export const App: React.FC = () => {
       creatingItemDefaults ||
       importOpen ||
       tripModalState.open ||
-      settingsModal.open
+      settingsModal.open ||
+      quickPreviewAttachments
   );
 
   // Lock background scroll & keyboard interaction while any modal or mobile Trips sheet is open
@@ -994,6 +1110,7 @@ export const App: React.FC = () => {
         setImportOpen(false);
         setTripModalState({ open: false });
         setSettingsModal({ open: false });
+        setQuickPreviewAttachments(null);
         setMobileDrawerOpen(false);
       }
     };
@@ -1101,17 +1218,13 @@ export const App: React.FC = () => {
                 </span>
               </div>
               {groupedTrips.active.map((trip) => {
-                const isActive = activeTrip?.id === trip.id;
+                const isActive = !isReadOnlyShare && activeTrip?.id === trip.id;
                 return (
                   <button
                     key={trip.id}
                     type="button"
                     className={`trip-nav-item ${isActive ? 'active' : ''}`}
-                    onClick={() => {
-                      setActiveTripId(trip.id);
-                      setSelectedDay('all');
-                      setMobileDrawerOpen(false);
-                    }}
+                    onClick={() => handleSelectOwnTrip(trip.id)}
                   >
                     <span
                       className="trip-accent-dot"
@@ -1150,17 +1263,13 @@ export const App: React.FC = () => {
               </button>
               {!upcomingCollapsed &&
                 groupedTrips.upcoming.map((trip) => {
-                  const isActive = activeTrip?.id === trip.id;
+                  const isActive = !isReadOnlyShare && activeTrip?.id === trip.id;
                   return (
                     <button
                       key={trip.id}
                       type="button"
                       className={`trip-nav-item ${isActive ? 'active' : ''}`}
-                      onClick={() => {
-                        setActiveTripId(trip.id);
-                        setSelectedDay('all');
-                        setMobileDrawerOpen(false);
-                      }}
+                      onClick={() => handleSelectOwnTrip(trip.id)}
                     >
                       <span
                         className="trip-accent-dot"
@@ -1199,17 +1308,13 @@ export const App: React.FC = () => {
               </button>
               {!pastCollapsed &&
                 groupedTrips.past.map((trip) => {
-                  const isActive = activeTrip?.id === trip.id;
+                  const isActive = !isReadOnlyShare && activeTrip?.id === trip.id;
                   return (
                     <button
                       key={trip.id}
                       type="button"
                       className={`trip-nav-item ${isActive ? 'active' : ''}`}
-                      onClick={() => {
-                        setActiveTripId(trip.id);
-                        setSelectedDay('all');
-                        setMobileDrawerOpen(false);
-                      }}
+                      onClick={() => handleSelectOwnTrip(trip.id)}
                     >
                       <span
                         className="trip-accent-dot"
@@ -1318,9 +1423,7 @@ export const App: React.FC = () => {
 
       {/* Main Workspace */}
       <div
-        className={`main-area ${
-          updateReady || incomingSharedTrip ? 'has-banner' : ''
-        } ${isFullBleedActive ? 'trip-themed' : ''}`.trim()}
+        className={`main-area ${isFullBleedActive ? 'trip-themed' : ''}`.trim()}
         style={
           isFullBleedActive && activePalette
             ? ({
@@ -1332,66 +1435,6 @@ export const App: React.FC = () => {
         aria-hidden={anyModalOpen || mobileDrawerOpen || undefined}
         inert={anyModalOpen || mobileDrawerOpen || undefined}
       >
-        {/* New App Version Ready Banner */}
-        {updateReady && (
-          <div className="banner-bar">
-            <span>A newer version of Itinerant is ready.</span>
-            <button
-              type="button"
-              className="btn"
-              style={{
-                background: 'var(--bg-canvas)',
-                color: 'var(--ink-primary)',
-                padding: '6px 12px',
-                fontSize: 12.5,
-              }}
-              onClick={() => window.location.reload()}
-            >
-              Reload Now
-            </button>
-          </div>
-        )}
-
-        {/* Shared Trip Banner */}
-        {incomingSharedTrip && (
-          <div className="banner-bar">
-            <span>
-              Shared trip ready: <strong>{incomingSharedTrip.title}</strong> (
-              {incomingSharedTrip.items.length} stops)
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn"
-                style={{
-                  background: 'var(--bg-canvas)',
-                  color: 'var(--ink-primary)',
-                  padding: '6px 12px',
-                  fontSize: 12.5,
-                }}
-                onClick={() => handleAcceptSharedTrip('merge')}
-              >
-                Save to Itinerant
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{
-                  color: 'var(--ink-inverse)',
-                  opacity: 0.8,
-                  padding: '6px 10px',
-                  fontSize: 12.5,
-                }}
-                onClick={() => {
-                  setIncomingSharedTrip(null);
-                  clearShareHash();
-                }}
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Desktop Single-Row Floating Liquid Glass Toolbar (Left · Center · Right, uniform 38px height) */}
         <header className="topbar">
@@ -1510,22 +1553,37 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule (Liquid Glass) */}
-        {activeTrip && viewMode !== 'map' && (
-          <button
-            type="button"
-            className={`mobile-floating-title ${heroTitleHidden ? 'visible' : ''}`}
-            style={{
-              color: isFullBleedActive
-                ? '#FFFFFF'
-                : getAccentCssVar(activeTrip.accent),
-            }}
-            onClick={() => setMobileDrawerOpen(true)}
-            aria-label={`Switch trips (${activeTrip.title})`}
-          >
-            {activeTrip.title}
-          </button>
-        )}
+        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule with Scroll-Aware Day Context */}
+        {activeTrip && viewMode !== 'map' && (() => {
+          const floatingDayNum =
+            viewMode === 'hours'
+              ? Math.max(1, tripDates.indexOf(hourlyDate) + 1)
+              : selectedDay !== 'all'
+                ? Math.max(1, tripDates.indexOf(selectedDay) + 1)
+                : scrolledDayNum;
+          return (
+            <button
+              type="button"
+              className={`mobile-floating-title ${heroTitleHidden ? 'visible' : ''}`}
+              style={{
+                color: isFullBleedActive
+                  ? '#FFFFFF'
+                  : getAccentCssVar(activeTrip.accent),
+              }}
+              onClick={() =>
+                scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+              }
+              aria-label={`Scroll to top of ${activeTrip.title}`}
+            >
+              <span className="mobile-floating-title-name">{activeTrip.title}</span>
+              {floatingDayNum && tripDates.length > 1 && (
+                <span className="mobile-floating-title-day tabular">
+                  · Day {floatingDayNum}
+                </span>
+              )}
+            </button>
+          );
+        })()}
 
         {/* Workspace Content */}
         {!activeTrip ? (
@@ -1786,17 +1844,19 @@ export const App: React.FC = () => {
                     >
                       {activeTrip.title}
                     </h1>
-                    <button
-                      type="button"
-                      className="icon-btn trip-edit-btn"
-                      aria-label="Edit trip"
-                      title="Edit trip"
-                      onClick={() =>
-                        setTripModalState({ open: true, trip: activeTrip })
-                      }
-                    >
-                      <Pencil size={15} />
-                    </button>
+                    {!isReadOnlyShare && (
+                      <button
+                        type="button"
+                        className="icon-btn trip-edit-btn"
+                        aria-label="Edit trip"
+                        title="Edit trip"
+                        onClick={() =>
+                          setTripModalState({ open: true, trip: activeTrip })
+                        }
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
                   </div>
 
                   {/* Mobile-only dedicated Settings & Account button (separated cleanly from Trips sheet) */}
@@ -1848,6 +1908,24 @@ export const App: React.FC = () => {
                         </span>
                       )}
                       <span>{status.label}</span>
+                      {destinationLocalTime && (
+                        <>
+                          <span className="trip-localtime-dot" aria-hidden="true">
+                            ·
+                          </span>
+                          <span
+                            className="trip-localtime-glance tabular"
+                            title={`Current local time in ${destinationLocalTime.placeLabel}`}
+                          >
+                            <Clock size={12} strokeWidth={2} />
+                            <span>
+                              {destinationLocalTime.placeLabel}{' '}
+                              {destinationLocalTime.timeText} (
+                              {destinationLocalTime.diffLabel})
+                            </span>
+                          </span>
+                        </>
+                      )}
                     </div>
                   );
                 })()}
@@ -1878,8 +1956,16 @@ export const App: React.FC = () => {
                   todayIso={todayIso}
                   items={activeTrip.items}
                   settings={settings}
+                  readOnly={isReadOnlyShare}
                   onSelectDay={handleSelectDay}
                   onSelectItem={setViewingItem}
+                  onEditItem={isReadOnlyShare ? undefined : setEditingItem}
+                  onDeleteItem={isReadOnlyShare ? undefined : handleDeleteItem}
+                  onQuickPreviewAttachment={(item) => {
+                    if (item.attachments && item.attachments.length > 0) {
+                      setQuickPreviewAttachments(item.attachments);
+                    }
+                  }}
                   onAddForDay={(date) =>
                     setCreatingItemDefaults({ date, startTime: '10:00' })
                   }
@@ -1907,8 +1993,8 @@ export const App: React.FC = () => {
           </main>
         )}
 
-        {/* Desktop Floating Circular "+" Button (over open map space on Map view, bottom-right on Agenda/Hours) */}
-        {activeTrip && (
+        {/* Desktop Floating Circular "+" Button (hidden in live read-only share mode) */}
+        {activeTrip && !isReadOnlyShare && (
           <button
             type="button"
             className={`desktop-fab ${
@@ -1992,17 +2078,19 @@ export const App: React.FC = () => {
             </button>
           </nav>
 
-          <button
-            type="button"
-            className="mobile-fab"
-            aria-label="Add to itinerary"
-            onClick={() => {
-              setMobileDrawerOpen(false);
-              setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
-            }}
-          >
-            <Plus size={22} strokeWidth={2.3} />
-          </button>
+          {!isReadOnlyShare && (
+            <button
+              type="button"
+              className="mobile-fab"
+              aria-label="Add to itinerary"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
+              }}
+            >
+              <Plus size={22} strokeWidth={2.3} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -2013,6 +2101,7 @@ export const App: React.FC = () => {
           tripId={activeTrip.id}
           userId={user?.id}
           settings={settings}
+          readOnly={isReadOnlyShare}
           onEdit={(item) => {
             setViewingItem(null);
             setEditingItem(item);
@@ -2021,6 +2110,15 @@ export const App: React.FC = () => {
           onCopyCode={handleCopyCode}
           onToast={(msg) => showToast(msg)}
           onClose={() => setViewingItem(null)}
+        />
+      )}
+
+      {/* 1-Tap Quick Ticket / Document Preview Lightbox from Agenda */}
+      {quickPreviewAttachments && quickPreviewAttachments.length > 0 && (
+        <DocumentLightbox
+          attachments={quickPreviewAttachments}
+          onToast={(msg) => showToast(msg)}
+          onClose={() => setQuickPreviewAttachments(null)}
         />
       )}
 
@@ -2078,7 +2176,7 @@ export const App: React.FC = () => {
           isOnline={isOnline}
           syncing={syncing}
           initialAuthMode={settingsModal.authMode}
-          activeTrip={activeTrip}
+          activeTrip={isReadOnlyShare ? null : activeTrip}
           allTrips={trips}
           settings={settings}
           isStandalone={isStandalone}
@@ -2098,6 +2196,82 @@ export const App: React.FC = () => {
           onToast={showToast}
           onClose={() => setSettingsModal({ open: false })}
         />
+      )}
+
+      {/* Floating Smoked Liquid Glass Pills — Live Read-Only Share, Snapshot Share & App Update */}
+      {!toast && liveSharedTrip && (
+        <div className="floating-banner" role="status">
+          <span className="floating-banner-text">Live itinerary · Read-only</span>
+          <div className="floating-banner-actions">
+            <button
+              type="button"
+              className="floating-banner-cta"
+              onClick={handleSaveLiveShareCopy}
+            >
+              Save Copy
+            </button>
+            <button
+              type="button"
+              className="floating-banner-dismiss"
+              aria-label="Exit shared itinerary"
+              title="Exit"
+              onClick={clearLiveShareUrl}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!toast && !liveSharedTrip && incomingSharedTrip && (
+        <div className="floating-banner" role="status">
+          <span className="floating-banner-text">
+            Shared: <strong>{incomingSharedTrip.title}</strong>
+          </span>
+          <div className="floating-banner-actions">
+            <button
+              type="button"
+              className="floating-banner-cta"
+              onClick={() => handleAcceptSharedTrip('merge')}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className="floating-banner-dismiss"
+              aria-label="Dismiss shared trip"
+              onClick={() => {
+                setIncomingSharedTrip(null);
+                clearShareHash();
+              }}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!toast && !liveSharedTrip && !incomingSharedTrip && updateReady && !updateDismissed && (
+        <div className="floating-banner" role="status">
+          <span className="floating-banner-text">Update ready</span>
+          <div className="floating-banner-actions">
+            <button
+              type="button"
+              className="floating-banner-cta"
+              onClick={() => window.location.reload()}
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              className="floating-banner-dismiss"
+              aria-label="Dismiss update notice"
+              onClick={() => setUpdateDismissed(true)}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
       )}
 
       {toast && (

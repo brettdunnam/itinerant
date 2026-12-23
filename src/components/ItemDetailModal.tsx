@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Copy,
-  Download,
   FileText,
   Image as ImageIcon,
   Paperclip,
@@ -33,16 +32,17 @@ import {
   deleteItemAttachment,
   formatFileSize,
   getCachedAttachmentIds,
-  loadAttachmentBlob,
   saveItemAttachment,
 } from '../lib/attachments';
 import { CategoryGlyph, isTravelCategory } from './GeometricMark';
+import { DocumentLightbox } from './DocumentLightbox';
 
 interface ItemDetailModalProps {
   item: ItineraryItem;
   tripId: string;
   userId?: string;
   settings: AppSettings;
+  readOnly?: boolean;
   onEdit: (item: ItineraryItem) => void;
   onUpdateAttachments: (itemId: string, attachments: ItemAttachment[]) => void;
   onCopyCode: (code: string) => void;
@@ -55,6 +55,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   tripId,
   userId,
   settings,
+  readOnly = false,
   onEdit,
   onUpdateAttachments,
   onCopyCode,
@@ -63,13 +64,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [openingId, setOpeningId] = useState<string | null>(null);
   const [cachedIds, setCachedIds] = useState<Set<string>>(new Set());
-  const [previewDoc, setPreviewDoc] = useState<{
-    name: string;
-    mimeType: string;
-    url: string;
-  } | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   const attachments = item.attachments || [];
 
@@ -87,12 +83,6 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       active = false;
     };
   }, [attachments]);
-
-  useEffect(() => {
-    return () => {
-      if (previewDoc?.url) URL.revokeObjectURL(previewDoc.url);
-    };
-  }, [previewDoc]);
 
   const meta = CATEGORY_META[item.category];
   const heading = formatDayHeading(item.date);
@@ -162,33 +152,6 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     );
   };
 
-  const handleOpenAttachment = async (att: ItemAttachment) => {
-    if (openingId) return;
-    setOpeningId(att.id);
-    const blob = await loadAttachmentBlob(att);
-    setOpeningId(null);
-
-    if (!blob) {
-      onToast('Document unavailable offline — connect once to sync it');
-      return;
-    }
-
-    setCachedIds((prev) => new Set(prev).add(att.id));
-    const url = URL.createObjectURL(blob);
-
-    if (att.mimeType.startsWith('image/')) {
-      setPreviewDoc({ name: att.name, mimeType: att.mimeType, url });
-    } else {
-      // Open PDF in native viewer / new tab (works cleanly on iOS & desktop)
-      const opened = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!opened) {
-        setPreviewDoc({ name: att.name, mimeType: att.mimeType, url });
-      } else {
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      }
-    }
-  };
-
   const handleRemoveAttachment = async (att: ItemAttachment) => {
     await deleteItemAttachment(att);
     const next = attachments.filter((a) => a.id !== att.id);
@@ -230,15 +193,17 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => onEdit(item)}
-              aria-label="Edit item"
-              title="Edit"
-            >
-              <Pencil size={17} />
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => onEdit(item)}
+                aria-label="Edit item"
+                title="Edit"
+              >
+                <Pencil size={17} />
+              </button>
+            )}
             <button
               type="button"
               className="icon-btn icon-btn-subtle"
@@ -515,142 +480,111 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             )}
 
             {/* Offline Ticket & Document Vault */}
-            <div className="detail-item">
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                }}
-              >
-                <span className="field-label">Tickets &amp; Documents</span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,image/heif"
-                  style={{ display: 'none' }}
-                  onChange={handleAttachFile}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ padding: '5px 10px', fontSize: 12.5 }}
-                  disabled={uploading}
-                  onClick={() => fileInputRef.current?.click()}
+            {(!readOnly || attachments.length > 0) && (
+              <div className="detail-item">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
                 >
-                  <Paperclip size={13} />
-                  <span>{uploading ? 'Saving…' : 'Attach Ticket / PDF'}</span>
-                </button>
-              </div>
-
-              {attachments.length > 0 && (
-                <div className="vault-list">
-                  {attachments.map((att) => {
-                    const isImage = att.mimeType.startsWith('image/');
-                    const isCached = cachedIds.has(att.id);
-                    return (
-                      <div key={att.id} className="vault-row">
-                        <button
-                          type="button"
-                          className="vault-open-btn"
-                          onClick={() => void handleOpenAttachment(att)}
-                          disabled={openingId === att.id}
-                        >
-                          <span className="vault-icon">
-                            {isImage ? <ImageIcon size={16} /> : <FileText size={16} />}
-                          </span>
-                          <span className="vault-meta">
-                            <span className="vault-name">{att.name}</span>
-                            <span className="vault-sub tabular">
-                              {openingId === att.id
-                                ? 'Opening…'
-                                : `${formatFileSize(att.size)}${
-                                    isCached ? ' · Offline ready' : ' · Cloud'
-                                  }`}
-                            </span>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label={`Remove ${att.name}`}
-                          onClick={() => void handleRemoveAttachment(att)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    );
-                  })}
+                  <span className="field-label">Tickets &amp; Documents</span>
+                  {!readOnly && (
+                    <>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,image/heif"
+                        style={{ display: 'none' }}
+                        onChange={handleAttachFile}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '5px 10px', fontSize: 12.5 }}
+                        disabled={uploading}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Paperclip size={13} />
+                        <span>{uploading ? 'Saving…' : 'Attach Ticket / PDF'}</span>
+                      </button>
+                    </>
+                  )}
                 </div>
-              )}
-            </div>
+
+                {attachments.length > 0 && (
+                  <div className="vault-list">
+                    {attachments.map((att, attIdx) => {
+                      const isImage = att.mimeType.startsWith('image/');
+                      const isCached = cachedIds.has(att.id);
+                      return (
+                        <div key={att.id} className="vault-row">
+                          <button
+                            type="button"
+                            className="vault-open-btn"
+                            onClick={() => setPreviewIndex(attIdx)}
+                          >
+                            <span className="vault-icon">
+                              {isImage ? <ImageIcon size={16} /> : <FileText size={16} />}
+                            </span>
+                            <span className="vault-meta">
+                              <span className="vault-name">{att.name}</span>
+                              <span className="vault-sub tabular">
+                                {`${formatFileSize(att.size)}${
+                                  isCached ? ' · Offline ready' : ' · Cloud'
+                                }`}
+                              </span>
+                            </span>
+                          </button>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label={`Remove ${att.name}`}
+                              onClick={() => void handleRemoveAttachment(att)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="sheet-footer">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => onEdit(item)}
-          >
-            <Pencil size={14} />
-            Edit
-          </button>
+          {!readOnly ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onEdit(item)}
+            >
+              <Pencil size={14} />
+              Edit
+            </button>
+          ) : (
+            <span />
+          )}
           <button type="button" className="btn btn-primary" onClick={onClose}>
             Done
           </button>
         </div>
       </div>
 
-      {/* Inline Full-Screen Preview Lightbox for QR Boarding Passes & Images */}
-      {previewDoc && (
-        <div
-          className="doc-lightbox"
-          onClick={(e) => {
-            e.stopPropagation();
-            URL.revokeObjectURL(previewDoc.url);
-            setPreviewDoc(null);
-          }}
-        >
-          <div className="doc-lightbox-bar" onClick={(e) => e.stopPropagation()}>
-            <span className="doc-lightbox-title">{previewDoc.name}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <a
-                href={previewDoc.url}
-                download={previewDoc.name}
-                className="icon-btn"
-                style={{ color: '#ffffff' }}
-                title="Download"
-              >
-                <Download size={18} />
-              </a>
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ color: '#ffffff' }}
-                aria-label="Close preview"
-                onClick={() => {
-                  URL.revokeObjectURL(previewDoc.url);
-                  setPreviewDoc(null);
-                }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-          </div>
-          <div className="doc-lightbox-body" onClick={(e) => e.stopPropagation()}>
-            {previewDoc.mimeType.startsWith('image/') ? (
-              <img src={previewDoc.url} alt={previewDoc.name} className="doc-lightbox-img" />
-            ) : (
-              <iframe
-                src={previewDoc.url}
-                title={previewDoc.name}
-                className="doc-lightbox-frame"
-              />
-            )}
-          </div>
-        </div>
+      {/* Inline Full-Screen Preview Lightbox for QR Boarding Passes, Images & PDFs */}
+      {previewIndex !== null && attachments.length > 0 && (
+        <DocumentLightbox
+          attachments={attachments}
+          initialIndex={previewIndex}
+          onToast={onToast}
+          onClose={() => setPreviewIndex(null)}
+        />
       )}
     </div>
   );
