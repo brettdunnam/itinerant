@@ -9,7 +9,7 @@ import {
   TrainFront,
   Utensils,
 } from 'lucide-react';
-import type { ItemCategory, TripAccent } from '../types';
+import { getTripAccentSpec, type ItemCategory, type TripAccent } from '../types';
 
 export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => (
   <svg
@@ -129,16 +129,5 @@ export const CategoryGlyph: React.FC<{
 };
 
 export function getAccentCssVar(accent: TripAccent): string {
-  switch (accent) {
-    case 'vermilion':
-      return 'var(--accent-vermilion)';
-    case 'cobalt':
-      return 'var(--accent-cobalt)';
-    case 'ochre':
-      return 'var(--accent-ochre)';
-    case 'pine':
-      return 'var(--accent-pine)';
-    case 'terracotta':
-      return 'var(--accent-terracotta)';
-  }
+  return getTripAccentSpec(accent).swatch;
 }

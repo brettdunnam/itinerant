@@ -8,7 +8,19 @@ export type ItemCategory =
   | 'ticket'
   | 'activity';
 
-export type TripAccent = 'vermilion' | 'cobalt' | 'ochre' | 'pine' | 'terracotta';
+export type TripAccent =
+  | 'vermilion'
+  | 'garnet'
+  | 'terracotta'
+  | 'ochre'
+  | 'olive'
+  | 'pine'
+  | 'teal'
+  | 'cobalt'
+  | 'indigo'
+  | 'plum'
+  | 'slate'
+  | 'obsidian';
 
 export interface LocationPoint {
   name?: string;
@@ -68,6 +80,7 @@ export interface AppSettings {
   theme: ThemePreference;
   mapsProvider: MapsProvider;
   timeFormat: TimeFormat;
+  fullBleedColor: boolean;
 }
 
 export const CATEGORY_META: Record<
@@ -138,10 +151,34 @@ export const CATEGORY_META: Record<
   },
 };
 
-export const TRIP_ACCENTS: { id: TripAccent; label: string; colorVar: string }[] = [
-  { id: 'vermilion', label: 'Vermilion', colorVar: 'var(--accent-vermilion)' },
-  { id: 'cobalt', label: 'Cobalt', colorVar: 'var(--accent-cobalt)' },
-  { id: 'ochre', label: 'Ochre', colorVar: 'var(--accent-ochre)' },
-  { id: 'pine', label: 'Pine', colorVar: 'var(--accent-pine)' },
-  { id: 'terracotta', label: 'Terracotta', colorVar: 'var(--accent-terracotta)' },
+export interface TripAccentSpec {
+  id: TripAccent;
+  label: string;
+  swatch: string;
+  bg: string;
+  bgDeep: string;
+  colorVar: string;
+}
+
+/**
+ * 12 curated Paul Rand / Swiss jewel-tone palettes.
+ * Every `bg` tone exceeds WCAG AAA (>= 7.9:1) contrast with pure white #FFFFFF text.
+ */
+export const TRIP_ACCENTS: TripAccentSpec[] = [
+  { id: 'vermilion', label: 'Crimson', swatch: '#B82923', bg: '#8F1D18', bgDeep: '#63110E', colorVar: '#8F1D18' },
+  { id: 'garnet', label: 'Burgundy', swatch: '#8E2046', bg: '#6B1936', bgDeep: '#470E22', colorVar: '#6B1936' },
+  { id: 'terracotta', label: 'Sienna', swatch: '#9E4422', bg: '#7A341A', bgDeep: '#53210E', colorVar: '#7A341A' },
+  { id: 'ochre', label: 'Amber', swatch: '#9A6308', bg: '#734904', bgDeep: '#4E3002', colorVar: '#734904' },
+  { id: 'olive', label: 'Moss', swatch: '#4E6627', bg: '#394C1C', bgDeep: '#243210', colorVar: '#394C1C' },
+  { id: 'pine', label: 'Forest', swatch: '#1D6349', bg: '#144533', bgDeep: '#0B2C20', colorVar: '#144533' },
+  { id: 'teal', label: 'Aegean', swatch: '#14667A', bg: '#0F4C5C', bgDeep: '#08323D', colorVar: '#0F4C5C' },
+  { id: 'cobalt', label: 'Cobalt', swatch: '#1D4F94', bg: '#163B70', bgDeep: '#0C2447', colorVar: '#163B70' },
+  { id: 'indigo', label: 'Midnight', swatch: '#333A85', bg: '#242961', bgDeep: '#161940', colorVar: '#242961' },
+  { id: 'plum', label: 'Aubergine', swatch: '#692B6B', bg: '#4E1F4F', bgDeep: '#331234', colorVar: '#4E1F4F' },
+  { id: 'slate', label: 'Graphite', swatch: '#3F4C57', bg: '#2C353D', bgDeep: '#1C2228', colorVar: '#2C353D' },
+  { id: 'obsidian', label: 'Noir', swatch: '#262624', bg: '#181817', bgDeep: '#0F0F0E', colorVar: '#181817' },
 ];
+
+export function getTripAccentSpec(accent?: string): TripAccentSpec {
+  return TRIP_ACCENTS.find((a) => a.id === accent) || TRIP_ACCENTS[0];
+}

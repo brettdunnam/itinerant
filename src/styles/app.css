@@ -496,6 +496,96 @@ a {
   height: 100%;
   overflow: hidden;
   position: relative;
+  transition: background 280ms ease;
+}
+
+/* Full-Bleed Jewel-Tone Trip Canvas (WCAG AAA white ink + luminous iOS 26 Liquid Glass) */
+.main-area.trip-themed {
+  background:
+    radial-gradient(
+      120% 65% at 50% 0%,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0) 68%
+    ),
+    linear-gradient(180deg, var(--trip-bg) 0%, var(--trip-bg-deep) 100%);
+  color: #ffffff;
+
+  --ink-primary: #ffffff;
+  --ink-secondary: rgba(255, 255, 255, 0.80);
+  --ink-muted: rgba(255, 255, 255, 0.66);
+  --ink-inverse: var(--trip-bg-deep);
+
+  --rule-structural: rgba(255, 255, 255, 0.22);
+  --rule-faint: rgba(255, 255, 255, 0.12);
+  --rule-strong: #ffffff;
+
+  --bg-subtle: rgba(255, 255, 255, 0.12);
+  --bg-hover: rgba(255, 255, 255, 0.10);
+  --bg-active: rgba(255, 255, 255, 0.18);
+
+  --btn-primary-bg: #ffffff;
+  --btn-primary-hover: rgba(255, 255, 255, 0.90);
+  --btn-primary-active: rgba(255, 255, 255, 0.82);
+
+  /* Crisp white single-lineweight glyphs over deep jewel tones (prevents red-on-red / green-on-green) */
+  --accent-vermilion: rgba(255, 255, 255, 0.94);
+  --accent-cobalt: rgba(255, 255, 255, 0.94);
+  --accent-ochre: rgba(255, 255, 255, 0.94);
+  --accent-pine: rgba(255, 255, 255, 0.94);
+  --accent-terracotta: rgba(255, 255, 255, 0.94);
+
+  /* Clean translucent white washes for Hourly timeline blocks */
+  --wash-vermilion: rgba(255, 255, 255, 0.13);
+  --wash-cobalt: rgba(255, 255, 255, 0.13);
+  --wash-ochre: rgba(255, 255, 255, 0.13);
+  --wash-pine: rgba(255, 255, 255, 0.13);
+  --wash-terracotta: rgba(255, 255, 255, 0.13);
+  --wash-neutral: rgba(255, 255, 255, 0.11);
+
+  /* Luminous Liquid Glass tailored for rich dark jewel backgrounds */
+  --glass-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  --glass-bg-hover: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.15) 100%
+  );
+  --glass-popover-bg: linear-gradient(
+    180deg,
+    rgba(20, 20, 19, 0.84) 0%,
+    rgba(14, 14, 13, 0.78) 100%
+  );
+  --glass-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 10px 30px rgba(0, 0, 0, 0.24);
+  --glass-active-pill: rgba(255, 255, 255, 0.20);
+  --glass-active-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.36);
+  --fab-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.main-area.trip-themed .trip-progress-fill {
+  background: #ffffff;
+}
+
+.main-area.trip-themed .agenda-today-label {
+  color: #ffffff;
+}
+
+.main-area.trip-themed .address-link {
+  text-decoration-color: rgba(255, 255, 255, 0.34);
+}
+
+.main-area.trip-themed .address-link:hover {
+  text-decoration-color: rgba(255, 255, 255, 0.85);
+}
+
+.main-area.trip-themed .mobile-settings-dot {
+  box-shadow: 0 0 0 1.5px var(--trip-bg);
 }
 
 .topbar {
@@ -2588,17 +2678,23 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 }
 
 .accent-swatches {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  justify-items: center;
+  padding: 6px 2px 2px;
 }
 
 .accent-swatch {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  border: 2.5px solid transparent;
-  transition: transform 140ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  transition: transform 140ms ease, box-shadow 140ms ease;
 }
 
 .accent-swatch:hover {
@@ -2606,7 +2702,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 }
 
 .accent-swatch.active {
-  transform: scale(1.12);
+  transform: scale(1.08);
   box-shadow: 0 0 0 2.5px var(--bg-sheet), 0 0 0 4.5px var(--ink-primary);
 }
 

@@ -476,6 +476,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
+              <label className="ios-switch-row">
+                <span>Full-bleed color trip backgrounds</span>
+                <span className="ios-switch">
+                  <input
+                    type="checkbox"
+                    checked={settings.fullBleedColor}
+                    onChange={(e) =>
+                      onUpdateSettings({ fullBleedColor: e.target.checked })
+                    }
+                  />
+                  <span className="ios-switch-track" aria-hidden="true" />
+                </span>
+              </label>
+
               <div className="form-grid-2">
                 <div className="field">
                   <label className="field-label" htmlFor="pref-maps">

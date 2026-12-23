@@ -88,6 +88,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   mapsProvider: 'google',
   timeFormat: '12h',
+  fullBleedColor: true,
 };
 
 /**

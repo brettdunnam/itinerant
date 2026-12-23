@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
-import { TRIP_ACCENTS, type Trip, type TripAccent } from '../types';
+import { Check, Trash2, X } from 'lucide-react';
+import {
+  TRIP_ACCENTS,
+  getTripAccentSpec,
+  type Trip,
+  type TripAccent,
+} from '../types';
 import { addDays, createId, toIsoDate } from '../lib/dates';
 
 interface TripModalProps {
@@ -126,19 +131,46 @@ export const TripModal: React.FC<TripModalProps> = ({
               </div>
 
               <div className="field">
-                <span className="field-label">Color Mark</span>
-                <div className="accent-swatches">
-                  {TRIP_ACCENTS.map((swatch) => (
-                    <button
-                      key={swatch.id}
-                      type="button"
-                      className={`accent-swatch ${accent === swatch.id ? 'active' : ''}`}
-                      style={{ background: swatch.colorVar }}
-                      title={swatch.label}
-                      aria-label={swatch.label}
-                      onClick={() => setAccent(swatch.id)}
-                    />
-                  ))}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <span className="field-label">Trip Color</span>
+                  <span
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    {getTripAccentSpec(accent).label}
+                  </span>
+                </div>
+                <div className="accent-swatches" role="radiogroup" aria-label="Trip color">
+                  {TRIP_ACCENTS.map((swatch) => {
+                    const isSelected = accent === swatch.id;
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        className={`accent-swatch ${isSelected ? 'active' : ''}`}
+                        style={{ background: swatch.bg }}
+                        title={swatch.label}
+                        aria-label={swatch.label}
+                        onClick={() => setAccent(swatch.id)}
+                      >
+                        {isSelected && (
+                          <Check size={15} strokeWidth={2.8} color="#FFFFFF" />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

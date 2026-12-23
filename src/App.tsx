@@ -33,6 +33,8 @@ import {
 import type { User } from '@supabase/supabase-js';
 import {
   CATEGORY_META,
+  TRIP_ACCENTS,
+  getTripAccentSpec,
   type AppSettings,
   type ItemAttachment,
   type ItineraryItem,
@@ -477,15 +479,6 @@ export const App: React.FC = () => {
     saveSettings(settings);
   }, [settings]);
 
-  // Apply theme to document & iOS status bar theme-color
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', resolvedTheme);
-    const metaTags = document.querySelectorAll('meta[name="theme-color"]');
-    metaTags.forEach((tag) => {
-      tag.setAttribute('content', resolvedTheme === 'dark' ? '#131312' : '#FFFFFF');
-    });
-  }, [resolvedTheme]);
-
   // Detect shared trip in URL hash (#share=...)
   useEffect(() => {
     const checkHash = () => {
@@ -530,6 +523,26 @@ export const App: React.FC = () => {
       null,
     [trips, activeTripId, groupedTrips]
   );
+
+  const activePalette = activeTrip ? getTripAccentSpec(activeTrip.accent) : null;
+  const isFullBleedActive = Boolean(
+    settings.fullBleedColor && activeTrip && activePalette && viewMode !== 'map'
+  );
+
+  // Apply theme to document & dynamic iOS status bar theme-color (matches full-bleed trip color!)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+    const barColor =
+      isFullBleedActive && activePalette
+        ? activePalette.bg
+        : resolvedTheme === 'dark'
+          ? '#131312'
+          : '#FFFFFF';
+    const metaTags = document.querySelectorAll('meta[name="theme-color"]');
+    metaTags.forEach((tag) => {
+      tag.setAttribute('content', barColor);
+    });
+  }, [resolvedTheme, isFullBleedActive, activePalette]);
 
   const tripDates = useMemo(() => {
     if (!activeTrip) return [];
@@ -831,14 +844,7 @@ export const App: React.FC = () => {
   ) => {
     if (newItems.length === 0) return;
     const dates = newItems.map((i) => i.date).sort();
-    const accents: Trip['accent'][] = [
-      'vermilion',
-      'cobalt',
-      'ochre',
-      'pine',
-      'terracotta',
-    ];
-    const nextAccent = accents[trips.length % accents.length];
+    const nextAccent = TRIP_ACCENTS[trips.length % TRIP_ACCENTS.length].id;
     const newTrip: Trip = {
       id: createId('trip'),
       title: title || 'New Trip',
@@ -1292,7 +1298,17 @@ export const App: React.FC = () => {
 
       {/* Main Workspace */}
       <div
-        className={`main-area ${updateReady || incomingSharedTrip ? 'has-banner' : ''}`.trim()}
+        className={`main-area ${
+          updateReady || incomingSharedTrip ? 'has-banner' : ''
+        } ${isFullBleedActive ? 'trip-themed' : ''}`.trim()}
+        style={
+          isFullBleedActive && activePalette
+            ? ({
+                '--trip-bg': activePalette.bg,
+                '--trip-bg-deep': activePalette.bgDeep,
+              } as React.CSSProperties)
+            : undefined
+        }
         aria-hidden={anyModalOpen || mobileDrawerOpen || undefined}
         inert={anyModalOpen || mobileDrawerOpen || undefined}
       >
@@ -1479,7 +1495,11 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`mobile-floating-title ${heroTitleHidden ? 'visible' : ''}`}
-            style={{ color: getAccentCssVar(activeTrip.accent) }}
+            style={{
+              color: isFullBleedActive
+                ? '#FFFFFF'
+                : getAccentCssVar(activeTrip.accent),
+            }}
             onClick={() => setMobileDrawerOpen(true)}
             aria-label={`Switch trips (${activeTrip.title})`}
           >
@@ -1738,7 +1758,11 @@ export const App: React.FC = () => {
                   <div className="trip-title-with-edit">
                     <h1
                       className="trip-title"
-                      style={{ color: getAccentCssVar(activeTrip.accent) }}
+                      style={{
+                        color: isFullBleedActive
+                          ? '#FFFFFF'
+                          : getAccentCssVar(activeTrip.accent),
+                      }}
                     >
                       {activeTrip.title}
                     </h1>

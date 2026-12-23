@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
-import type { ItineraryItem, Trip, TripAccent } from '../types';
+import { TRIP_ACCENTS, type ItineraryItem, type Trip, type TripAccent } from '../types';
 import {
   clearPendingDelete,
   clearPendingUpsert,
@@ -53,13 +53,7 @@ export function getSharedForwardingAddress(): string {
 }
 
 function rowToTrip(row: CloudTripRow): Trip {
-  const validAccents: TripAccent[] = [
-    'vermilion',
-    'cobalt',
-    'ochre',
-    'pine',
-    'terracotta',
-  ];
+  const validAccents = TRIP_ACCENTS.map((a) => a.id);
   const accent = validAccents.includes(row.accent as TripAccent)
     ? (row.accent as TripAccent)
     : 'vermilion';
