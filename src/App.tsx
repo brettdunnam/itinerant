@@ -488,24 +488,6 @@ export const App: React.FC = () => {
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleJumpToToday = () => {
-    if (!tripDates.includes(todayIso)) return;
-    if (selectedDay !== 'all') {
-      handleSelectDay(todayIso);
-      return;
-    }
-    const container = scrollContainerRef.current;
-    const dayEl = document.getElementById(`day-${todayIso}`);
-    if (!container || !dayEl) return;
-    const containerRect = container.getBoundingClientRect();
-    const dayRect = dayEl.getBoundingClientRect();
-    const targetTop = Math.max(
-      0,
-      container.scrollTop + (dayRect.top - containerRect.top) - 24
-    );
-    container.scrollTo({ top: targetTop, behavior: 'smooth' });
-  };
-
   const hourlyDate = useMemo(() => {
     if (selectedDay !== 'all' && tripDates.includes(selectedDay)) return selectedDay;
     if (tripDates.includes(todayIso)) return todayIso;
@@ -1487,20 +1469,9 @@ export const App: React.FC = () => {
                 )}
               </header>
 
-              {/* Compact Day Filter / Jump Controls for Agenda (no horizontal scroll strip) */}
+              {/* Unified Single Day Pill for Agenda (matches Hourly & Map) */}
               {viewMode === 'agenda' && tripDates.length > 1 && (
                 <div className="day-controls-bar">
-                  {selectedDay !== 'all' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 13px', fontSize: 13 }}
-                      onClick={() => handleSelectDay('all')}
-                    >
-                      <ChevronLeft size={14} />
-                      <span>All Days</span>
-                    </button>
-                  )}
                   <DayJumpMenu
                     tripDates={tripDates}
                     selectedDay={selectedDay}
@@ -1509,26 +1480,6 @@ export const App: React.FC = () => {
                     allowAll={true}
                     onSelectDay={handleSelectDay}
                   />
-                  {tripDates.includes(todayIso) && selectedDay !== todayIso && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 13px', fontSize: 13 }}
-                      onClick={handleJumpToToday}
-                    >
-                      <span
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: '50%',
-                          background: 'var(--accent-vermilion)',
-                          flexShrink: 0,
-                        }}
-                        aria-hidden="true"
-                      />
-                      <span>Jump to Today</span>
-                    </button>
-                  )}
                 </div>
               )}
 

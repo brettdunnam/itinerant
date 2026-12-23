@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import React, { useMemo, useRef } from 'react';
+import { Plus } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
@@ -145,6 +145,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
     return arr;
   }, [startHour]);
 
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const positioned = useMemo(() => layoutEvents(dayItems), [dayItems]);
   const heading = formatDayHeading(date);
   const currentIdx = tripDates.indexOf(date);
@@ -154,40 +155,41 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
       ? tripDates[currentIdx + 1]
       : null;
 
+  const handleSwipeStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    swipeStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handleSwipeEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0 && nextDate) {
+        onSelectDay(nextDate);
+      } else if (dx > 0 && prevDate) {
+        onSelectDay(prevDate);
+      }
+    }
+  };
+
   return (
-    <div>
+    <div onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
       {tripDates.length > 1 && (
         <div className="day-controls-bar">
-          <div className="hourly-stepper">
-            <button
-              type="button"
-              className="icon-btn icon-btn-outlined"
-              style={{ width: 32, height: 32 }}
-              disabled={!prevDate}
-              aria-label="Previous day"
-              onClick={() => prevDate && onSelectDay(prevDate)}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <DayJumpMenu
-              tripDates={tripDates}
-              selectedDay={date}
-              todayIso={todayIso}
-              items={items}
-              allowAll={false}
-              onSelectDay={onSelectDay}
-            />
-            <button
-              type="button"
-              className="icon-btn icon-btn-outlined"
-              style={{ width: 32, height: 32 }}
-              disabled={!nextDate}
-              aria-label="Next day"
-              onClick={() => nextDate && onSelectDay(nextDate)}
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
+          <DayJumpMenu
+            tripDates={tripDates}
+            selectedDay={date}
+            todayIso={todayIso}
+            items={items}
+            allowAll={false}
+            onSelectDay={onSelectDay}
+          />
         </div>
       )}
 

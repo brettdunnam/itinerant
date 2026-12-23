@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { ItineraryItem } from '../types';
 import { formatDayHeading } from '../lib/dates';
 
@@ -48,37 +48,146 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
     countsByDate.set(item.date, (countsByDate.get(item.date) || 0) + 1);
   }
 
+  const isSingleDay = selectedDay !== 'all';
+  const currentIdx = isSingleDay ? tripDates.indexOf(selectedDay) : -1;
+  const prevDate = currentIdx > 0 ? tripDates[currentIdx - 1] : null;
+  const nextDate =
+    currentIdx >= 0 && currentIdx < tripDates.length - 1
+      ? tripDates[currentIdx + 1]
+      : null;
+
+  const todayIdx = tripDates.indexOf(todayIso);
+  const showTodayShortcut = todayIdx >= 0 && selectedDay !== todayIso;
+
   const triggerLabel = (() => {
     if (selectedDay === 'all') return 'All Days';
-    const idx = tripDates.indexOf(selectedDay);
     const h = formatDayHeading(selectedDay);
     if (selectedDay === todayIso) return `Today · ${h.compact}`;
-    return idx >= 0 ? `Day ${idx + 1} · ${h.compact}` : h.compact;
+    return currentIdx >= 0 ? `Day ${currentIdx + 1} · ${h.compact}` : h.compact;
   })();
 
   return (
     <div ref={wrapRef} className="day-jump-wrap">
-      <button
-        type="button"
-        className={floating ? 'floating-pill-btn' : 'btn btn-secondary'}
-        style={floating ? undefined : { padding: '6px 13px', fontSize: 13 }}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="tabular">{triggerLabel}</span>
-        <ChevronDown
-          size={14}
-          style={{
-            transform: open ? 'rotate(180deg)' : 'none',
-            transition: 'transform 160ms ease',
-            opacity: 0.72,
-          }}
-        />
-      </button>
+      {isSingleDay ? (
+        <div
+          className={`day-pill-group ${floating ? 'floating' : ''}`.trim()}
+          role="group"
+          aria-label="Day navigation"
+        >
+          <button
+            type="button"
+            className="day-pill-step"
+            disabled={!prevDate}
+            aria-label="Previous day"
+            title="Previous day"
+            onClick={() => {
+              if (prevDate) {
+                setOpen(false);
+                onSelectDay(prevDate);
+              }
+            }}
+          >
+            <ChevronLeft size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="day-pill-trigger"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span className="tabular">{triggerLabel}</span>
+            <ChevronDown
+              size={14}
+              style={{
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 160ms ease',
+                opacity: 0.72,
+              }}
+            />
+          </button>
+
+          <button
+            type="button"
+            className="day-pill-step"
+            disabled={!nextDate}
+            aria-label="Next day"
+            title="Next day"
+            onClick={() => {
+              if (nextDate) {
+                setOpen(false);
+                onSelectDay(nextDate);
+              }
+            }}
+          >
+            <ChevronRight size={15} />
+          </button>
+
+          {allowAll && (
+            <button
+              type="button"
+              className="day-pill-clear"
+              aria-label="Show all days"
+              title="Show all days"
+              onClick={() => {
+                setOpen(false);
+                onSelectDay('all');
+              }}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={floating ? 'floating-pill-btn' : 'btn btn-secondary'}
+          style={floating ? undefined : { padding: '6px 13px', fontSize: 13 }}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="tabular">{triggerLabel}</span>
+          <ChevronDown
+            size={14}
+            style={{
+              transform: open ? 'rotate(180deg)' : 'none',
+              transition: 'transform 160ms ease',
+              opacity: 0.72,
+            }}
+          />
+        </button>
+      )}
 
       {open && (
         <div className="day-jump-popover" role="listbox" aria-label="Jump to day">
+          {showTodayShortcut && (
+            <>
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="day-jump-option day-jump-today-shortcut"
+                onClick={() => {
+                  onSelectDay(todayIso);
+                  setOpen(false);
+                }}
+              >
+                <span className="day-jump-opt-main">
+                  <span className="day-jump-today-dot" aria-hidden="true" />
+                  <span className="day-jump-opt-title tabular">
+                    <span>Jump to Today</span>
+                    <span className="day-jump-opt-sub">
+                      Day {todayIdx + 1} · {formatDayHeading(todayIso).compact}
+                    </span>
+                  </span>
+                </span>
+              </button>
+              <div className="day-jump-divider" />
+            </>
+          )}
+
           {allowAll && (
             <button
               type="button"

@@ -699,7 +699,7 @@ a {
   max-width: 60ch;
 }
 
-/* Compact Day Filter & Jump Menu (replaces sideways scrolling day strip) */
+/* Unified Single Day Capsule (identical across Agenda, Hourly & Map) */
 .day-controls-bar {
   display: flex;
   align-items: center;
@@ -708,15 +708,96 @@ a {
   flex-wrap: wrap;
 }
 
-.hourly-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .day-jump-wrap {
   position: relative;
   display: inline-flex;
+}
+
+.day-pill-group {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--rule-structural);
+  background: transparent;
+  overflow: hidden;
+  height: 34px;
+}
+
+.day-pill-group.floating {
+  background: var(--bg-surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  height: 36px;
+}
+
+.day-pill-step,
+.day-pill-trigger,
+.day-pill-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-primary);
+  background: transparent;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.day-pill-step {
+  width: 32px;
+  padding: 0;
+  color: var(--ink-secondary);
+}
+
+.day-pill-step:hover:not(:disabled),
+.day-pill-trigger:hover,
+.day-pill-clear:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.day-pill-group.floating .day-pill-step:hover:not(:disabled),
+.day-pill-group.floating .day-pill-trigger:hover,
+.day-pill-group.floating .day-pill-clear:hover {
+  background: var(--bg-subtle);
+}
+
+.day-pill-step:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.day-pill-trigger {
+  gap: 6px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  border-left: 1px solid var(--rule-faint);
+  border-right: 1px solid var(--rule-faint);
+}
+
+.day-pill-clear {
+  width: 32px;
+  padding: 0;
+  color: var(--ink-secondary);
+  border-left: 1px solid var(--rule-faint);
+}
+
+.day-jump-divider {
+  height: 1px;
+  background: var(--rule-faint);
+  margin: 4px 6px;
+}
+
+.day-jump-today-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-vermilion);
+  flex-shrink: 0;
+}
+
+.day-jump-today-shortcut {
+  font-weight: 600;
 }
 
 .day-jump-popover {
