@@ -270,35 +270,45 @@ export interface GeocodedPlace {
 async function queryPhotonSingle(
   query: string
 ): Promise<GeocodedPlace | null> {
-  try {
-    const url = new URL('https://photon.komoot.io/api/');
-    url.searchParams.set('q', query);
-    url.searchParams.set('limit', '1');
-    url.searchParams.set('lang', 'en');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const url = new URL('https://photon.komoot.io/api/');
+      url.searchParams.set('q', query);
+      url.searchParams.set('limit', '1');
+      url.searchParams.set('lang', 'en');
 
-    const res = await fetch(url.toString(), {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { features?: PhotonFeature[] };
-    const f = data.features?.[0];
-    if (!f?.geometry?.coordinates) return null;
-    const [lng, lat] = f.geometry.coordinates;
-    const p = f.properties;
-    const streetLine = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
-    const regionLine = [p?.city, p?.state, p?.postcode].filter(Boolean).join(', ').trim();
-    const formatted = [
-      p?.name && p.name !== streetLine ? p.name : '',
-      streetLine,
-      regionLine,
-    ]
-      .filter(Boolean)
-      .join(', ');
+      const res = await fetch(url.toString(), {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 700));
+          continue;
+        }
+        return null;
+      }
+      if (!res.ok) return null;
+      const data = (await res.json()) as { features?: PhotonFeature[] };
+      const f = data.features?.[0];
+      if (!f?.geometry?.coordinates) return null;
+      const [lng, lat] = f.geometry.coordinates;
+      const p = f.properties;
+      const streetLine = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
+      const regionLine = [p?.city, p?.state, p?.postcode].filter(Boolean).join(', ').trim();
+      const formatted = [
+        p?.name && p.name !== streetLine ? p.name : '',
+        streetLine,
+        regionLine,
+      ]
+        .filter(Boolean)
+        .join(', ');
 
-    return { lat, lng, address: formatted || undefined };
-  } catch {
-    return null;
+      return { lat, lng, address: formatted || undefined };
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 export async function geocodeAddress(

@@ -117,37 +117,19 @@ export default {
           : new Date().toISOString().slice(0, 10);
 
       const systemPrompt = `You extract structured itineraries from travel-agent documents, conference booklets, tour guides, and booking confirmations.
-Return ONLY valid JSON with NO markdown or extra commentary, matching this exact schema:
-{
-  "tripTitle": "Concise trip or event title (e.g. 'AIA COD 2026 Chicago' or 'Switzerland & Italy')",
-  "destination": "Primary city and state/country (e.g. 'Chicago, IL' or 'London & Zurich')",
-  "items": [
-    {
-      "date": "YYYY-MM-DD",
-      "startTime": "HH:mm (24h, e.g. '14:00'; for 'Morning' use '09:00', for 'TBD' use sensible sequential time after previous item)",
-      "endTime": "HH:mm or null",
-      "category": "flight" | "train" | "bus" | "car" | "stay" | "dining" | "ticket" | "activity",
-      "title": "Clean event title ONLY — NEVER include times (like '2:00pm - 2:55pm') or 'DAY 1' in title. Examples: 'Tour', 'Registration', 'Hotel Check-In', 'Architecture Boat Tour', 'Welcome Reception', 'LHR → ZRH'",
-      "subtitle": "Short context such as the venue name or room/sponsor if helpful (e.g. 'Apple Store, Michigan Avenue', 'Prime I, 2nd Floor', 'Wendella Tours & Cruises', 'Sponsored by Andersen Windows') or null",
-      "locationName": "Specific venue, building, hotel, or landmark name (e.g. 'Apple Store, Michigan Avenue', 'InterContinental Chicago Magnificent Mile', 'The Salt Shed', 'Steppenwolf Theatre', 'Wrightwood 659') or null",
-      "locationAddress": "Map-searchable place query ALWAYS qualified with the city & state/country from the document so a map geocoder finds the exact right place! Example: 'Apple Michigan Avenue, Chicago, IL' or 'InterContinental Chicago Magnificent Mile, Chicago, IL' or 'The Salt Shed, Chicago, IL'. If a street address is given, include it.",
-      "arrivalName": "Only for flight/train/bus/car transit legs: destination hub or place, else null",
-      "arrivalAddress": "Only for transit legs: city-qualified destination address, else null",
-      "confirmationCode": "Booking/PNR code ONLY if explicitly in document, else null",
-      "gateOrPlatform": "Terminal/Gate/Platform/Room ONLY if explicitly in document, else null",
-      "seat": "Seat ONLY if explicitly in document, else null",
-      "notes": "Brief useful note ONLY if explicitly present, else null"
-    }
-  ]
-}
+Return ONLY valid minified JSON with NO markdown or extra text. OMIT any field whose value is null or empty (do NOT output null fields).
+Schema:
+{"tripTitle":"Short title","destination":"City, State/Country","items":[{"date":"YYYY-MM-DD","startTime":"HH:mm","endTime":"HH:mm","category":"flight|train|bus|car|stay|dining|ticket|activity","title":"Clean event title","subtitle":"Optional brief detail","locationName":"Venue or place name","locationAddress":"City-qualified map search query","arrivalName":"Transit destination","arrivalAddress":"Transit destination address","confirmationCode":"Code","gateOrPlatform":"Gate/Room","seat":"Seat","notes":"Brief note"}]}
 CRITICAL RULES:
-1. NEVER put times ("1:55pm - 2:00pm") or day headings ("DAY 1") in the "title" field.
-2. When a schedule entry has a generic label like "Tour", "Visit", "Walk By", "Registration", or "Welcome Reception" followed by a venue on the next line (e.g. "2:00pm - 2:55pm | Tour" followed by "Apple Store, Michigan Avenue"), set title="Tour", subtitle="Apple Store, Michigan Avenue", locationName="Apple Store, Michigan Avenue", and locationAddress="Apple Michigan Avenue, Chicago, IL".
-3. Cross-reference the document's cover, welcome letter, map key, and project descriptions to identify the exact city and specific venue name (for example, "Architecture Boat Tour" in Chicago described as Wendella Architectural Boat Tour -> locationName="Wendella Tours & Cruises", locationAddress="Wendella Tours & Cruises, 400 N Michigan Ave, Chicago, IL").
-4. Extract exact calendar dates from the cover/schedule headers (e.g. "April 16-19, 2026" + "DAY 1 Thursday, APRIL 16TH" -> "2026-04-16", DAY 2 -> "2026-04-17", etc.). Only use fallback date ${defaultDate} if no date exists anywhere in the document.
-5. Categorize accurately: Hotel Check-In/Checkout -> "stay"; Breakfast/Lunch/Dinner/Reception -> "dining"; Board Buses + Travel -> "bus"; Tours/Galleries/Museums/Boat Tours -> "ticket"; Walking/Registration/Meetings -> "activity"; Flights -> "flight"; Trains -> "train".
-6. Skip purely decorative/cover/bio/sponsor pages and "Note: adjustments may be required" disclaimers. Keep all actual scheduled items in chronological order.
-7. Never invent confirmation codes, seat numbers, or room types.`;
+1. OMIT all empty/null fields so output stays compact and fast.
+2. NEVER put times ("2:00pm - 2:55pm") or day headers ("DAY 1") in "title".
+3. ALWAYS extract the venue/place into "locationName" AND a city-qualified map query into "locationAddress" (e.g. "Apple Michigan Avenue, Chicago, IL", "InterContinental Chicago Magnificent Mile, Chicago, IL", "The Salt Shed, Chicago, IL", "Steppenwolf Theatre, Chicago, IL", "Wrightwood 659, Chicago, IL", "Joe and Rika Mansueto Library, Chicago, IL", "Logan Center for the Arts, Chicago, IL", "David Rubenstein Forum, Chicago, IL", "WMS Boathouse at Clark Park, Chicago, IL", "Obama Presidential Center, Chicago, IL").
+4. When a schedule entry says "Tour", "Visit", "Walk By", "Registration", "Hotel Check-In", or "Welcome Reception" followed by a venue on the next line (e.g. "2:00pm - 2:55pm | Tour" + "Apple Store, Michigan Avenue"), set title="Tour", subtitle="Apple Store, Michigan Avenue", locationName="Apple Store, Michigan Avenue", locationAddress="Apple Store Michigan Avenue, Chicago, IL".
+5. Cross-reference the cover, welcome text, map key, and project pages for the city and full venue name (e.g. "Architecture Boat Tour" -> Wendella Tours & Cruises, 400 N Michigan Ave, Chicago, IL).
+6. Resolve exact dates from the cover and day headers (e.g. "April 16-19, 2026" -> Day 1 = 2026-04-16, Day 2 = 2026-04-17, Day 3 = 2026-04-18, Day 4 = 2026-04-19). Use ${defaultDate} ONLY if no dates exist anywhere.
+7. Categories: Hotel Check-In/Checkout -> "stay"; Breakfast/Lunch/Dinner/Reception -> "dining"; Board Buses + Travel -> "bus"; Tours/Galleries/Museums/Boat Tours -> "ticket"; Walking/Registration/Meetings -> "activity"; Flights -> "flight"; Trains -> "train".
+8. For "Morning" use "09:00"; for "TBD" use sensible sequential times after the prior item (e.g. 16:30, 17:15, 18:00, 19:00).
+9. Never invent confirmation codes or seats.`;
 
       const userPrompt = `File: ${body.fileName || 'itinerary'}\nFallback start date (only if document has no dates): ${defaultDate}\n\nExtracted schedule & venue reference:\n${clipped}`;
 

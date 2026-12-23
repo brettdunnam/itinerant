@@ -181,74 +181,75 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       activeTripDestination ||
       undefined;
 
-    const toPin = checkedDrafts.filter(
-      (item) =>
-        (item.location?.address && item.location.lat === undefined) ||
-        (item.arrivalLocation?.address && item.arrivalLocation.lat === undefined)
-    );
-
-    setImportingStatus(
-      toPin.length > 0 ? `Pinning locations (0/${toPin.length})…` : 'Adding…'
-    );
-
-    const enriched: ItineraryItem[] = [...checkedDrafts];
-    let pinnedCount = 0;
-
-    // Geocode in small parallel batches of 4 for fast POI resolution
-    const batchSize = 4;
-    for (let i = 0; i < enriched.length; i += batchSize) {
-      const slice = enriched.slice(i, i + batchSize);
-      await Promise.all(
-        slice.map(async (item, offset) => {
-          let nextItem = item;
-          let neededPin = false;
-
-          if (nextItem.location?.address && nextItem.location.lat === undefined) {
-            neededPin = true;
-            const coords = await geocodeAddress(nextItem.location.address, cityBias);
-            if (coords) {
-              nextItem = {
-                ...nextItem,
-                location: {
-                  ...nextItem.location,
-                  address: coords.address || nextItem.location.address,
-                  lat: coords.lat,
-                  lng: coords.lng,
-                },
-              };
-            }
-          }
-
-          if (
-            nextItem.arrivalLocation?.address &&
-            nextItem.arrivalLocation.lat === undefined
-          ) {
-            neededPin = true;
-            const arrCoords = await geocodeAddress(
-              nextItem.arrivalLocation.address,
-              cityBias
-            );
-            if (arrCoords) {
-              nextItem = {
-                ...nextItem,
-                arrivalLocation: {
-                  ...nextItem.arrivalLocation,
-                  address: arrCoords.address || nextItem.arrivalLocation.address,
-                  lat: arrCoords.lat,
-                  lng: arrCoords.lng,
-                },
-              };
-            }
-          }
-
-          enriched[i + offset] = nextItem;
-          if (neededPin) {
-            pinnedCount += 1;
-            setImportingStatus(`Pinning locations (${pinnedCount}/${toPin.length})…`);
-          }
-        })
-      );
+    const uniqueQueries = new Set<string>();
+    for (const item of checkedDrafts) {
+      if (item.location?.address && item.location.lat === undefined) {
+        uniqueQueries.add(item.location.address.trim());
+      }
+      if (item.arrivalLocation?.address && item.arrivalLocation.lat === undefined) {
+        uniqueQueries.add(item.arrivalLocation.address.trim());
+      }
     }
+
+    const totalUnique = uniqueQueries.size;
+    setImportingStatus(
+      totalUnique > 0 ? `Pinning places (0/${totalUnique})…` : 'Adding…'
+    );
+
+    // Resolve each unique venue once with polite pacing so Photon never 503 rate-limits
+    const resolvedMap = new Map<
+      string,
+      { lat: number; lng: number; address?: string }
+    >();
+    let doneCount = 0;
+
+    for (const query of uniqueQueries) {
+      const coords = await geocodeAddress(query, cityBias);
+      if (coords) {
+        resolvedMap.set(query, coords);
+      }
+      doneCount += 1;
+      setImportingStatus(`Pinning places (${doneCount}/${totalUnique})…`);
+      if (doneCount < totalUnique) {
+        await new Promise((r) => setTimeout(r, 260));
+      }
+    }
+
+    const enriched: ItineraryItem[] = checkedDrafts.map((item) => {
+      let nextItem = item;
+      if (nextItem.location?.address && nextItem.location.lat === undefined) {
+        const hit = resolvedMap.get(nextItem.location.address.trim());
+        if (hit) {
+          nextItem = {
+            ...nextItem,
+            location: {
+              ...nextItem.location,
+              address: hit.address || nextItem.location.address,
+              lat: hit.lat,
+              lng: hit.lng,
+            },
+          };
+        }
+      }
+      if (
+        nextItem.arrivalLocation?.address &&
+        nextItem.arrivalLocation.lat === undefined
+      ) {
+        const hit = resolvedMap.get(nextItem.arrivalLocation.address.trim());
+        if (hit) {
+          nextItem = {
+            ...nextItem,
+            arrivalLocation: {
+              ...nextItem.arrivalLocation,
+              address: hit.address || nextItem.arrivalLocation.address,
+              lat: hit.lat,
+              lng: hit.lng,
+            },
+          };
+        }
+      }
+      return nextItem;
+    });
 
     setImportingStatus(null);
     if (importTarget === 'new' || !activeTripTitle) {

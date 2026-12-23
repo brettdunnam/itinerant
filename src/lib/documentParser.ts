@@ -132,7 +132,7 @@ function buildCondensedPromptText(pages: ExtractedPage[]): string {
   }
 
   const sections: string[] = [];
-  let charBudget = 16500;
+  let charBudget = 12000;
 
   // 1. Always include Cover + all Schedule pages in full
   for (const p of schedulePages) {
@@ -211,6 +211,16 @@ function enrichLocation(
   const cleanName = (name || '').trim();
   const cleanAddr = (address || '').trim();
   if (!cleanName && !cleanAddr) return undefined;
+
+  // Skip generic city-only placeholders (e.g. bare "Chicago, IL" on "Breakfast on Your Own")
+  if (cityFallback) {
+    const cityNorm = cityFallback.trim().toLowerCase();
+    const cityHead = cityNorm.split(',')[0].trim();
+    const addrNorm = (cleanAddr || cleanName).toLowerCase();
+    if (addrNorm === cityNorm || addrNorm === cityHead) {
+      return undefined;
+    }
+  }
 
   const combined = `${cleanName} ${cleanAddr}`;
   if (category === 'flight' || category === 'train' || category === 'bus') {
@@ -482,7 +492,7 @@ export async function parseItineraryDocument(
 
   try {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 45000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 90000);
     const res = await fetch(AI_DOC_PARSER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
