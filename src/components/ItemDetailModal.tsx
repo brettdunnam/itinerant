@@ -36,6 +36,7 @@ import {
 } from '../lib/attachments';
 import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 import { DocumentLightbox } from './DocumentLightbox';
+import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
 interface ItemDetailModalProps {
   item: ItineraryItem;
@@ -66,6 +67,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [uploading, setUploading] = useState(false);
   const [cachedIds, setCachedIds] = useState<Set<string>>(new Set());
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const swipe = useSheetSwipeDismiss(onClose);
 
   const attachments = item.attachments || [];
 
@@ -162,7 +164,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   return (
     <div
       className="sheet-backdrop"
-      onClick={(e) => e.stopPropagation()}
+      style={swipe.backdropStyle}
+      onClick={onClose}
       onWheel={(e) => e.stopPropagation()}
       onTouchMove={(e) => {
         if (e.target === e.currentTarget) e.preventDefault();
@@ -170,52 +173,55 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     >
       <div
         className="sheet-panel"
+        style={swipe.panelStyle}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={item.title}
       >
-        <div className="sheet-grabber" />
-        <div className="sheet-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <CategoryGlyph category={item.category} size={16} />
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                letterSpacing: '0.07em',
-                textTransform: 'uppercase',
-                color: 'var(--ink-secondary)',
-              }}
-            >
-              {meta.label}
-            </span>
-          </div>
+        <div className="sheet-drag-zone" {...swipe.handleTouchProps}>
+          <div className="sheet-grabber" />
+          <div className="sheet-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <CategoryGlyph category={item.category} size={16} />
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  letterSpacing: '0.07em',
+                  textTransform: 'uppercase',
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                {meta.label}
+              </span>
+            </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            {!readOnly && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => onEdit(item)}
+                  aria-label="Edit item"
+                  title="Edit"
+                >
+                  <Pencil size={17} />
+                </button>
+              )}
               <button
                 type="button"
-                className="icon-btn"
-                onClick={() => onEdit(item)}
-                aria-label="Edit item"
-                title="Edit"
+                className="icon-btn icon-btn-subtle"
+                onClick={onClose}
+                aria-label="Close"
               >
-                <Pencil size={17} />
+                <X size={17} />
               </button>
-            )}
-            <button
-              type="button"
-              className="icon-btn icon-btn-subtle"
-              onClick={onClose}
-              aria-label="Close"
-            >
-              <X size={17} />
-            </button>
+            </div>
           </div>
         </div>
 
-        <div className="sheet-body">
+        <div className="sheet-body sheet-body-no-footer" {...swipe.bodyTouchProps}>
           <div className="form-stack" style={{ gap: 22 }}>
             <div>
               <h2
@@ -556,24 +562,6 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               </div>
             )}
           </div>
-        </div>
-
-        <div className="sheet-footer">
-          {!readOnly ? (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => onEdit(item)}
-            >
-              <Pencil size={14} />
-              Edit
-            </button>
-          ) : (
-            <span />
-          )}
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
-          </button>
         </div>
       </div>
 

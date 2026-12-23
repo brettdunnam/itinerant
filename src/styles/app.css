@@ -2647,6 +2647,13 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   letter-spacing: -0.025em;
 }
 
+.sheet-drag-zone {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+}
+
 .sheet-body {
   padding: 4px 24px 24px;
   overflow-y: auto;
@@ -2655,6 +2662,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   flex: 1;
+}
+
+.sheet-body-no-footer {
+  padding-bottom: calc(28px + var(--safe-bottom));
 }
 
 .sheet-footer {

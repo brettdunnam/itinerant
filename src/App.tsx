@@ -60,6 +60,7 @@ import { resolveTripDestinationTimezone } from './data/transitHubs';
 import { geocodeBatch, isIOSDevice } from './lib/maps';
 import {
   clearShareHash,
+  createShareLink,
   getPendingSyncCount,
   loadOnboarded,
   loadSettings,
@@ -71,6 +72,8 @@ import {
   saveTrips,
 } from './lib/storage';
 import {
+  buildLiveShareUrl,
+  createOrGetTripShareToken,
   deleteCloudTrip,
   ensureUserProfile,
   fetchLiveSharedTrip,
@@ -81,6 +84,7 @@ import {
   upsertCloudTrip,
   type UserProfile,
 } from './lib/supabase';
+import { useSheetSwipeDismiss } from './hooks/useSheetSwipeDismiss';
 import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { DayJumpMenu } from './components/DayJumpMenu';
@@ -204,7 +208,6 @@ export const App: React.FC = () => {
   const [updateReady, setUpdateReady] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const pullStartYRef = useRef<number | null>(null);
-  const sheetSwipeYRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
   const tripsRef = useRef<Trip[]>(trips);
   tripsRef.current = trips;
@@ -1116,6 +1119,35 @@ export const App: React.FC = () => {
       quickPreviewAttachments
   );
 
+  const tripsSheetSwipe = useSheetSwipeDismiss(() => setMobileDrawerOpen(false));
+
+  const handleQuickShareActiveTrip = async () => {
+    if (!activeTrip || isReadOnlyShare) return;
+    let url: string;
+    let isLive = false;
+    if (user && isOnline) {
+      const { token } = await createOrGetTripShareToken(user.id, activeTrip);
+      if (token) {
+        url = buildLiveShareUrl(token);
+        isLive = true;
+      } else {
+        url = createShareLink(activeTrip);
+      }
+    } else {
+      url = createShareLink(activeTrip);
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(
+        isLive
+          ? 'Live read-only link copied'
+          : 'Share link copied'
+      );
+    } catch {
+      window.prompt('Copy this trip link:', url);
+    }
+  };
+
   // Lock background scroll & keyboard interaction while any modal or mobile Trips sheet is open
   useEffect(() => {
     if (!anyModalOpen && !mobileDrawerOpen) return;
@@ -1162,26 +1194,14 @@ export const App: React.FC = () => {
         className={`sidebar ${!desktopSidebarOpen ? 'collapsed' : ''} ${
           mobileDrawerOpen ? 'mobile-open' : ''
         }`}
+        style={mobileDrawerOpen ? tripsSheetSwipe.panelStyle : undefined}
         aria-label="Trips and navigation"
         aria-hidden={anyModalOpen || undefined}
         inert={anyModalOpen || undefined}
       >
         <div
-          className="sidebar-sheet-handle"
-          onTouchStart={(e) => {
-            if (e.touches.length === 1) {
-              sheetSwipeYRef.current = e.touches[0].clientY;
-            }
-          }}
-          onTouchEnd={(e) => {
-            const startY = sheetSwipeYRef.current;
-            sheetSwipeYRef.current = null;
-            if (startY !== null && e.changedTouches.length === 1) {
-              if (e.changedTouches[0].clientY - startY > 44) {
-                setMobileDrawerOpen(false);
-              }
-            }
-          }}
+          className="sidebar-sheet-handle sheet-drag-zone"
+          {...tripsSheetSwipe.handleTouchProps}
         >
           <div className="sidebar-grabber" />
           <div className="sidebar-header">
@@ -1228,7 +1248,11 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        <nav className="sidebar-trips" aria-label="Saved trips">
+        <nav
+          className="sidebar-trips"
+          aria-label="Saved trips"
+          {...(mobileDrawerOpen ? tripsSheetSwipe.bodyTouchProps : {})}
+        >
           {groupedTrips.active.length > 0 && (
             <div className="sidebar-trip-group">
               <div className="sidebar-group-heading">
@@ -1553,15 +1577,17 @@ export const App: React.FC = () => {
               >
                 <RefreshCw size={16} className={refreshing || syncing ? 'spin' : ''} />
               </button>
-              <button
-                type="button"
-                className="topbar-glass-btn"
-                onClick={() => setSettingsModal({ open: true })}
-                aria-label="Share and backup"
-                title="Share & Backup"
-              >
-                <Share2 size={16} />
-              </button>
+              {activeTrip && !isReadOnlyShare && (
+                <button
+                  type="button"
+                  className="topbar-glass-btn"
+                  onClick={() => void handleQuickShareActiveTrip()}
+                  aria-label="Copy live share link"
+                  title="Copy Live Share Link"
+                >
+                  <Share2 size={16} />
+                </button>
+              )}
               <button
                 type="button"
                 className="topbar-glass-btn"
@@ -1988,6 +2014,7 @@ export const App: React.FC = () => {
                   isToday={hourlyDate === todayIso}
                   items={activeTrip.items}
                   settings={settings}
+                  readOnly={isReadOnlyShare}
                   onSelectDay={handleSelectDay}
                   onEditItem={setViewingItem}
                   onAddAtHour={(date, hour) =>

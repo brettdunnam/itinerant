@@ -7,6 +7,7 @@ import {
   type TripAccent,
 } from '../types';
 import { addDays, createId, toIsoDate } from '../lib/dates';
+import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
 interface TripModalProps {
   initialTrip?: Trip;
@@ -30,6 +31,7 @@ export const TripModal: React.FC<TripModalProps> = ({
   const [endDate, setEndDate] = useState(initialTrip?.endDate || addDays(today, 3));
   const [accent, setAccent] = useState<TripAccent>(initialTrip?.accent || 'vermilion');
   const [notes, setNotes] = useState(initialTrip?.notes || '');
+  const swipe = useSheetSwipeDismiss(onClose);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,24 +53,27 @@ export const TripModal: React.FC<TripModalProps> = ({
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" style={swipe.backdropStyle} onClick={onClose}>
       <div
         className="sheet-panel"
+        style={swipe.panelStyle}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={initialTrip ? 'Edit trip' : 'New trip'}
       >
-        <div className="sheet-grabber" />
-        <div className="sheet-header">
-          <h2 className="sheet-title">{initialTrip ? 'Edit Trip' : 'New Trip'}</h2>
-          <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
-            <X size={17} />
-          </button>
+        <div className="sheet-drag-zone" {...swipe.handleTouchProps}>
+          <div className="sheet-grabber" />
+          <div className="sheet-header">
+            <h2 className="sheet-title">{initialTrip ? 'Edit Trip' : 'New Trip'}</h2>
+            <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
+              <X size={17} />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'contents' }}>
-          <div className="sheet-body">
+          <div className="sheet-body" {...swipe.bodyTouchProps}>
             <div className="form-stack">
               <div className="field">
                 <label className="field-label" htmlFor="trip-title">
@@ -203,14 +208,9 @@ export const TripModal: React.FC<TripModalProps> = ({
             ) : (
               <span />
             )}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-primary">
-                {initialTrip ? 'Save Trip' : 'Create Trip'}
-              </button>
-            </div>
+            <button type="submit" className="btn btn-primary">
+              {initialTrip ? 'Save Trip' : 'Create Trip'}
+            </button>
           </div>
         </form>
       </div>

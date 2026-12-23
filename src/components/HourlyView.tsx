@@ -20,6 +20,7 @@ interface HourlyViewProps {
   isToday?: boolean;
   items: ItineraryItem[];
   settings: AppSettings;
+  readOnly?: boolean;
   onSelectDay: (day: string | 'all') => void;
   onEditItem: (item: ItineraryItem) => void;
   onAddAtHour: (date: string, hour: number) => void;
@@ -140,6 +141,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
   isToday = false,
   items,
   settings,
+  readOnly = false,
   onSelectDay,
   onEditItem,
   onAddAtHour,
@@ -333,15 +335,17 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
             {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
           </h2>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ padding: '5px 12px', fontSize: 12.5 }}
-          onClick={() => onAddAtHour(date, 10)}
-        >
-          <Plus size={13} />
-          Add
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: '5px 12px', fontSize: 12.5 }}
+            onClick={() => onAddAtHour(date, 10)}
+          >
+            <Plus size={13} />
+            Add
+          </button>
+        )}
       </div>
 
       {stayingBanners.length > 0 && (
@@ -392,10 +396,10 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
             <div
               key={h}
               className="hourly-slot"
-              style={{ height: HOUR_HEIGHT }}
-              onClick={() => onAddAtHour(date, h)}
+              style={{ height: HOUR_HEIGHT, cursor: readOnly ? 'default' : undefined }}
+              onClick={readOnly ? undefined : () => onAddAtHour(date, h)}
             >
-              <span className="hourly-slot-add-hint">+ Add</span>
+              {!readOnly && <span className="hourly-slot-add-hint">+ Add</span>}
             </div>
           ))}
 

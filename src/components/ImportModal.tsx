@@ -23,6 +23,7 @@ import { parseConfirmationText } from '../lib/importer';
 import { geocodeBatch, type GeocodedPlace } from '../lib/maps';
 import { getSharedForwardingAddress } from '../lib/supabase';
 import { CategoryGlyph } from './GeometricMark';
+import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
 interface ImportModalProps {
   defaultDate: string;
@@ -290,49 +291,57 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     setDocError(null);
   };
 
+  const swipe = useSheetSwipeDismiss(onClose);
+
   return (
     <div
       className="sheet-backdrop"
+      style={swipe.backdropStyle}
       onClick={onClose}
       onWheel={(e) => e.stopPropagation()}
     >
       <div
         className="sheet-panel"
-        style={{ maxWidth: 600 }}
+        style={{ maxWidth: 600, ...swipe.panelStyle }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Import itinerary"
       >
-        <div className="sheet-grabber" />
-        <div className="sheet-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {inReviewStep && (
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ width: 32, height: 32, marginLeft: -6 }}
-                onClick={resetToPicker}
-                aria-label="Back to import options"
-              >
-                <ChevronLeft size={18} />
-              </button>
-            )}
-            <h2 className="sheet-title">
-              {inReviewStep ? 'Review Schedule' : 'Import'}
-            </h2>
+        <div className="sheet-drag-zone" {...swipe.handleTouchProps}>
+          <div className="sheet-grabber" />
+          <div className="sheet-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {inReviewStep && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ width: 32, height: 32, marginLeft: -6 }}
+                  onClick={resetToPicker}
+                  aria-label="Back to import options"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+              )}
+              <h2 className="sheet-title">
+                {inReviewStep ? 'Review Schedule' : 'Import'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              className="icon-btn icon-btn-subtle"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <X size={17} />
+            </button>
           </div>
-          <button
-            type="button"
-            className="icon-btn icon-btn-subtle"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X size={17} />
-          </button>
         </div>
 
-        <div className="sheet-body">
+        <div
+          className={`sheet-body ${!inReviewStep ? 'sheet-body-no-footer' : ''}`.trim()}
+          {...swipe.bodyTouchProps}
+        >
           {!inReviewStep ? (
             /* STEP 1: Calm, Uncluttered Import Entry */
             <div className="form-stack" style={{ gap: 16 }}>
@@ -760,18 +769,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           )}
         </div>
 
-        <div className="sheet-footer">
-          <span
-            style={{
-              fontSize: 12.5,
-              color: 'var(--ink-muted)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            {inReviewStep ? (
-              pinProgress.total > 0 && pinProgress.done < pinProgress.total ? (
+        {inReviewStep && (
+          <div className="sheet-footer">
+            <span
+              style={{
+                fontSize: 12.5,
+                color: 'var(--ink-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              {pinProgress.total > 0 && pinProgress.done < pinProgress.total ? (
                 <>
                   <Loader2 size={12} className="spin" />
                   <span>
@@ -786,34 +795,25 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <span>Ready to add</span>
               ) : (
                 <span>Parsed locally</span>
-              )
-            ) : (
-              'PDF, Word (.docx), or email'
-            )}
-          </span>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              Cancel
+              )}
+            </span>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={checkedDrafts.length === 0}
+              onClick={handleConfirmImport}
+            >
+              <Check size={15} />
+              <span>
+                {importTarget === 'new' || !activeTripTitle
+                  ? `Create Trip (${checkedDrafts.length})`
+                  : `Add ${checkedDrafts.length} ${
+                      checkedDrafts.length === 1 ? 'Stop' : 'Stops'
+                    }`}
+              </span>
             </button>
-            {inReviewStep && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={checkedDrafts.length === 0}
-                onClick={handleConfirmImport}
-              >
-                <Check size={15} />
-                <span>
-                  {importTarget === 'new' || !activeTripTitle
-                    ? `Create Trip (${checkedDrafts.length})`
-                    : `Add ${checkedDrafts.length} ${
-                        checkedDrafts.length === 1 ? 'Stop' : 'Stops'
-                      }`}
-                </span>
-              </button>
-            )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

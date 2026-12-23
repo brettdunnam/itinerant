@@ -38,6 +38,7 @@ import {
   supabase,
   type UserProfile,
 } from '../lib/supabase';
+import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
 interface SettingsModalProps {
   user: User | null;
@@ -87,6 +88,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [liveShareToken, setLiveShareToken] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  const swipe = useSheetSwipeDismiss(onClose);
 
   useEffect(() => {
     let active = true;
@@ -242,28 +244,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" style={swipe.backdropStyle} onClick={onClose}>
       <div
         className="sheet-panel"
+        style={swipe.panelStyle}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Settings and Account"
       >
-        <div className="sheet-grabber" />
-        <div className="sheet-header">
-          <h2 className="sheet-title">Settings</h2>
-          <button
-            type="button"
-            className="icon-btn icon-btn-subtle"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X size={17} />
-          </button>
+        <div className="sheet-drag-zone" {...swipe.handleTouchProps}>
+          <div className="sheet-grabber" />
+          <div className="sheet-header">
+            <h2 className="sheet-title">Settings</h2>
+            <button
+              type="button"
+              className="icon-btn icon-btn-subtle"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <X size={17} />
+            </button>
+          </div>
         </div>
 
-        <div className="sheet-body">
+        <div className="sheet-body sheet-body-no-footer" {...swipe.bodyTouchProps}>
           <div className="form-stack" style={{ gap: 28 }}>
             {/* 1. Account, Cloud Sync & Email Forwarding */}
             <section className="form-stack" style={{ gap: 12 }}>
@@ -719,21 +724,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </section>
             )}
+            {/* 5. Quiet App Maintenance */}
+            <div style={{ paddingTop: 4 }}>
+              <button
+                type="button"
+                className="inline-link"
+                style={{ fontSize: 12.5 }}
+                onClick={() => window.location.reload()}
+              >
+                Reload app to check for updates
+              </button>
+            </div>
           </div>
-        </div>
-
-        <div className="sheet-footer">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ padding: '6px 10px', fontSize: 12.5 }}
-            onClick={() => window.location.reload()}
-          >
-            Reload App
-          </button>
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
-          </button>
         </div>
       </div>
     </div>
