@@ -454,9 +454,9 @@ a {
   left: 0;
   right: 0;
   padding: calc(14px + var(--safe-top)) 16px 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   background: transparent;
   pointer-events: none;
@@ -470,14 +470,28 @@ a {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  justify-self: start;
+  pointer-events: auto;
+}
+
+.topbar-center {
+  justify-self: center;
+  pointer-events: auto;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
   pointer-events: auto;
 }
 
 .glass-icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: none;
   display: inline-flex;
@@ -504,7 +518,7 @@ a {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  height: 36px;
+  height: 38px;
   padding: 2px;
   gap: 2px;
   border-radius: var(--radius-pill);
@@ -513,11 +527,12 @@ a {
   backdrop-filter: var(--glass-backdrop);
   -webkit-backdrop-filter: var(--glass-backdrop);
   box-shadow: var(--glass-shadow);
+  box-sizing: border-box;
 }
 
 .topbar-glass-btn {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -537,6 +552,19 @@ a {
 .topbar-glass-btn:disabled {
   opacity: 0.35;
   pointer-events: none;
+}
+
+.hours-label-short {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .hours-label-long {
+    display: none;
+  }
+  .hours-label-short {
+    display: inline;
+  }
 }
 
 .icon-btn {
@@ -591,7 +619,9 @@ a {
   display: none;
 }
 
-.mobile-only-flex {
+.mobile-only-flex,
+.mobile-only-bar,
+.mobile-only-inline {
   display: none !important;
 }
 
@@ -630,6 +660,8 @@ a {
 }
 
 .segmented-control.topbar-desktop-nav {
+  height: 38px;
+  box-sizing: border-box;
   background: var(--glass-bg);
   backdrop-filter: var(--glass-backdrop);
   -webkit-backdrop-filter: var(--glass-backdrop);
@@ -638,6 +670,8 @@ a {
 }
 
 .segmented-control.topbar-desktop-nav button {
+  height: 32px;
+  padding: 0 13px;
   color: var(--ink-secondary);
 }
 
@@ -872,7 +906,8 @@ a {
   backdrop-filter: var(--glass-backdrop);
   -webkit-backdrop-filter: var(--glass-backdrop);
   box-shadow: var(--glass-shadow);
-  height: 36px;
+  height: 38px;
+  box-sizing: border-box;
 }
 
 .day-pill-step,
@@ -1886,7 +1921,9 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  height: 38px;
+  padding: 0 14px;
+  box-sizing: border-box;
   border-radius: var(--radius-pill);
   border: none;
   background: var(--glass-bg);
@@ -1897,6 +1934,7 @@ a {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
   transition: background 140ms ease, transform 120ms ease;
 }
 
@@ -1983,16 +2021,9 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   padding: 4px 8px;
 }
 
-.map-panel-reopen-btn {
-  position: absolute;
-  top: calc(62px + var(--safe-top));
-  right: 16px;
-  z-index: 16;
-}
-
 .map-stops-panel {
   position: absolute;
-  top: calc(62px + var(--safe-top));
+  top: calc(64px + var(--safe-top));
   right: 16px;
   bottom: 16px;
   width: 324px;
@@ -2577,8 +2608,13 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
     display: none !important;
   }
 
-  .mobile-only-flex {
+  .mobile-only-flex,
+  .mobile-only-inline {
     display: inline-flex !important;
+  }
+
+  .mobile-only-bar {
+    display: flex !important;
   }
 
   /* Scroll-linked Liquid Glass floating title capsule centered at top on iPhone */

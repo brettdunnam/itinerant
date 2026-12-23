@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, List, Loader2, X } from 'lucide-react';
+import { ArrowUpRight, Compass, Loader2, X } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import { formatDayHeading, formatTime, sortItemsByTime } from '../lib/dates';
 import {
@@ -402,11 +402,11 @@ export const MapView: React.FC<MapViewProps> = ({
       }
     }
 
-    // Fit map cleanly to stops, accounting for desktop floating top chrome & right Locations panel
+    // Fit map cleanly to stops, accounting for single-row floating top chrome & right Locations panel
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
     const fitPadding = isDesktop
       ? {
-          top: 96,
+          top: 78,
           bottom: 56,
           left: 64,
           right: panelOpen ? 360 : 64,
@@ -467,18 +467,20 @@ export const MapView: React.FC<MapViewProps> = ({
         <div className="map-canvas-wrap">
           <div ref={mapElRef} className="map-canvas" />
 
-          {/* iOS 26 Liquid Glass floating capsules directly over the edge-to-edge map */}
+          {/* Mobile floating Day Pill (on Desktop, Day Pill lives in the single top toolbar) + Locate Missing */}
           <div className="map-floating-controls">
             {tripDates.length > 1 && (
-              <DayJumpMenu
-                tripDates={tripDates}
-                selectedDay={selectedDay}
-                todayIso={todayIso}
-                items={items}
-                allowAll={true}
-                floating={true}
-                onSelectDay={onSelectDay}
-              />
+              <div className="mobile-only-inline">
+                <DayJumpMenu
+                  tripDates={tripDates}
+                  selectedDay={selectedDay}
+                  todayIso={todayIso}
+                  items={items}
+                  allowAll={true}
+                  floating={true}
+                  onSelectDay={onSelectDay}
+                />
+              </div>
             )}
 
             {unmappedItems.length > 0 && (
@@ -504,21 +506,6 @@ export const MapView: React.FC<MapViewProps> = ({
             )}
           </div>
         </div>
-
-        {!panelOpen && (
-          <button
-            type="button"
-            className="floating-pill-btn map-panel-reopen-btn"
-            onClick={onTogglePanel}
-            aria-label="Show mapped locations"
-          >
-            <List size={14} />
-            <span className="tabular">
-              {mappedPins.length}{' '}
-              {mappedPins.length === 1 ? 'Location' : 'Locations'}
-            </span>
-          </button>
-        )}
 
         <aside
           className={`map-stops-panel ${!panelOpen ? 'desktop-hidden' : ''}`.trim()}

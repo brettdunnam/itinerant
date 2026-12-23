@@ -181,7 +181,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
   return (
     <div onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
       {tripDates.length > 1 && (
-        <div className="day-controls-bar">
+        <div className="day-controls-bar mobile-only-bar">
           <DayJumpMenu
             tripDates={tripDates}
             selectedDay={date}

@@ -12,6 +12,7 @@ import {
   Clock,
   Cloud,
   FileInput,
+  List,
   Luggage,
   Map as MapIcon,
   Monitor,
@@ -1195,7 +1196,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Desktop Floating Liquid Glass Top Chrome (hidden on Mobile — bleeds cleanly over Map & Agenda) */}
+        {/* Desktop Single-Row Floating Liquid Glass Toolbar (Left · Center · Right, uniform 38px height) */}
         <header className="topbar">
           <div className="topbar-left">
             <button
@@ -1208,7 +1209,21 @@ export const App: React.FC = () => {
               <PanelLeft size={18} />
             </button>
 
-            {/* Desktop Liquid Glass Capsule Segmented View Switcher */}
+            {activeTrip && tripDates.length > 1 && (
+              <DayJumpMenu
+                tripDates={tripDates}
+                selectedDay={viewMode === 'hours' ? hourlyDate : selectedDay}
+                todayIso={todayIso}
+                items={activeTrip.items}
+                allowAll={viewMode !== 'hours'}
+                floating={true}
+                onSelectDay={handleSelectDay}
+              />
+            )}
+          </div>
+
+          {/* Centered Liquid Glass View Switcher (macOS Calendar / Photos pattern) */}
+          <div className="topbar-center">
             <div className="segmented-control topbar-desktop-nav" role="tablist">
               <button
                 type="button"
@@ -1235,7 +1250,8 @@ export const App: React.FC = () => {
                 }}
               >
                 <Clock size={14} />
-                <span>Hour by Hour</span>
+                <span className="hours-label-long">Hour by Hour</span>
+                <span className="hours-label-short">Hours</span>
               </button>
               <button
                 type="button"
@@ -1250,26 +1266,41 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="topbar-actions topbar-glass-group topbar-desktop-only">
-            <button
-              type="button"
-              className="topbar-glass-btn"
-              onClick={() => void handleManualRefresh()}
-              aria-label="Refresh and sync"
-              title="Refresh & Sync"
-              disabled={refreshing || syncing}
-            >
-              <RefreshCw size={16} className={refreshing || syncing ? 'spin' : ''} />
-            </button>
-            <button
-              type="button"
-              className="topbar-glass-btn"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Share and transfer"
-              title="Share & Transfer"
-            >
-              <Share2 size={16} />
-            </button>
+          <div className="topbar-right topbar-desktop-only">
+            {viewMode === 'map' && activeTrip && !mapPanelOpen && (
+              <button
+                type="button"
+                className="floating-pill-btn"
+                onClick={() => setMapPanelOpen(true)}
+                aria-label="Show mapped locations"
+                title="Show mapped locations"
+              >
+                <List size={14} />
+                <span>Locations</span>
+              </button>
+            )}
+
+            <div className="topbar-glass-group">
+              <button
+                type="button"
+                className="topbar-glass-btn"
+                onClick={() => void handleManualRefresh()}
+                aria-label="Refresh and sync"
+                title="Refresh & Sync"
+                disabled={refreshing || syncing}
+              >
+                <RefreshCw size={16} className={refreshing || syncing ? 'spin' : ''} />
+              </button>
+              <button
+                type="button"
+                className="topbar-glass-btn"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Share and transfer"
+                title="Share & Transfer"
+              >
+                <Share2 size={16} />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -1471,9 +1502,9 @@ export const App: React.FC = () => {
                 )}
               </header>
 
-              {/* Unified Single Day Pill for Agenda (matches Hourly & Map) */}
+              {/* Mobile-only Day Pill for Agenda (on Desktop, Day Pill lives in the single top toolbar) */}
               {viewMode === 'agenda' && tripDates.length > 1 && (
-                <div className="day-controls-bar">
+                <div className="day-controls-bar mobile-only-bar">
                   <DayJumpMenu
                     tripDates={tripDates}
                     selectedDay={selectedDay}
