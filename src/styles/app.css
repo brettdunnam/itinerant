@@ -1318,7 +1318,7 @@ a {
 }
 
 .day-jump-opt-sub {
-  font-size: var(--type-caption);
+  font-size: var(--type-subhead);
   color: var(--ink-muted);
 }
 
@@ -2365,14 +2365,14 @@ a {
 }
 
 .hourly-event-time {
-  font-size: var(--type-caption);
-  font-weight: 600;
+  font-size: var(--type-subhead);
+  font-weight: 500;
   color: var(--ink-secondary);
   flex-shrink: 0;
 }
 
 .hourly-event-sub {
-  font-size: var(--type-caption);
+  font-size: var(--type-subhead);
   color: var(--ink-secondary);
   margin-top: 2px;
   white-space: nowrap;
@@ -2528,24 +2528,66 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   filter: invert(1);
 }
 
+/* Liquid Glass Map Callout Bubble — matches Itinerant Popovers & Agenda Typography */
 .map-canvas .maplibregl-popup-content {
-  background: var(--bg-surface);
+  background: var(--glass-popover-bg);
+  backdrop-filter: var(--glass-popover-backdrop);
+  -webkit-backdrop-filter: var(--glass-popover-backdrop);
   color: var(--ink-primary);
-  border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  border-radius: 18px;
+  border: none;
+  box-shadow: var(--glass-shadow);
   padding: 12px 14px;
   font-family: var(--font-sans);
 }
 
 .map-canvas .maplibregl-popup-tip {
-  border-top-color: var(--bg-surface);
-  border-bottom-color: var(--bg-surface);
+  display: none;
 }
 
-.map-canvas .maplibregl-popup-close-button {
+.map-callout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 196px;
+}
+
+.map-callout-title-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  text-align: left;
+  color: var(--ink-primary);
+  padding: 0;
+}
+
+.map-callout-title {
+  font-size: var(--type-headline);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.map-callout-chevron {
+  font-size: var(--type-headline);
+  line-height: 1;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.map-callout-meta {
+  font-size: var(--type-subhead);
+  font-weight: 400;
+  line-height: 1.4;
   color: var(--ink-secondary);
-  font-size: 16px;
-  padding: 4px 8px;
+}
+
+.map-callout-addr {
+  max-width: 100%;
 }
 
 .map-stops-panel {
@@ -2968,7 +3010,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   border-radius: var(--radius-pill);
   background: transparent;
   border: 1px solid var(--rule-structural);
-  font-size: 12px;
+  font-size: var(--type-subhead);
   font-weight: 600;
   color: var(--ink-primary);
   transition: background 140ms ease, transform 120ms ease;

@@ -357,7 +357,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
               className="agenda-stay-banner"
               onClick={() => onEditItem(item)}
             >
-              <CategoryGlyph category="stay" size={14} />
+              <CategoryGlyph category="stay" size={16} />
               <span className="agenda-stay-banner-title">
                 Staying at {item.title}
               </span>

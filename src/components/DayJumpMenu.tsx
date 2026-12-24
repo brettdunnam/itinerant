@@ -143,7 +143,7 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
         <button
           type="button"
           className={floating ? 'floating-pill-btn' : 'btn btn-secondary'}
-          style={floating ? undefined : { padding: '6px 13px', fontSize: 13 }}
+          style={floating ? undefined : { padding: '6px 13px' }}
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}

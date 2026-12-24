@@ -136,7 +136,7 @@ export const DocumentLightbox: React.FC<DocumentLightboxProps> = ({
 
       <div className="doc-lightbox-body" onClick={(e) => e.stopPropagation()}>
         {loading || !docUrl ? (
-          <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14 }}>
+          <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: 'var(--type-subhead)' }}>
             Loading document…
           </span>
         ) : isImage ? (

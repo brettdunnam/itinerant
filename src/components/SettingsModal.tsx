@@ -285,18 +285,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       flexWrap: 'wrap',
                     }}
                   >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 15 }}>
+                    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--type-body)' }}>
                         {user.email}
                       </div>
                       <div
                         style={{
-                          fontSize: 13,
+                          fontSize: 'var(--type-subhead)',
                           color:
                             !isOnline || pendingSyncCount > 0
                               ? 'var(--accent-vermilion)'
                               : 'var(--accent-pine)',
-                          marginTop: 2,
                         }}
                       >
                         {!isOnline
@@ -347,15 +346,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         gap: 10,
                       }}
                     >
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <div
                           style={{
-                            fontSize: 11,
+                            fontSize: 'var(--type-caption)',
                             fontWeight: 600,
                             textTransform: 'uppercase',
                             letterSpacing: '0.06em',
                             color: 'var(--ink-muted)',
-                            marginBottom: 2,
                           }}
                         >
                           Email forwarding address
@@ -363,7 +361,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <div
                           style={{
                             fontFamily: 'var(--font-mono)',
-                            fontSize: 13,
+                            fontSize: 'var(--type-subhead)',
                             fontWeight: 600,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -484,13 +482,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
 
                   {errorMsg && (
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--accent-vermilion)' }}>
+                    <p style={{ margin: 0, fontSize: 'var(--type-subhead)', color: 'var(--accent-vermilion)' }}>
                       {errorMsg}
                     </p>
                   )}
 
                   {infoMsg && (
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--accent-pine)' }}>
+                    <p style={{ margin: 0, fontSize: 'var(--type-subhead)', color: 'var(--accent-pine)' }}>
                       {infoMsg}
                     </p>
                   )}
@@ -610,7 +608,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p
                   style={{
                     margin: 0,
-                    fontSize: 13,
+                    fontSize: 'var(--type-subhead)',
                     color: 'var(--ink-secondary)',
                     lineHeight: 1.45,
                   }}

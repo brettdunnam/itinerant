@@ -375,8 +375,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 {docLoading ? (
                   <div className="doc-loading-state">
                     <Loader2 size={22} className="spin" />
-                    <div style={{ fontSize: 15, fontWeight: 600 }}>{docLoading}</div>
-                    <div style={{ fontSize: 13, color: 'var(--ink-secondary)' }}>
+                    <div style={{ fontSize: 'var(--type-body)', fontWeight: 600 }}>{docLoading}</div>
+                    <div style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-secondary)' }}>
                       Finding dates, stops, and places on the map…
                     </div>
                   </div>
@@ -413,7 +413,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               {docError && (
                 <div
                   style={{
-                    fontSize: 13,
+                    fontSize: 'var(--type-subhead)',
                     color: 'var(--accent-vermilion)',
                     fontWeight: 500,
                   }}

@@ -1811,7 +1811,7 @@ export const App: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   color: 'var(--ink-secondary)',
-                  fontSize: 14,
+                  fontSize: 'var(--type-subhead)',
                 }}
               >
                 Loading map…

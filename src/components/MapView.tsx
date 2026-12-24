@@ -16,7 +16,6 @@ import {
   geocodeBatch,
   getDirectionsUrl,
   openDirections,
-  resolveMapsProvider,
 } from '../lib/maps';
 import {
   findAirportByCode,
@@ -563,43 +562,53 @@ export const MapView: React.FC<MapViewProps> = ({
       pinEl.style.cursor = 'pointer';
 
       const dirUrl = getDirectionsUrl(pin.point, settings.mapsProvider);
-      const mapsName =
-        resolveMapsProvider(settings.mapsProvider) === 'apple'
-          ? 'Apple Maps'
-          : 'Google Maps';
       const safeTitle = pin.label.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const safeAddr = (pin.point.address || '')
+      const shortAddr = (pin.point.address || '')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+      const dateCompact = formatDayHeading(pin.displayDate || pin.item.date).compact;
       const timeLabel = formatTime(
         pin.roleTag === 'Arrival' && pin.item.endTime
           ? pin.item.endTime
           : pin.item.startTime,
         settings.timeFormat
       );
-      const rolePrefix = pin.roleTag ? `${pin.roleTag} · ` : '';
+      const metaLine = [pin.roleTag, dateCompact, timeLabel]
+        .filter(Boolean)
+        .join(' · ');
 
       const popupEl = document.createElement('div');
-      popupEl.style.minWidth = '196px';
-      popupEl.style.display = 'flex';
-      popupEl.style.flexDirection = 'column';
-      popupEl.style.gap = '4px';
+      popupEl.className = 'map-callout';
       popupEl.innerHTML = `
-        <div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.65;line-height:1.2">${rolePrefix}${timeLabel}</div>
-        <div style="font-size:16px;font-weight:600;letter-spacing:-.015em;line-height:1.3">${safeTitle}</div>
-        <div style="font-size:13px;opacity:.75;line-height:1.4">${safeAddr}</div>
-        <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:13px;font-weight:400;color:${dark ? '#B2B0A8' : '#525250'};text-decoration:none">
-          Open in ${mapsName} ↗
-        </a>
+        <button type="button" class="map-callout-title-btn" data-open-detail="1">
+          <span class="map-callout-title">${safeTitle}</span>
+          <span class="map-callout-chevron" aria-hidden="true">›</span>
+        </button>
+        <div class="map-callout-meta tabular">${metaLine}</div>
+        ${
+          shortAddr
+            ? `<a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" class="address-link map-callout-addr">
+                 <span class="address-text">${shortAddr}</span>
+                 <span aria-hidden="true">↗</span>
+               </a>`
+            : ''
+        }
       `;
+      const detailBtn = popupEl.querySelector('button[data-open-detail="1"]');
+      detailBtn?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        onEditItem(pin.item);
+      });
       const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
       routeLink?.addEventListener('click', (ev) => {
         openDirections(pin.point, settings.mapsProvider, ev);
       });
 
-      const popup = new maplibregl.Popup({ offset: 18, closeButton: true }).setDOMContent(
-        popupEl
-      );
+      const popup = new maplibregl.Popup({
+        offset: 18,
+        closeButton: false,
+        maxWidth: '264px',
+      }).setDOMContent(popupEl);
 
       pinEl.addEventListener('click', () => {
         setSelectedId(pin.pinKey);
@@ -683,6 +692,11 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion, panelOpen]);
 
   const handleFocusStop = (pin: MappedPin) => {
+    // Second tap on an already-focused stop row opens its full Detail Sheet
+    if (selectedId === pin.pinKey) {
+      onEditItem(pin.item);
+      return;
+    }
     setSelectedId(pin.pinKey);
     const map = mapRef.current;
     const marker = markersRef.current.get(pin.pinKey);
@@ -834,9 +848,9 @@ export const MapView: React.FC<MapViewProps> = ({
             <div className="map-stops-panel-header">
               <div
                 style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: '0.08em',
+                  fontSize: 'var(--type-caption)',
+                  fontWeight: 600,
+                  letterSpacing: '0.06em',
                   textTransform: 'uppercase',
                   color: 'var(--ink-muted)',
                 }}
@@ -862,7 +876,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           <div className="map-stops-scroll" ref={stopsPanelRef}>
             {mappedPins.length === 0 ? (
-              <p style={{ color: 'var(--ink-secondary)', fontSize: 14, margin: '4px 0 0' }}>
+              <p style={{ color: 'var(--ink-secondary)', fontSize: 'var(--type-subhead)', margin: '4px 0 0' }}>
                 No pinned locations for this selection yet. Add an address or airport to
                 any stop and it will appear here automatically.
               </p>
@@ -896,10 +910,10 @@ export const MapView: React.FC<MapViewProps> = ({
                     <div className="map-stop-body">
                       <div
                         style={{
-                          fontSize: 'var(--type-body)',
+                          fontSize: 'var(--type-headline)',
                           fontWeight: 600,
                           lineHeight: 1.3,
-                          letterSpacing: '-0.01em',
+                          letterSpacing: '-0.015em',
                           display: 'flex',
                           alignItems: 'center',
                           gap: 6,
@@ -937,16 +951,6 @@ export const MapView: React.FC<MapViewProps> = ({
                           <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
                         </a>
                       )}
-                      <button
-                        type="button"
-                        className="inline-link"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEditItem(pin.item);
-                        }}
-                      >
-                        View details
-                      </button>
                     </div>
                   </div>
                 );
