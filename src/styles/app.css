@@ -1488,6 +1488,44 @@ a {
   color: var(--ink-primary);
 }
 
+/* Desktop hover-only quiet "+" icon on day headers (hidden at rest, omitted on mobile/touch) */
+.agenda-day-hover-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  flex-shrink: 0;
+  transition: opacity 150ms ease, background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.agenda-day-block:hover .agenda-day-hover-add,
+.agenda-day-hover-add:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.agenda-day-hover-add:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.agenda-day-hover-add:active {
+  background: var(--bg-active);
+  transform: scale(0.94);
+}
+
+@media (hover: none), (max-width: 899px) {
+  .agenda-day-hover-add {
+    display: none;
+  }
+}
+
 .agenda-list {
   display: flex;
   flex-direction: column;

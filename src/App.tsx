@@ -224,6 +224,7 @@ export const App: React.FC = () => {
   >(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [scrolledDayNum, setScrolledDayNum] = useState<number | null>(null);
+  const [scrolledDayIso, setScrolledDayIso] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [toast, setToast] = useState<{
     message: string;
@@ -697,6 +698,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     setHeroTitleHidden(viewMode === 'map');
     setScrolledDayNum(null);
+    setScrolledDayIso(null);
   }, [activeTripId, viewMode, selectedDay, liveShareToken]);
 
   const handleWorkspaceScroll = (e: React.UIEvent<HTMLElement>) => {
@@ -707,15 +709,19 @@ export const App: React.FC = () => {
     if (viewMode === 'agenda' && selectedDay === 'all' && tripDates.length > 1) {
       const sections = container.querySelectorAll<HTMLElement>('[data-day-num]');
       let currentDay: number | null = null;
+      let currentIso: string | null = null;
       for (const sec of sections) {
-        if (sec.getBoundingClientRect().top <= 120) {
+        if (sec.getBoundingClientRect().top <= 160) {
           const num = parseInt(sec.dataset.dayNum || '', 10);
           if (!Number.isNaN(num)) currentDay = num;
+          if (sec.dataset.agendaDay) currentIso = sec.dataset.agendaDay;
         } else {
           break;
         }
       }
       setScrolledDayNum((prev) => (prev === currentDay ? prev : currentDay));
+      const nextIso = container.scrollTop > 56 ? currentIso : null;
+      setScrolledDayIso((prev) => (prev === nextIso ? prev : nextIso));
     }
   };
 
@@ -1105,9 +1111,11 @@ export const App: React.FC = () => {
   const defaultAddDate =
     selectedDay !== 'all'
       ? selectedDay
-      : tripDates.includes(todayIso)
-        ? todayIso
-        : tripDates[0] || activeTrip?.startDate || todayIso;
+      : scrolledDayIso && tripDates.includes(scrolledDayIso)
+        ? scrolledDayIso
+        : tripDates.includes(todayIso)
+          ? todayIso
+          : tripDates[0] || activeTrip?.startDate || todayIso;
 
   const anyModalOpen = Boolean(
     viewingItem ||

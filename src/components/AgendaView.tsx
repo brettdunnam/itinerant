@@ -442,12 +442,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               {!readOnly && (
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  style={{ padding: '5px 12px' }}
+                  className="agenda-day-hover-add"
                   onClick={() => onAddForDay(date)}
+                  aria-label={`Add to Day ${dayIndex}`}
+                  title={`Add to Day ${dayIndex}`}
                 >
-                  <Plus size={13} />
-                  Add
+                  <Plus size={16} strokeWidth={2} />
                 </button>
               )}
             </div>
