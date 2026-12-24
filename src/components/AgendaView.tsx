@@ -34,7 +34,6 @@ import {
   openRouteBetween,
 } from '../lib/maps';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
-import type { LiveFlightBadge } from '../lib/flights';
 import { CategoryGlyph } from './GeometricMark';
 
 interface AgendaViewProps {
@@ -44,7 +43,6 @@ interface AgendaViewProps {
   items: ItineraryItem[];
   settings: AppSettings;
   readOnly?: boolean;
-  liveFlightBadges?: Record<string, LiveFlightBadge>;
   onSelectDay: (day: string | 'all') => void;
   onSelectItem: (item: ItineraryItem) => void;
   onEditItem?: (item: ItineraryItem) => void;
@@ -300,7 +298,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   items,
   settings,
   readOnly = false,
-  liveFlightBadges,
   onSelectDay,
   onSelectItem,
   onEditItem,
@@ -566,8 +563,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           : isDropoff
                             ? 'Drop-off'
                             : null;
-                  const liveBadge =
-                    item.category === 'flight' ? liveFlightBadges?.[item.id] : undefined;
 
                   const subtitleText = isArrival
                     ? [item.subtitle, `Departed ${depCompact}`]
@@ -709,15 +704,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         <div className="agenda-body">
                           <div className="agenda-title-line">
                             <h3 className="agenda-item-title">{item.title}</h3>
-                            {liveBadge && (
-                              <span
-                                className={`live-flight-pill tone-${liveBadge.tone}`}
-                                title="Live flight status"
-                              >
-                                <span className="live-flight-dot" aria-hidden="true" />
-                                <span>{liveBadge.label}</span>
-                              </span>
-                            )}
                             {kind === 'primary' && attachmentCount > 0 && (
                               <button
                                 type="button"

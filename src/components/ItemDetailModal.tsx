@@ -29,6 +29,10 @@ import {
 } from '../lib/maps';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
 import {
+  extractFlightCodeFromItem,
+  getFlightGoogleStatusUrl,
+} from '../lib/flights';
+import {
   deleteItemAttachment,
   formatFileSize,
   getCachedAttachmentIds,
@@ -114,6 +118,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       : timing.dayDelta !== 0
         ? formatDayHeading(timing.resolvedEndDate)
         : null;
+  const flightCode = extractFlightCodeFromItem(item);
   const mapsLabel =
     resolveMapsProvider(settings.mapsProvider) === 'apple'
       ? 'Apple Maps'
@@ -244,6 +249,20 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   }}
                 >
                   {item.subtitle}
+                </div>
+              )}
+              {flightCode && (
+                <div style={{ marginTop: 8 }}>
+                  <a
+                    href={getFlightGoogleStatusUrl(flightCode)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-link"
+                    style={{ fontSize: 13 }}
+                  >
+                    <span>Check {flightCode} status</span>
+                    <ArrowUpRight size={13} />
+                  </a>
                 </div>
               )}
             </div>

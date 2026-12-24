@@ -1,8 +1,5 @@
 import type { ItineraryItem } from '../types';
 
-export const FLIGHT_LOOKUP_URL =
-  'https://itinerant-email-inbound.itinerant-email-worker.workers.dev/flight-lookup';
-
 export interface AirlineInfo {
   code: string;
   name: string;
@@ -134,7 +131,6 @@ export function parseAirlineAndFlight(
   const raw = (subtitle || '').trim();
   if (!raw) return { airline: '', airlineCode: '', flightNumber: '' };
 
-  // Pattern 1: "AS3446" or "AS 100"
   const compact = raw.match(/^([A-Z][A-Z0-9]|[0-9][A-Z])\s*-?\s*(\d{1,5})\b/i);
   if (compact) {
     const code = compact[1].toUpperCase();
@@ -146,7 +142,6 @@ export function parseAirlineAndFlight(
     };
   }
 
-  // Pattern 2: "Alaska Airlines · Flight 324" or "Alaska Airlines 100"
   const trailingNum = raw.match(/^(.+?)(?:\s*[·•-]\s*|\s+)(?:flight\s*)?#?(\d{1,5})$/i);
   if (trailingNum) {
     const rawName = trailingNum[1].trim();
@@ -175,7 +170,6 @@ export function buildIataFlightCode(
   const digits = flightNumInput.trim().replace(/^#/, '').replace(/^flight\s*/i, '').trim();
   if (!digits) return null;
 
-  // If user typed "AS100" directly into flight #
   const direct = digits.match(/^([A-Z][A-Z0-9]|[0-9][A-Z])\s*(\d{1,5})$/i);
   if (direct) return `${direct[1].toUpperCase()}${direct[2]}`;
 
@@ -198,132 +192,12 @@ export function buildIataFlightCode(
   return code ? `${code}${cleanNum}` : null;
 }
 
-export interface FlightLookupData {
-  flightNumber: string;
-  airlineName?: string;
-  airlineCode?: string;
-  depCode?: string;
-  depName?: string;
-  depDate?: string;
-  depTime?: string;
-  depTerminal?: string;
-  depGate?: string;
-  arrCode?: string;
-  arrName?: string;
-  arrDate?: string;
-  arrTime?: string;
-  arrTerminal?: string;
-  arrGate?: string;
-  statusRaw?: string;
-  liveStatusLabel?: string;
-  liveStatusTone?: 'good' | 'warn' | 'alert' | 'neutral';
-  delayMinutes?: number;
-}
-
-export interface FlightLookupResponse {
-  ok: boolean;
-  flight?: FlightLookupData;
-  needsApiKey?: boolean;
-  notPublishedYet?: boolean;
-  error?: string;
-}
-
-const liveStatusCache = new Map<
-  string,
-  { fetchedAt: number; data: FlightLookupResponse }
->();
-const CACHE_TTL_MS = 10 * 60 * 1000;
-
-export async function lookupFlightSchedule(
-  flightCode: string,
-  date: string
-): Promise<FlightLookupResponse> {
-  const cleanCode = flightCode.replace(/\s+/g, '').toUpperCase();
-  if (!cleanCode || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return { ok: false, error: 'Enter an airline, flight number, and date.' };
-  }
-
-  const cacheKey = `${cleanCode}:${date}`;
-  const cached = liveStatusCache.get(cacheKey);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    return cached.data;
-  }
-
-  try {
-    const res = await fetch(FLIGHT_LOOKUP_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ flightNumber: cleanCode, date }),
-    });
-    const json = (await res.json()) as FlightLookupResponse;
-    if (json.ok || json.needsApiKey) {
-      liveStatusCache.set(cacheKey, { fetchedAt: Date.now(), data: json });
-    }
-    return json;
-  } catch {
-    return {
-      ok: false,
-      error: 'Could not reach flight lookup service — enter times manually below.',
-    };
-  }
-}
-
-export interface LiveFlightBadge {
-  label: string;
-  tone: 'good' | 'warn' | 'alert' | 'neutral';
-  gate?: string;
-  terminal?: string;
-}
-
-/**
- * Only return true when a flight is within [-4h, +24h] of right now.
- * Flights weeks or months away NEVER show live status badges.
- */
-export function isWithinLiveFlightWindow(
-  item: ItineraryItem,
-  now: Date = new Date()
-): boolean {
-  if (item.category !== 'flight' || !item.date) return false;
-  const [y, m, d] = item.date.split('-').map(Number);
-  const [hh, mm] = (item.startTime || '12:00').split(':').map(Number);
-  if (!y || !m || !d) return false;
-
-  const depLocal = new Date(y, m - 1, d, hh || 0, mm || 0).getTime();
-  const diffHours = (depLocal - now.getTime()) / (60 * 60 * 1000);
-  if (diffHours >= -6 && diffHours <= 24) return true;
-
-  if (item.endDate && item.endDate !== item.date) {
-    const [ey, em, ed] = item.endDate.split('-').map(Number);
-    const [eh, emin] = (item.endTime || '12:00').split(':').map(Number);
-    const arrLocal = new Date(ey, em - 1, ed, eh || 0, emin || 0).getTime();
-    const arrDiff = (arrLocal - now.getTime()) / (60 * 60 * 1000);
-    if (arrDiff >= -4 && arrDiff <= 12) return true;
-  }
-
-  return false;
-}
-
 export function extractFlightCodeFromItem(item: ItineraryItem): string | null {
   if (item.category !== 'flight') return null;
   const parsed = parseAirlineAndFlight(item.subtitle, item.carrier, item.routeNumber);
   return buildIataFlightCode(parsed.airline, parsed.flightNumber, parsed.airlineCode);
 }
 
-export async function fetchLiveFlightBadge(
-  item: ItineraryItem,
-  now: Date = new Date()
-): Promise<LiveFlightBadge | null> {
-  if (!isWithinLiveFlightWindow(item, now)) return null;
-  const code = extractFlightCodeFromItem(item);
-  if (!code) return null;
-
-  const res = await lookupFlightSchedule(code, item.date);
-  if (!res.ok || !res.flight?.liveStatusLabel) return null;
-
-  return {
-    label: res.flight.liveStatusLabel,
-    tone: res.flight.liveStatusTone || 'neutral',
-    gate: res.flight.depGate,
-    terminal: res.flight.depTerminal,
-  };
+export function getFlightGoogleStatusUrl(flightCode: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(`${flightCode} flight status`)}`;
 }

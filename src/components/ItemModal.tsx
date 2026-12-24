@@ -3,9 +3,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
-  Loader2,
   MapPin,
-  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -40,7 +38,7 @@ import {
 } from '../data/transitHubs';
 import {
   buildIataFlightCode,
-  lookupFlightSchedule,
+  getFlightGoogleStatusUrl,
   parseAirlineAndFlight,
   searchAirlines,
 } from '../lib/flights';
@@ -101,12 +99,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [airlineName, setAirlineName] = useState(initFlight.airline);
   const [airlineCode, setAirlineCode] = useState(initFlight.airlineCode);
   const [flightNum, setFlightNum] = useState(initFlight.flightNumber);
-  const [lookingUpFlight, setLookingUpFlight] = useState(false);
-  const [flightLookupNote, setFlightLookupNote] = useState<{
-    text: string;
-    tone: 'ok' | 'info' | 'err';
-    searchQuery?: string;
-  } | null>(null);
   const [departureCity, setDepartureCity] = useState(
     initialItem?.location?.name || initDep
   );
@@ -162,114 +154,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     category === 'flight' || category === 'train' || category === 'bus';
   const isStay = category === 'stay';
   const isMultiDayRental = category === 'car' && isRentalCar;
-
-  const handleFlightLookup = async () => {
-    const code = buildIataFlightCode(airlineName, flightNum, airlineCode);
-    if (!code) {
-      setFlightLookupNote({
-        text: 'Enter an airline (or 2-letter code like AS) and flight number first.',
-        tone: 'err',
-      });
-      return;
-    }
-
-    setLookingUpFlight(true);
-    setFlightLookupNote(null);
-    const res = await lookupFlightSchedule(code, date);
-    setLookingUpFlight(false);
-
-    if (!res.ok || !res.flight) {
-      const msg = res.needsApiKey
-        ? 'Automatic schedule lookup will activate once a flight API key is connected — enter times below or check on Google.'
-        : res.notPublishedYet
-          ? `No published schedule found for ${code} on ${date} (airlines usually publish ~11 months ahead).`
-          : res.error || 'Could not look up that flight right now.';
-      setFlightLookupNote({
-        text: msg,
-        tone: 'info',
-        searchQuery: `${code} flight`,
-      });
-      return;
-    }
-
-    const f = res.flight;
-    if (f.airlineName) setAirlineName(f.airlineName);
-    if (f.airlineCode) setAirlineCode(f.airlineCode);
-
-    if (f.depCode) {
-      const depHub = findAirportByCode(f.depCode);
-      const depLabel = depHub
-        ? formatHubDisplay(depHub)
-        : f.depName
-          ? `${f.depName} (${f.depCode})`
-          : f.depCode;
-      setDepartureCity(depLabel);
-      if (depHub) {
-        setSelectedDepPlace({
-          key: `hub:${depHub.code}`,
-          title: depLabel,
-          subtitle: `${depHub.city}, ${depHub.country}`,
-          address: depHub.address,
-          lat: depHub.lat,
-          lng: depHub.lng,
-          code: depHub.code,
-        });
-        setAddress(depHub.address);
-        setLat(depHub.lat);
-        setLng(depHub.lng);
-      }
-    }
-
-    if (f.arrCode) {
-      const arrHub = findAirportByCode(f.arrCode);
-      const arrLabel = arrHub
-        ? formatHubDisplay(arrHub)
-        : f.arrName
-          ? `${f.arrName} (${f.arrCode})`
-          : f.arrCode;
-      setDestinationCity(arrLabel);
-      if (arrHub) {
-        setSelectedDestPlace({
-          key: `hub:${arrHub.code}`,
-          title: arrLabel,
-          subtitle: `${arrHub.city}, ${arrHub.country}`,
-          address: arrHub.address,
-          lat: arrHub.lat,
-          lng: arrHub.lng,
-          code: arrHub.code,
-        });
-      }
-    }
-
-    if (f.depTime) setStartTime(f.depTime);
-    if (f.arrTime) setEndTime(f.arrTime);
-    if (f.arrDate) {
-      setEndDate(f.arrDate);
-      setEndDateManual(f.arrDate !== date);
-    }
-
-    const gateParts = [
-      f.depTerminal ? `Terminal ${f.depTerminal}` : null,
-      f.depGate ? `Gate ${f.depGate}` : null,
-    ].filter(Boolean);
-    if (gateParts.length > 0 && !gateOrPlatform.trim()) {
-      setGateOrPlatform(gateParts.join(' · '));
-    }
-
-    const routeSummary =
-      f.depCode && f.arrCode ? `${f.depCode} → ${f.arrCode}` : code;
-    const timeSummary =
-      f.depTime && f.arrTime
-        ? `${formatTime(f.depTime, settings.timeFormat)} – ${formatTime(
-            f.arrTime,
-            settings.timeFormat
-          )}${f.arrDate && f.arrDate > date ? ' (+1d)' : ''}`
-        : 'Schedule filled';
-    setFlightLookupNote({
-      text: `Loaded ${routeSummary} · ${timeSummary}`,
-      tone: 'ok',
-    });
-  };
 
   const handleSelectCategory = (nextCat: ItemCategory) => {
     setCategory(nextCat);
@@ -651,82 +535,82 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               </div>
 
-              {/* Flight-First Entry: Airline (autocomplete) + Flight # + Date + Look up flight */}
-              {category === 'flight' && (
-                <div className="flight-lookup-card">
-                  <div className="form-grid-2">
-                    <div className="field autocomplete-wrap">
-                      <label className="field-label" htmlFor="item-airline">
-                        Airline
-                      </label>
-                      <input
-                        id="item-airline"
-                        className="field-input"
-                        autoComplete="off"
-                        value={airlineName}
-                        onFocus={() => setActiveDropdown('airline')}
-                        onBlur={() =>
-                          setTimeout(
-                            () =>
-                              setActiveDropdown((c) =>
-                                c === 'airline' ? null : c
-                              ),
-                            160
-                          )
-                        }
-                        onChange={(e) => {
-                          setAirlineName(e.target.value);
-                          setAirlineCode('');
-                          setActiveDropdown('airline');
-                          setFlightLookupNote(null);
-                        }}
-                        placeholder="Alaska Airlines or AS"
-                      />
-                      {activeDropdown === 'airline' && (
-                        <div className="autocomplete-menu" role="listbox">
-                          {searchAirlines(airlineName).map((al) => (
-                            <button
-                              key={al.code}
-                              type="button"
-                              className="autocomplete-option"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                setAirlineName(al.name);
-                                setAirlineCode(al.code);
-                                setActiveDropdown(null);
-                                setFlightLookupNote(null);
-                              }}
-                            >
-                              <span className="autocomplete-code">{al.code}</span>
-                              <div className="autocomplete-main">
-                                <div className="autocomplete-title">{al.name}</div>
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+              {/* Flight-First Entry: Airline (autocomplete) + Flight # + Flight Date + Quiet Google Link */}
+              {category === 'flight' && (() => {
+                const draftFlightCode = buildIataFlightCode(
+                  airlineName,
+                  flightNum,
+                  airlineCode
+                );
+                return (
+                  <div className="flight-lookup-card">
+                    <div className="form-grid-2">
+                      <div className="field autocomplete-wrap">
+                        <label className="field-label" htmlFor="item-airline">
+                          Airline
+                        </label>
+                        <input
+                          id="item-airline"
+                          className="field-input"
+                          autoComplete="off"
+                          value={airlineName}
+                          onFocus={() => setActiveDropdown('airline')}
+                          onBlur={() =>
+                            setTimeout(
+                              () =>
+                                setActiveDropdown((c) =>
+                                  c === 'airline' ? null : c
+                                ),
+                              160
+                            )
+                          }
+                          onChange={(e) => {
+                            setAirlineName(e.target.value);
+                            setAirlineCode('');
+                            setActiveDropdown('airline');
+                          }}
+                          placeholder="Alaska Airlines or AS"
+                        />
+                        {activeDropdown === 'airline' && (
+                          <div className="autocomplete-menu" role="listbox">
+                            {searchAirlines(airlineName).map((al) => (
+                              <button
+                                key={al.code}
+                                type="button"
+                                className="autocomplete-option"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setAirlineName(al.name);
+                                  setAirlineCode(al.code);
+                                  setActiveDropdown(null);
+                                }}
+                              >
+                                <span className="autocomplete-code">{al.code}</span>
+                                <div className="autocomplete-main">
+                                  <div className="autocomplete-title">{al.name}</div>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="field">
+                        <label className="field-label" htmlFor="item-flight-num">
+                          Flight #
+                        </label>
+                        <input
+                          id="item-flight-num"
+                          className="field-input tabular"
+                          autoComplete="off"
+                          value={flightNum}
+                          onChange={(e) => setFlightNum(e.target.value)}
+                          placeholder="100"
+                        />
+                      </div>
                     </div>
 
                     <div className="field">
-                      <label className="field-label" htmlFor="item-flight-num">
-                        Flight #
-                      </label>
-                      <input
-                        id="item-flight-num"
-                        className="field-input tabular"
-                        autoComplete="off"
-                        value={flightNum}
-                        onChange={(e) => {
-                          setFlightNum(e.target.value);
-                          setFlightLookupNote(null);
-                        }}
-                        placeholder="100"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flight-lookup-row">
-                    <div className="field" style={{ flex: 1 }}>
                       <label className="field-label" htmlFor="item-date">
                         Flight Date
                       </label>
@@ -741,46 +625,28 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           if (!endDateManual) {
                             setEndDate(nextDate);
                           }
-                          setFlightLookupNote(null);
                         }}
                         required
                       />
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary flight-lookup-btn"
-                      disabled={lookingUpFlight}
-                      onClick={() => void handleFlightLookup()}
-                    >
-                      {lookingUpFlight ? (
-                        <Loader2 size={14} className="spin" />
-                      ) : (
-                        <Search size={14} />
-                      )}
-                      <span>{lookingUpFlight ? 'Looking up…' : 'Look up'}</span>
-                    </button>
-                  </div>
 
-                  {flightLookupNote && (
-                    <div className={`flight-lookup-note tone-${flightLookupNote.tone}`}>
-                      <span>{flightLookupNote.text}</span>
-                      {flightLookupNote.searchQuery && (
+                    {draftFlightCode && (
+                      <div>
                         <a
-                          href={`https://www.google.com/search?q=${encodeURIComponent(
-                            flightLookupNote.searchQuery
-                          )}`}
+                          href={getFlightGoogleStatusUrl(draftFlightCode)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-link"
-                          style={{ marginLeft: 6, fontSize: 12 }}
+                          style={{ fontSize: 12.5 }}
                         >
-                          Check on Google <ArrowUpRight size={12} />
+                          <span>Check {draftFlightCode} times on Google</span>
+                          <ArrowUpRight size={13} />
                         </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Contextual Rental Car switch up top for Car so multi-day Pick-up/Drop-off is obvious */}
               {category === 'car' && (
