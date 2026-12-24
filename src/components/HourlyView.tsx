@@ -339,7 +339,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
           <button
             type="button"
             className="btn btn-secondary"
-            style={{ padding: '5px 12px', fontSize: 12.5 }}
+            style={{ padding: '5px 12px' }}
             onClick={() => onAddAtHour(date, 10)}
           >
             <Plus size={13} />

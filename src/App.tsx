@@ -1682,7 +1682,7 @@ export const App: React.FC = () => {
                   <h1 className="trip-title" style={{ marginTop: 22 }}>
                     Welcome to Itinerant
                   </h1>
-                  <p className="trip-notes-line" style={{ fontSize: 16 }}>
+                  <p className="trip-notes-line">
                     Plan your trips, map every stop, and forward flight or hotel
                     confirmations — synced across your iPhone and computer.
                   </p>
@@ -1744,7 +1744,6 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       className="inline-link"
-                      style={{ fontSize: 13.5 }}
                       onClick={() => {
                         saveOnboarded();
                         setOnboarded(true);
@@ -1770,7 +1769,7 @@ export const App: React.FC = () => {
                   <h1 className="trip-title" style={{ marginTop: 22 }}>
                     Let&apos;s Plan Something!
                   </h1>
-                  <p className="trip-notes-line" style={{ fontSize: 16 }}>
+                  <p className="trip-notes-line">
                     Add a flight, train, or reservation to get started—or create a new trip.
                   </p>
                   <div

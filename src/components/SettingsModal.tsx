@@ -316,7 +316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '7px 12px', fontSize: 12.5 }}
+                        style={{ padding: '7px 12px' }}
                         onClick={onSyncNow}
                         disabled={syncing || !isOnline}
                       >
@@ -326,7 +326,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         className="btn btn-danger"
-                        style={{ padding: '7px 12px', fontSize: 12.5 }}
+                        style={{ padding: '7px 12px' }}
                         onClick={handleSignOut}
                       >
                         <LogOut size={13} />
@@ -376,7 +376,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '6px 11px', fontSize: 12.5, flexShrink: 0 }}
+                        style={{ padding: '6px 11px', flexShrink: 0 }}
                         onClick={() =>
                           handleCopy(personalAddress, 'Forwarding address')
                         }
@@ -389,7 +389,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <div
                     style={{
-                      fontSize: 12.5,
+                      fontSize: 'var(--type-subhead)',
                       color: 'var(--ink-secondary)',
                       display: 'flex',
                       alignItems: 'center',
@@ -419,7 +419,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="form-stack"
                   style={{ gap: 12 }}
                 >
-                  <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-secondary)' }}>
+                  <p style={{ margin: 0, fontSize: 'var(--type-subhead)', color: 'var(--ink-secondary)' }}>
                     Sync trips automatically across your iPhone and computer, and forward
                     booking emails to <code>{sharedAddress}</code>.
                   </p>
@@ -712,7 +712,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p
                     style={{
                       margin: 0,
-                      fontSize: 13.5,
+                      fontSize: 'var(--type-subhead)',
                       color: 'var(--ink-secondary)',
                       lineHeight: 1.5,
                     }}
@@ -729,7 +729,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 className="inline-link"
-                style={{ fontSize: 12.5 }}
                 onClick={() => window.location.reload()}
               >
                 Reload app to check for updates

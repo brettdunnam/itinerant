@@ -637,7 +637,6 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-link"
-                          style={{ fontSize: 12.5 }}
                         >
                           <span>Check {draftFlightCode} times on Google</span>
                           <ArrowUpRight size={13} />
@@ -1218,7 +1217,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '6px 11px', fontSize: 12.5 }}
+                        style={{ padding: '6px 11px' }}
                         onClick={handleGeocode}
                         disabled={locating}
                       >
@@ -1238,7 +1237,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="address-link"
-                        style={{ marginTop: 0, fontSize: 12.5 }}
+                        style={{ marginTop: 0 }}
                         onClick={(e) =>
                           openDirections(
                             { address: address.trim(), lat, lng },
@@ -1253,7 +1252,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     </div>
                   )}
                   {geoStatus && (
-                    <span style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                    <span style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-secondary)' }}>
                       {geoStatus}
                     </span>
                   )}

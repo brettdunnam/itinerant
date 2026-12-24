@@ -147,8 +147,8 @@ export const TripModal: React.FC<TripModalProps> = ({
                   <span className="field-label">Trip Color</span>
                   <span
                     style={{
-                      fontSize: 12.5,
-                      fontWeight: 600,
+                      fontSize: 'var(--type-subhead)',
+                      fontWeight: 500,
                       color: 'var(--ink-secondary)',
                     }}
                   >

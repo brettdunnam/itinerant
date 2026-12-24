@@ -386,12 +386,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       <FileUp size={20} />
                     </span>
                     <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 15.5, fontWeight: 600 }}>
+                      <div style={{ fontSize: 'var(--type-headline)', fontWeight: 600 }}>
                         Upload PDF or Word Doc
                       </div>
                       <div
                         style={{
-                          fontSize: 13,
+                          fontSize: 'var(--type-subhead)',
                           color: 'var(--ink-secondary)',
                           marginTop: 3,
                         }}
@@ -431,7 +431,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,
-                      fontSize: 12,
+                      fontSize: 'var(--type-caption)',
                       fontWeight: 600,
                       color: 'var(--ink-secondary)',
                     }}
@@ -443,7 +443,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     <div
                       style={{
                         fontFamily: 'var(--font-mono)',
-                        fontSize: 12.5,
+                        fontSize: 'var(--type-subhead)',
                         fontWeight: 600,
                         marginTop: 3,
                         overflow: 'hidden',
@@ -456,7 +456,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   ) : (
                     <div
                       style={{
-                        fontSize: 12.5,
+                        fontSize: 'var(--type-subhead)',
                         color: 'var(--ink-muted)',
                         marginTop: 2,
                       }}
@@ -470,7 +470,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    style={{ padding: '6px 12px' }}
                     onClick={() => onCopyAddress(forwardingAddress)}
                   >
                     <Copy size={13} />
@@ -480,7 +480,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    style={{ padding: '6px 12px' }}
                     onClick={() => {
                       onClose();
                       onOpenAccount();
@@ -605,7 +605,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <button
                   type="button"
                   className="inline-link"
-                  style={{ fontSize: 12.5 }}
                   onClick={() => {
                     if (selectedIds.size === drafts.length) {
                       setSelectedIds(new Set());
@@ -773,7 +772,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <div className="sheet-footer">
             <span
               style={{
-                fontSize: 12.5,
+                fontSize: 'var(--type-subhead)',
                 color: 'var(--ink-muted)',
                 display: 'inline-flex',
                 alignItems: 'center',

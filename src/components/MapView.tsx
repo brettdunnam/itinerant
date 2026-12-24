@@ -893,7 +893,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div
                         style={{
-                          fontSize: 14,
+                          fontSize: 'var(--type-body)',
                           fontWeight: 600,
                           letterSpacing: '-0.01em',
                           display: 'flex',
@@ -901,13 +901,13 @@ export const MapView: React.FC<MapViewProps> = ({
                           gap: 6,
                         }}
                       >
-                        <CategoryGlyph category={pin.item.category} size={14} />
+                        <CategoryGlyph category={pin.item.category} size={16} />
                         <span>{pin.label}</span>
                       </div>
                       <div
                         className="tabular"
                         style={{
-                          fontSize: 12,
+                          fontSize: 'var(--type-subhead)',
                           color: 'var(--ink-secondary)',
                           marginTop: 2,
                         }}
@@ -927,7 +927,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           className="address-link"
-                          style={{ marginTop: 4, fontSize: 12.5 }}
+                          style={{ marginTop: 4 }}
                           onClick={(e) => openDirections(pin.point, settings.mapsProvider, e)}
                         >
                           <span className="address-text">{pin.point.address}</span>
@@ -938,7 +938,6 @@ export const MapView: React.FC<MapViewProps> = ({
                         <button
                           type="button"
                           className="inline-link"
-                          style={{ fontSize: 12 }}
                           onClick={(e) => {
                             e.stopPropagation();
                             onEditItem(pin.item);

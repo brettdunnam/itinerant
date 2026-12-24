@@ -191,9 +191,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               <CategoryGlyph category={item.category} size={16} />
               <span
                 style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  letterSpacing: '0.07em',
+                  fontSize: 'var(--type-caption)',
+                  fontWeight: 600,
+                  letterSpacing: '0.06em',
                   textTransform: 'uppercase',
                   color: 'var(--ink-secondary)',
                 }}
@@ -232,10 +232,10 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               <h2
                 style={{
                   margin: 0,
-                  fontSize: 24,
+                  fontSize: 'var(--type-title)',
                   fontWeight: 700,
-                  letterSpacing: '-0.03em',
-                  lineHeight: 1.18,
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.2,
                 }}
               >
                 {item.title}
@@ -243,7 +243,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               {item.subtitle && (
                 <div
                   style={{
-                    fontSize: 15,
+                    fontSize: 'var(--type-body)',
                     color: 'var(--ink-secondary)',
                     marginTop: 5,
                   }}
@@ -258,7 +258,6 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-link"
-                    style={{ fontSize: 13 }}
                   >
                     <span>Check {flightCode} status</span>
                     <ArrowUpRight size={13} />
@@ -291,7 +290,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         : ''}
                     </span>
                     {spanDays > 0 && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      <span style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-muted)' }}>
                         {spanDays}{' '}
                         {isMultiDayStay
                           ? spanDays === 1
@@ -322,7 +321,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       ({formatDayDelta(timing.dayDelta)}d)
                     </span>
                     {(timing.duration || timing.tzNote) && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      <span style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-muted)' }}>
                         {[timing.duration, timing.tzNote].filter(Boolean).join(' · ')}
                       </span>
                     )}
@@ -347,7 +346,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       {timing.duration ? ` · ${timing.duration}` : ''}
                     </span>
                     {timing.tzNote && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      <span style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-muted)' }}>
                         {timing.tzNote}
                       </span>
                     )}
@@ -362,7 +361,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     <button
                       type="button"
                       className="code-chip"
-                      style={{ fontSize: 13.5, padding: '4px 10px' }}
+                      style={{ padding: '4px 10px' }}
                       onClick={() => onCopyCode(item.confirmationCode!)}
                       title="Copy confirmation code"
                     >
@@ -468,7 +467,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   {item.location.name && item.location.name !== item.title && (
                     <span className="detail-value">{item.location.name}</span>
                   )}
-                  <span style={{ fontSize: 14, color: 'var(--ink-secondary)' }}>
+                  <span style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-secondary)' }}>
                     {item.location.address}
                   </span>
                   <a
@@ -494,7 +493,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 <p
                   style={{
                     margin: 0,
-                    fontSize: 14.5,
+                    fontSize: 'var(--type-body)',
                     color: 'var(--ink-secondary)',
                     whiteSpace: 'pre-wrap',
                   }}
@@ -528,7 +527,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: '5px 10px', fontSize: 12.5 }}
+                        style={{ padding: '5px 10px' }}
                         disabled={uploading}
                         onClick={() => fileInputRef.current?.click()}
                       >

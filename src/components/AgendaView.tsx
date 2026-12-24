@@ -443,7 +443,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ padding: '5px 12px', fontSize: 12.5 }}
+                  style={{ padding: '5px 12px' }}
                   onClick={() => onAddForDay(date)}
                 >
                   <Plus size={13} />
@@ -606,7 +606,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             : item.subtitle;
 
                   return (
-                    <React.Fragment key={entry.key}>
+                    <div key={entry.key} className="agenda-step">
+                      {hasNext && (
+                        <span className="agenda-step-spine" aria-hidden="true" />
+                      )}
                       <SwipeableAgendaRow
                         rowKey={entry.key}
                         isOpen={openSwipeKey === entry.key}
@@ -696,9 +699,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                               <CategoryGlyph category={item.category} size={16} />
                             )}
                           </span>
-                          {hasNext && (
-                            <span className="agenda-spine-line" aria-hidden="true" />
-                          )}
                         </div>
 
                         <div className="agenda-body">
@@ -747,7 +747,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                 }
                               >
                                 <span className="address-text">{shortLocationLabel}</span>
-                                <ArrowUpRight size={14} style={{ flexShrink: 0 }} />
+                                <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
                               </a>
                             </div>
                           )}
@@ -756,7 +756,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
                       {travelEst && fromPoint && toPoint && (
                         <div className="travel-connector">
-                          <span className="travel-connector-line" aria-hidden="true" />
                           <a
                             href={getRouteBetweenUrl(
                               fromPoint,
@@ -779,22 +778,20 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             }
                           >
                             {travelEst.mode === 'walk' ? (
-                              <Footprints size={13} />
+                              <Footprints size={16} strokeWidth={2} />
                             ) : (
-                              <Car size={13} />
+                              <Car size={16} strokeWidth={2} />
                             )}
-                            <span>
+                            <span className="travel-connector-text">
                               ~{travelEst.durationLabel}{' '}
                               {travelEst.mode === 'walk' ? 'walk' : 'drive'} ·{' '}
                               {travelEst.distanceLabel}
                             </span>
-                            <span className="travel-connector-cta">
-                              Directions <ArrowUpRight size={12} />
-                            </span>
+                            <ArrowUpRight size={13} />
                           </a>
                         </div>
                       )}
-                    </React.Fragment>
+                    </div>
                   );
                 })}
               </div>
