@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  Bus,
   CalendarPlus,
   Car,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   Pencil,
   PlaneLanding,
   Plus,
+  TrainFront,
   Trash2,
 } from 'lucide-react';
 import {
@@ -558,18 +560,111 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                   const attachmentCount = item.attachments?.length || 0;
 
                   const nextEntry = dayEntries[idx + 1];
+                  const isCurrentTransit =
+                    item.category === 'train' || item.category === 'bus';
+                  const isNextTransit =
+                    nextEntry?.item.category === 'train' ||
+                    nextEntry?.item.category === 'bus';
+                  const isCurrentRoute =
+                    item.category === 'flight' ||
+                    item.category === 'train' ||
+                    item.category === 'bus';
+
+                  // For route items (flight/train/bus), never fall back to the departure city
+                  // when calculating the outgoing leg after arrival
                   const fromPoint =
                     isArrival || isDropoff
                       ? item.arrivalLocation || item.location
-                      : timing.dayDelta === 0 && item.arrivalLocation?.lat != null
-                        ? item.arrivalLocation
-                        : item.location;
+                      : timing.dayDelta === 0 && item.arrivalLocation
+                        ? item.arrivalLocation.lat != null
+                          ? item.arrivalLocation
+                          : undefined
+                        : isCurrentRoute && item.arrivalLocation
+                          ? undefined
+                          : item.location;
                   const toPoint = nextEntry
                     ? nextEntry.kind === 'arrival' || nextEntry.kind === 'dropoff'
                       ? nextEntry.item.arrivalLocation || nextEntry.item.location
                       : nextEntry.item.location
                     : undefined;
+
+                  const dayHasCar = dayEntries.some(
+                    (e) => e.item.category === 'car'
+                  );
+
+                  const formatGapMinutes = (mins: number): string => {
+                    const hrs = Math.floor(mins / 60);
+                    const rem = mins % 60;
+                    return hrs === 0
+                      ? `${rem} min`
+                      : rem === 0
+                        ? `${hrs}h`
+                        : `${hrs}h ${rem}m`;
+                  };
+
+                  // Compute user's own scheduled gap (in minutes) between current item end and next item start
+                  const prevRefMinutes = isArrival
+                    ? item.endTime
+                      ? timeToMinutes(item.endTime)
+                      : null
+                    : item.endTime && timing.dayDelta === 0
+                      ? timeToMinutes(item.endTime)
+                      : item.startTime
+                        ? timeToMinutes(item.startTime)
+                        : null;
+                  const nextStartMinutes =
+                    nextEntry && nextEntry.kind === 'primary' && nextEntry.item.startTime
+                      ? timeToMinutes(nextEntry.item.startTime)
+                      : null;
+                  const scheduledGapMins =
+                    prevRefMinutes !== null &&
+                    nextStartMinutes !== null &&
+                    nextStartMinutes > prevRefMinutes
+                      ? nextStartMinutes - prevRefMinutes
+                      : null;
+
+                  // Straight-line mileage helper for deciding same-station transfers vs walks
+                  const rawMilesBetween = (() => {
+                    if (
+                      fromPoint?.lat == null ||
+                      fromPoint?.lng == null ||
+                      toPoint?.lat == null ||
+                      toPoint?.lng == null
+                    ) {
+                      return null;
+                    }
+                    const toRad = (deg: number) => (deg * Math.PI) / 180;
+                    const dLat = toRad(toPoint.lat - fromPoint.lat);
+                    const dLng = toRad(toPoint.lng - fromPoint.lng);
+                    const a =
+                      Math.sin(dLat / 2) ** 2 +
+                      Math.cos(toRad(fromPoint.lat)) *
+                        Math.cos(toRad(toPoint.lat)) *
+                        Math.sin(dLng / 2) ** 2;
+                    return 2 * 3958.8 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                  })();
+
+                  const isConnectingTransitPair =
+                    Boolean(nextEntry) &&
+                    nextEntry.kind === 'primary' &&
+                    (isCurrentTransit || (isArrival && item.category === 'flight')) &&
+                    isNextTransit;
+
+                  const sameStationTransfer =
+                    isConnectingTransitPair &&
+                    rawMilesBetween !== null &&
+                    rawMilesBetween <= 0.25;
+
+                  const transferLabel =
+                    sameStationTransfer &&
+                    scheduledGapMins !== null &&
+                    scheduledGapMins >= 1 &&
+                    scheduledGapMins <= 240
+                      ? `${formatGapMinutes(scheduledGapMins)} transfer`
+                      : null;
+
                   const showConnector =
+                    !sameStationTransfer &&
                     Boolean(nextEntry) &&
                     nextEntry.kind === 'primary' &&
                     nextEntry.item.category !== 'flight' &&
@@ -581,10 +676,54 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                     ) &&
                     Boolean(fromPoint) &&
                     Boolean(toPoint);
-                  const travelEst =
+
+                  const rawTravelEst =
                     showConnector && fromPoint && toPoint
                       ? estimateTravelBetween(fromPoint, toPoint)
                       : null;
+
+                  // Never suggest driving a car between train/bus stations (or to/from a station when traveling by transit)
+                  const connectorInfo: {
+                    mode: 'walk' | 'drive' | 'transit';
+                    icon: 'walk' | 'drive' | 'train' | 'bus';
+                    label: string;
+                  } | null = (() => {
+                    if (!rawTravelEst) return null;
+
+                    if (rawTravelEst.mode === 'walk') {
+                      return {
+                        mode: 'walk',
+                        icon: 'walk',
+                        label: `~${rawTravelEst.durationLabel} walk · ${rawTravelEst.distanceLabel}`,
+                      };
+                    }
+
+                    const involvesRailOrBus = isCurrentTransit || isNextTransit;
+                    if (involvesRailOrBus && (!dayHasCar || (isCurrentTransit && isNextTransit))) {
+                      const useBusIcon =
+                        (item.category === 'bus' && nextEntry?.item.category === 'bus') ||
+                        (!isCurrentTransit && nextEntry?.item.category === 'bus');
+                      const useScheduled =
+                        isCurrentTransit &&
+                        isNextTransit &&
+                        scheduledGapMins !== null &&
+                        scheduledGapMins >= 5 &&
+                        scheduledGapMins <= 720;
+                      return {
+                        mode: 'transit',
+                        icon: useBusIcon ? 'bus' : 'train',
+                        label: useScheduled
+                          ? `${formatGapMinutes(scheduledGapMins)} transit · ${rawTravelEst.distanceLabel}`
+                          : `Transit · ${rawTravelEst.distanceLabel}`,
+                      };
+                    }
+
+                    return {
+                      mode: 'drive',
+                      icon: 'drive',
+                      label: `~${rawTravelEst.durationLabel} drive · ${rawTravelEst.distanceLabel}`,
+                    };
+                  })();
 
                   const depCompact = formatDayHeading(item.date).compact;
                   const staySpan =
@@ -893,38 +1032,52 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         </div>
                       </SwipeableAgendaRow>
 
-                      {travelEst && fromPoint && toPoint && (
+                      {transferLabel && (
+                        <div className="travel-connector">
+                          <span className="travel-connector-static tabular">
+                            {transferLabel}
+                          </span>
+                        </div>
+                      )}
+
+                      {connectorInfo && fromPoint && toPoint && (
                         <div className="travel-connector">
                           <a
                             href={getRouteBetweenUrl(
                               fromPoint,
                               toPoint,
-                              travelEst.mode,
+                              connectorInfo.mode,
                               settings.mapsProvider
                             )}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="travel-connector-link tabular"
-                            title="Open directions between stops"
+                            title={
+                              connectorInfo.mode === 'transit'
+                                ? 'Open transit directions in Maps'
+                                : 'Open directions between stops'
+                            }
                             onClick={(e) =>
                               openRouteBetween(
                                 fromPoint,
                                 toPoint,
-                                travelEst.mode,
+                                connectorInfo.mode,
                                 settings.mapsProvider,
                                 e
                               )
                             }
                           >
-                            {travelEst.mode === 'walk' ? (
+                            {connectorInfo.icon === 'walk' ? (
                               <Footprints size={16} strokeWidth={2} />
+                            ) : connectorInfo.icon === 'train' ? (
+                              <TrainFront size={16} strokeWidth={2} />
+                            ) : connectorInfo.icon === 'bus' ? (
+                              <Bus size={16} strokeWidth={2} />
                             ) : (
                               <Car size={16} strokeWidth={2} />
                             )}
                             <span className="travel-connector-text">
-                              ~{travelEst.durationLabel}{' '}
-                              {travelEst.mode === 'walk' ? 'walk' : 'drive'} ·{' '}
-                              {travelEst.distanceLabel}
+                              {connectorInfo.label}
                             </span>
                             <ArrowUpRight size={13} strokeWidth={1.75} />
                           </a>
