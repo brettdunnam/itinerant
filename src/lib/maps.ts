@@ -395,9 +395,11 @@ function pickBestArcGisHit(candidates: ArcGisCandidate[]): GeocodedPlace | null 
 
 function withCityBias(query: string, cityBias?: string): string {
   const normalized = query.trim();
-  const cityToken = cityBias?.split(',')[0]?.trim();
+  if (!cityBias) return normalized;
+  // Never append multi-city trip destinations like "London & Zurich" — they break geocoding
+  if (/[&/+]|\band\b/i.test(cityBias)) return normalized;
+  const cityToken = cityBias.split(',')[0]?.trim();
   if (
-    cityBias &&
     cityToken &&
     !normalized.toLowerCase().includes(cityToken.toLowerCase())
   ) {
@@ -622,4 +624,228 @@ export async function searchRemoteAddresses(
   } catch {
     return [];
   }
+}
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: {
+    name?: string;
+    osm_key?: string;
+    osm_value?: string;
+    city?: string;
+    locality?: string;
+    district?: string;
+    county?: string;
+    state?: string;
+    country?: string;
+    postcode?: string;
+    street?: string;
+  };
+}
+
+function cleanPhotonLabel(raw?: string): string {
+  if (!raw) return '';
+  const first = raw.split('/')[0]?.trim() || raw.trim();
+  const map: Record<string, string> = {
+    Schweiz: 'Switzerland',
+    Suisse: 'Switzerland',
+    Svizzera: 'Switzerland',
+    Deutschland: 'Germany',
+    Österreich: 'Austria',
+    Italia: 'Italy',
+    España: 'Spain',
+    Nederland: 'Netherlands',
+    België: 'Belgium',
+    Belgique: 'Belgium',
+    Česko: 'Czechia',
+    Sverige: 'Sweden',
+    Norge: 'Norway',
+    Danmark: 'Denmark',
+    Polska: 'Poland',
+  };
+  return map[first] || first;
+}
+
+function formatPhotonTransitKind(key?: string, value?: string): string {
+  if (key === 'railway' && (value === 'station' || value === 'halt')) {
+    return 'Train Station';
+  }
+  if (key === 'amenity' && value === 'bus_station') {
+    return 'Bus Station';
+  }
+  if (key === 'highway' && value === 'bus_stop') {
+    return 'Bus Stop';
+  }
+  if (key === 'public_transport') {
+    return 'Transit Station';
+  }
+  return 'Station';
+}
+
+async function queryPhotonStations(
+  query: string,
+  osmTags: string[],
+  signal?: AbortSignal,
+  proximity?: { lat: number; lng: number }
+): Promise<PlaceSuggestion[]> {
+  try {
+    const url = new URL('https://photon.komoot.io/api/');
+    url.searchParams.set('q', query);
+    url.searchParams.set('limit', '10');
+    if (proximity) {
+      url.searchParams.set('lat', proximity.lat.toFixed(4));
+      url.searchParams.set('lon', proximity.lng.toFixed(4));
+    }
+    for (const tag of osmTags) {
+      url.searchParams.append('osm_tag', tag);
+    }
+
+    const res = await fetchWithTimeout(
+      url.toString(),
+      { signal, headers: { Accept: 'application/json' } },
+      4000
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    const features = Array.isArray(data.features) ? data.features : [];
+
+    const results: PlaceSuggestion[] = [];
+    const seen = new Set<string>();
+
+    for (const f of features) {
+      const coords = f.geometry?.coordinates;
+      const p = f.properties;
+      if (!coords || coords.length < 2 || !p?.name) continue;
+      const [lng, lat] = coords;
+      if (typeof lat !== 'number' || typeof lng !== 'number') continue;
+
+      const title = p.name.trim();
+      const city = cleanPhotonLabel(p.city || p.locality || p.district);
+      const state = cleanPhotonLabel(p.state || p.county);
+      const country = cleanPhotonLabel(p.country);
+      const kindLabel = formatPhotonTransitKind(p.osm_key, p.osm_value);
+
+      const locParts = Array.from(
+        new Set([city, state, country].filter(Boolean))
+      );
+      const addrStr = [title, ...locParts].join(', ');
+      const subtitle = locParts.length
+        ? `${kindLabel} · ${locParts.join(', ')}`
+        : kindLabel;
+
+      // Collapse opposite-direction platforms of the same station within ~200m
+      const dedupKey = `${title.toLowerCase()}|${lat.toFixed(2)}|${lng.toFixed(2)}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+
+      results.push({
+        key: `photon-${results.length}-${lat.toFixed(4)}-${lng.toFixed(4)}`,
+        title,
+        subtitle,
+        address: addrStr,
+        lat,
+        lng,
+      });
+    }
+
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Global regional & local transit station autocomplete (OpenStreetMap Photon + ArcGIS fallback).
+ * Finds regional rail halts (e.g., Chur, Ilanz/Glion), bus/PostAuto stops (e.g., Vals, Post / Therme),
+ * and major stations worldwide with optional geographic proximity biasing.
+ */
+export async function searchTransitStations(
+  query: string,
+  mode: 'train' | 'bus',
+  signal?: AbortSignal,
+  proximity?: { lat: number; lng: number }
+): Promise<PlaceSuggestion[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  const primaryTags =
+    mode === 'train'
+      ? ['railway:station', 'railway:halt', 'public_transport:station']
+      : [
+          'amenity:bus_station',
+          'highway:bus_stop',
+          'public_transport:station',
+          'railway:station',
+        ];
+
+  let hits = await queryPhotonStations(q, primaryTags, signal, proximity);
+
+  // If a train query hits a car-free/bus-only village (like Vals) with < 2 rail hits,
+  // automatically supplement with regional bus stations & stops
+  if (mode === 'train' && hits.length < 2 && !signal?.aborted) {
+    const busHits = await queryPhotonStations(
+      q,
+      ['amenity:bus_station', 'highway:bus_stop'],
+      signal,
+      proximity
+    );
+    const seen = new Set(hits.map((h) => h.title.toLowerCase()));
+    for (const bh of busHits) {
+      if (!seen.has(bh.title.toLowerCase())) {
+        seen.add(bh.title.toLowerCase());
+        hits.push(bh);
+      }
+    }
+  }
+
+  // Fallback to ArcGIS Train/Bus Station POI category if Photon returned nothing
+  if (hits.length === 0 && !signal?.aborted) {
+    try {
+      const url = new URL(
+        'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates'
+      );
+      url.searchParams.set('SingleLine', q);
+      url.searchParams.set(
+        'category',
+        mode === 'train'
+          ? 'Train Station,Metro Station,Transit Hub'
+          : 'Bus Station,Transit Hub,Train Station'
+      );
+      url.searchParams.set('f', 'json');
+      url.searchParams.set('maxLocations', '6');
+      url.searchParams.set('outFields', 'PlaceName,Place_addr,Addr_type');
+      const res = await fetchWithTimeout(
+        url.toString(),
+        { signal, headers: { Accept: 'application/json' } },
+        4000
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { candidates?: ArcGisCandidate[] };
+        const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+        hits = candidates
+          .filter(
+            (c) =>
+              typeof c.location?.y === 'number' &&
+              typeof c.location?.x === 'number' &&
+              (c.score ?? 0) >= 75
+          )
+          .map((c, idx) => {
+            const title = c.attributes?.PlaceName?.trim() || c.address?.trim() || q;
+            const fullAddress = formatArcGisAddress(c) || title;
+            return {
+              key: `arcgis-station-${idx}-${c.location!.y!.toFixed(4)}`,
+              title,
+              subtitle: c.attributes?.Place_addr?.trim() || fullAddress,
+              address: fullAddress,
+              lat: c.location!.y!,
+              lng: c.location!.x!,
+            };
+          });
+      }
+    } catch {
+      // Ignore fallback error
+    }
+  }
+
+  return hits.slice(0, 7);
 }

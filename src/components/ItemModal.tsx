@@ -28,6 +28,7 @@ import {
   openDirections,
   searchLocalPlaces,
   searchRemoteAddresses,
+  searchTransitStations,
   type PlaceSuggestion,
 } from '../lib/maps';
 import {
@@ -301,21 +302,54 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     }
 
     const controller = new AbortController();
+    const isRailOrBusEndpoint =
+      (activeDropdown === 'dep' || activeDropdown === 'dest') &&
+      (category === 'train' || category === 'bus');
+
+    // Use the opposite endpoint's coordinates (if already chosen) to rank nearby regional stations first
+    const proximity =
+      activeDropdown === 'dest'
+        ? selectedDepPlace
+          ? { lat: selectedDepPlace.lat, lng: selectedDepPlace.lng }
+          : lat !== undefined && lng !== undefined
+            ? { lat, lng }
+            : undefined
+        : activeDropdown === 'dep' && selectedDestPlace
+          ? { lat: selectedDestPlace.lat, lng: selectedDestPlace.lng }
+          : undefined;
+
     const timer = window.setTimeout(() => {
-      searchRemoteAddresses(activeQuery, controller.signal, tripDestination).then(
-        (hits) => {
-          if (!controller.signal.aborted) {
-            setRemoteSuggestions(hits);
-          }
+      const req = isRailOrBusEndpoint
+        ? searchTransitStations(
+            activeQuery,
+            category === 'bus' ? 'bus' : 'train',
+            controller.signal,
+            proximity
+          )
+        : searchRemoteAddresses(activeQuery, controller.signal, tripDestination);
+
+      req.then((hits) => {
+        if (!controller.signal.aborted) {
+          setRemoteSuggestions(hits);
         }
-      );
+      });
     }, 220);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeDropdown, allowRemoteForDropdown, activeQuery, tripDestination]);
+  }, [
+    activeDropdown,
+    allowRemoteForDropdown,
+    activeQuery,
+    category,
+    tripDestination,
+    selectedDepPlace,
+    selectedDestPlace,
+    lat,
+    lng,
+  ]);
 
   const getDropdownOptions = (
     field: 'dep' | 'dest' | 'addr' | 'title'
