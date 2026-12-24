@@ -149,6 +149,43 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   );
   const [locating, setLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const isDesktopPointer =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  const isDirty = initialItem
+    ? category !== initialItem.category ||
+      title.trim() !== (initialItem.title || '').trim() ||
+      subtitle.trim() !== (initialItem.subtitle || '').trim() ||
+      airlineName.trim() !== initFlight.airline.trim() ||
+      flightNum.trim() !== initFlight.flightNumber.trim() ||
+      departureCity.trim() !== (initialItem.location?.name || initDep).trim() ||
+      destinationCity.trim() !== (initialItem.arrivalLocation?.name || initDest).trim() ||
+      date !== initialItem.date ||
+      endDate !== (initialItem.endDate || initialItem.date) ||
+      startTime !== (initialItem.startTime || defaultStartTime) ||
+      endTime !== (initialItem.endTime || '') ||
+      address.trim() !== (initialItem.location?.address || '').trim() ||
+      confirmationCode.trim() !== (initialItem.confirmationCode || '').trim() ||
+      gateOrPlatform.trim() !== (initialItem.gateOrPlatform || '').trim() ||
+      seat.trim() !== (initialItem.seat || '').trim() ||
+      notes.trim() !== (initialItem.notes || '').trim()
+    : Boolean(
+        title.trim() ||
+          subtitle.trim() ||
+          airlineName.trim() ||
+          flightNum.trim() ||
+          departureCity.trim() ||
+          destinationCity.trim() ||
+          address.trim() ||
+          confirmationCode.trim() ||
+          gateOrPlatform.trim() ||
+          seat.trim() ||
+          notes.trim()
+      );
 
   const isMultiDayTransit =
     category === 'flight' || category === 'train' || category === 'bus';
@@ -393,7 +430,28 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           : title.trim() ||
             (isTransitMode && (shortDep || shortDest) ? shortDep || shortDest : '');
 
-    if (!derivedTitle) return;
+    if (!derivedTitle) {
+      setFormError(
+        isTransitMode
+          ? 'Enter a departure or destination to save.'
+          : 'Enter a title to save.'
+      );
+      return;
+    }
+
+    if (
+      !isMultiDayTransit &&
+      !isStay &&
+      !isMultiDayRental &&
+      startTime &&
+      endTime &&
+      endTime < startTime
+    ) {
+      setFormError('End time is earlier than start time.');
+      return;
+    }
+
+    setFormError(null);
 
     const primaryAddress =
       address.trim() || (isTransitMode ? depPlace?.address || depLabel || destLabel : '');
@@ -493,10 +551,38 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const itemNoun = CATEGORY_META[category].noun;
   const headingText = initialItem ? `Edit ${itemNoun}` : `Add ${itemNoun}`;
   const submitText = initialItem ? `Save ${itemNoun}` : `Add ${itemNoun}`;
-  const swipe = useSheetSwipeDismiss(onClose);
+
+  const requestClose = () => {
+    if (isDirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        if (activeDropdown) {
+          setActiveDropdown(null);
+          return;
+        }
+        if (isDirty && !confirmDiscard) {
+          setConfirmDiscard(true);
+          return;
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeDropdown, isDirty, confirmDiscard, onClose]);
+
+  const swipe = useSheetSwipeDismiss(requestClose);
 
   return (
-    <div className="sheet-backdrop" style={swipe.backdropStyle} onClick={onClose}>
+    <div className="sheet-backdrop" style={swipe.backdropStyle} onClick={requestClose}>
       <div
         className="sheet-panel"
         style={swipe.panelStyle}
@@ -509,11 +595,35 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           <div className="sheet-grabber" />
           <div className="sheet-header">
             <h2 className="sheet-title">{headingText}</h2>
-            <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
-              <X size={17} />
+            <button type="button" className="icon-btn icon-btn-subtle" onClick={requestClose} aria-label="Close">
+              <X size={16} strokeWidth={2} />
             </button>
           </div>
         </div>
+
+        {confirmDiscard && (
+          <div className="sheet-confirm-bar" role="alert">
+            <span className="sheet-confirm-text">Discard unsaved changes?</span>
+            <div className="sheet-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-solid"
+                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                onClick={onClose}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} style={{ display: 'contents' }}>
           <div className="sheet-body" {...swipe.bodyTouchProps}>
@@ -553,6 +663,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           id="item-airline"
                           className="field-input"
                           autoComplete="off"
+                          autoFocus={isDesktopPointer}
+                          enterKeyHint="next"
                           value={airlineName}
                           onFocus={() => setActiveDropdown('airline')}
                           onBlur={() =>
@@ -603,6 +715,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           id="item-flight-num"
                           className="field-input tabular"
                           autoComplete="off"
+                          inputMode="numeric"
+                          autoCapitalize="characters"
+                          enterKeyHint="next"
                           value={flightNum}
                           onChange={(e) => setFlightNum(e.target.value)}
                           placeholder="100"
@@ -1355,6 +1470,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           id="item-code"
                           className="field-input"
                           style={{ fontFamily: 'var(--font-mono)' }}
+                          autoCapitalize="characters"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          enterKeyHint="next"
                           value={confirmationCode}
                           onChange={(e) => setConfirmationCode(e.target.value)}
                           placeholder="QKQKGV"
@@ -1383,6 +1502,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       <input
                         id="item-seat"
                         className="field-input"
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        enterKeyHint="done"
                         value={seat}
                         onChange={(e) => setSeat(e.target.value)}
                         placeholder="12A"
@@ -1409,6 +1531,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </div>
                 </div>
               )}
+              {formError && (
+                <div className="field-error-text" role="alert">
+                  {formError}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1419,7 +1546,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 className="btn btn-danger"
                 onClick={() => onDelete(initialItem.id)}
               >
-                <Trash2 size={15} />
+                <Trash2 size={16} strokeWidth={2} />
                 Delete
               </button>
             ) : (

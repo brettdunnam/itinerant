@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import {
   TRIP_ACCENTS,
@@ -31,11 +31,52 @@ export const TripModal: React.FC<TripModalProps> = ({
   const [endDate, setEndDate] = useState(initialTrip?.endDate || addDays(today, 3));
   const [accent, setAccent] = useState<TripAccent>(initialTrip?.accent || 'vermilion');
   const [notes, setNotes] = useState(initialTrip?.notes || '');
-  const swipe = useSheetSwipeDismiss(onClose);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const isDesktopPointer =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  const isDirty = initialTrip
+    ? title.trim() !== (initialTrip.title || '').trim() ||
+      destination.trim() !== (initialTrip.destination || '').trim() ||
+      startDate !== initialTrip.startDate ||
+      endDate !== initialTrip.endDate ||
+      accent !== initialTrip.accent ||
+      notes.trim() !== (initialTrip.notes || '').trim()
+    : Boolean(title.trim() || destination.trim() || notes.trim());
+
+  const requestClose = useCallback(() => {
+    if (isDirty && !confirmDiscard) {
+      setConfirmDelete(false);
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  }, [isDirty, confirmDiscard, onClose]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        requestClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [requestClose]);
+
+  const swipe = useSheetSwipeDismiss(requestClose);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setFormError('Enter a trip name to continue.');
+      return;
+    }
+    setFormError(null);
 
     const safeEnd = endDate >= startDate ? endDate : startDate;
     const trip: Trip = {
@@ -53,7 +94,7 @@ export const TripModal: React.FC<TripModalProps> = ({
   };
 
   return (
-    <div className="sheet-backdrop" style={swipe.backdropStyle} onClick={onClose}>
+    <div className="sheet-backdrop" style={swipe.backdropStyle} onClick={requestClose}>
       <div
         className="sheet-panel"
         style={swipe.panelStyle}
@@ -66,11 +107,35 @@ export const TripModal: React.FC<TripModalProps> = ({
           <div className="sheet-grabber" />
           <div className="sheet-header">
             <h2 className="sheet-title">{initialTrip ? 'Edit Trip' : 'New Trip'}</h2>
-            <button type="button" className="icon-btn icon-btn-subtle" onClick={onClose} aria-label="Close">
-              <X size={17} />
+            <button type="button" className="icon-btn icon-btn-subtle" onClick={requestClose} aria-label="Close">
+              <X size={16} strokeWidth={2} />
             </button>
           </div>
         </div>
+
+        {confirmDiscard && (
+          <div className="sheet-confirm-bar" role="alert">
+            <span className="sheet-confirm-text">Discard unsaved changes?</span>
+            <div className="sheet-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-solid"
+                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                onClick={onClose}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} style={{ display: 'contents' }}>
           <div className="sheet-body" {...swipe.bodyTouchProps}>
@@ -83,10 +148,16 @@ export const TripModal: React.FC<TripModalProps> = ({
                   id="trip-title"
                   className="field-input"
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  autoFocus={isDesktopPointer}
+                  enterKeyHint="next"
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="Rome & Florence"
                   required
                 />
+                {formError && <span className="field-error-text">{formError}</span>}
               </div>
 
               <div className="field">
@@ -195,23 +266,52 @@ export const TripModal: React.FC<TripModalProps> = ({
             </div>
           </div>
 
-          <div className="sheet-footer">
-            {initialTrip && canDelete && onDelete ? (
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => onDelete(initialTrip.id)}
-              >
-                <Trash2 size={15} />
-                Delete Trip
+          {confirmDelete && initialTrip && onDelete ? (
+            <div className="sheet-footer sheet-footer-confirm" role="alert">
+              <span className="sheet-confirm-text">
+                Delete &ldquo;{initialTrip.title}&rdquo; and all its stops?
+              </span>
+              <div className="sheet-confirm-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '7px 14px' }}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger-solid"
+                  style={{ padding: '7px 14px' }}
+                  onClick={() => onDelete(initialTrip.id)}
+                >
+                  Delete Trip
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="sheet-footer">
+              {initialTrip && canDelete && onDelete ? (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    setConfirmDelete(true);
+                  }}
+                >
+                  <Trash2 size={16} strokeWidth={2} />
+                  Delete Trip
+                </button>
+              ) : (
+                <span />
+              )}
+              <button type="submit" className="btn btn-primary">
+                {initialTrip ? 'Save Trip' : 'Create Trip'}
               </button>
-            ) : (
-              <span />
-            )}
-            <button type="submit" className="btn btn-primary">
-              {initialTrip ? 'Save Trip' : 'Create Trip'}
-            </button>
-          </div>
+            </div>
+          )}
         </form>
       </div>
     </div>

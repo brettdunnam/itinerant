@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  CalendarPlus,
   Copy,
+  CopyPlus,
   FileText,
   Image as ImageIcon,
   Paperclip,
@@ -40,15 +42,18 @@ import {
 } from '../lib/attachments';
 import { CategoryGlyph, isTravelCategory } from './GeometricMark';
 import { DocumentLightbox } from './DocumentLightbox';
+import { downloadItemIcs } from '../lib/calendar';
 import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
 interface ItemDetailModalProps {
   item: ItineraryItem;
   tripId: string;
+  tripTitle?: string;
   userId?: string;
   settings: AppSettings;
   readOnly?: boolean;
   onEdit: (item: ItineraryItem) => void;
+  onDuplicate?: (item: ItineraryItem) => void;
   onUpdateAttachments: (itemId: string, attachments: ItemAttachment[]) => void;
   onCopyCode: (code: string) => void;
   onToast: (msg: string) => void;
@@ -58,10 +63,12 @@ interface ItemDetailModalProps {
 export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   item,
   tripId,
+  tripTitle,
   userId,
   settings,
   readOnly = false,
   onEdit,
+  onDuplicate,
   onUpdateAttachments,
   onCopyCode,
   onToast,
@@ -203,6 +210,29 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  downloadItemIcs(item, tripTitle);
+                  onToast('Calendar event downloaded (.ics)');
+                }}
+                aria-label="Add to Calendar"
+                title="Add to Calendar (.ics)"
+              >
+                <CalendarPlus size={16} strokeWidth={2} />
+              </button>
+              {!readOnly && onDuplicate && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => onDuplicate(item)}
+                  aria-label="Duplicate stop"
+                  title="Duplicate"
+                >
+                  <CopyPlus size={16} strokeWidth={2} />
+                </button>
+              )}
               {!readOnly && (
                 <button
                   type="button"
@@ -211,7 +241,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   aria-label="Edit item"
                   title="Edit"
                 >
-                  <Pencil size={17} />
+                  <Pencil size={16} strokeWidth={2} />
                 </button>
               )}
               <button
@@ -220,7 +250,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 onClick={onClose}
                 aria-label="Close"
               >
-                <X size={17} />
+                <X size={16} strokeWidth={2} />
               </button>
             </div>
           </div>
@@ -259,7 +289,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   className="inline-link"
                 >
                   <span>Check {flightCode} status</span>
-                  <ArrowUpRight size={13} />
+                  <ArrowUpRight size={13} strokeWidth={1.75} />
                 </a>
               )}
             </div>
@@ -364,7 +394,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       title="Copy confirmation code"
                     >
                       <span>{item.confirmationCode}</span>
-                      <Copy size={12} />
+                      <Copy size={13} strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
@@ -415,7 +445,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       }
                     >
                       <span>Open in {mapsLabel}</span>
-                      <ArrowUpRight size={13} />
+                      <ArrowUpRight size={13} strokeWidth={1.75} />
                     </a>
                   </div>
                 )}
@@ -451,7 +481,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       }
                     >
                       <span>Open in {mapsLabel}</span>
-                      <ArrowUpRight size={13} />
+                      <ArrowUpRight size={13} strokeWidth={1.75} />
                     </a>
                   </div>
                 )}
@@ -476,7 +506,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     }
                   >
                     <span>Open in {mapsLabel}</span>
-                    <ArrowUpRight size={13} />
+                    <ArrowUpRight size={13} strokeWidth={1.75} />
                   </a>
                 </div>
               )
@@ -526,7 +556,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         disabled={uploading}
                         onClick={() => fileInputRef.current?.click()}
                       >
-                        <Paperclip size={13} />
+                        <Paperclip size={13} strokeWidth={1.75} />
                         <span>{uploading ? 'Saving…' : 'Attach Ticket / PDF'}</span>
                       </button>
                     </>

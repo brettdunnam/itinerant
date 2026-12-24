@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react';
 import type { ItemAttachment } from '../types';
 import { loadAttachmentBlob } from '../lib/attachments';
 
@@ -56,7 +56,10 @@ export const DocumentLightbox: React.FC<DocumentLightboxProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        onClose();
+      }
       if (attachments.length > 1) {
         if (e.key === 'ArrowRight') {
           setIndex((i) => (i + 1) % attachments.length);
@@ -119,7 +122,7 @@ export const DocumentLightbox: React.FC<DocumentLightboxProps> = ({
               style={{ color: '#ffffff' }}
               title="Download"
             >
-              <Download size={18} />
+              <Download size={16} strokeWidth={2} />
             </a>
           )}
           <button
@@ -129,16 +132,17 @@ export const DocumentLightbox: React.FC<DocumentLightboxProps> = ({
             aria-label="Close preview"
             onClick={onClose}
           >
-            <X size={20} />
+            <X size={20} strokeWidth={2.1} />
           </button>
         </div>
       </div>
 
       <div className="doc-lightbox-body" onClick={(e) => e.stopPropagation()}>
         {loading || !docUrl ? (
-          <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: 'var(--type-subhead)' }}>
-            Loading document…
-          </span>
+          <div className="loading-inline-state" style={{ color: 'rgba(255,255,255,0.8)' }}>
+            <Loader2 size={18} strokeWidth={2} className="spin" />
+            <span>Loading document…</span>
+          </div>
         ) : isImage ? (
           <img src={docUrl} alt={current.name} className="doc-lightbox-img" />
         ) : (

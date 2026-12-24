@@ -1,9 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  CalendarPlus,
   Car,
   ChevronRight,
+  CopyPlus,
   Footprints,
+  MoreHorizontal,
   Navigation,
   Paperclip,
   Pencil,
@@ -34,6 +37,7 @@ import {
   openRouteBetween,
 } from '../lib/maps';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
+import { downloadItemIcs } from '../lib/calendar';
 import { CategoryGlyph } from './GeometricMark';
 
 interface AgendaViewProps {
@@ -43,10 +47,13 @@ interface AgendaViewProps {
   items: ItineraryItem[];
   settings: AppSettings;
   readOnly?: boolean;
+  tripTitle?: string;
   onSelectDay: (day: string | 'all') => void;
   onSelectItem: (item: ItineraryItem) => void;
   onEditItem?: (item: ItineraryItem) => void;
+  onDuplicateItem?: (item: ItineraryItem) => void;
   onDeleteItem?: (itemId: string) => void;
+  onToast?: (msg: string) => void;
   onQuickPreviewAttachment?: (item: ItineraryItem) => void;
   onAddForDay: (date: string) => void;
 }
@@ -205,7 +212,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
               openDirections(routePoint, mapsProvider);
             }}
           >
-            <Navigation size={15} strokeWidth={2.1} />
+            <Navigation size={16} strokeWidth={2} />
             <span>Maps</span>
           </button>
         </div>
@@ -227,7 +234,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
                 onEdit();
               }}
             >
-              <Pencil size={15} strokeWidth={2} />
+              <Pencil size={16} strokeWidth={2} />
               <span>Edit</span>
             </button>
           )}
@@ -242,7 +249,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
                 onDelete();
               }}
             >
-              <Trash2 size={15} strokeWidth={2} />
+              <Trash2 size={16} strokeWidth={2} />
               <span>Delete</span>
             </button>
           )}
@@ -298,14 +305,35 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   items,
   settings,
   readOnly = false,
+  tripTitle,
   onSelectDay,
   onSelectItem,
   onEditItem,
+  onDuplicateItem,
   onDeleteItem,
+  onToast,
   onQuickPreviewAttachment,
   onAddForDay,
 }) => {
   const [openSwipeKey, setOpenSwipeKey] = useState<string | null>(null);
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const close = () => setOpenMenuKey(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        setOpenMenuKey(null);
+      }
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuKey]);
   const visibleDates =
     selectedDay === 'all' ? tripDates : tripDates.filter((d) => d === selectedDay);
   const canIsolate = selectedDay === 'all' && tripDates.length > 1;
@@ -424,7 +452,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                     <span>
                       {heading.weekdayLong}, {heading.monthShort} {heading.dayNum}
                     </span>
-                    <ChevronRight size={17} className="agenda-day-chevron" />
+                    <ChevronRight size={16} strokeWidth={2} className="agenda-day-chevron" />
                   </h2>
                 </button>
               ) : (
@@ -447,7 +475,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                   aria-label={`Add to Day ${dayIndex}`}
                   title={`Add to Day ${dayIndex}`}
                 >
-                  <Plus size={16} strokeWidth={2} />
+                  <Plus size={13} strokeWidth={2} />
+                  <span>Add</span>
                 </button>
               )}
             </div>
@@ -470,7 +499,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         ? '1 night'
                         : `Night ${nightNum} of ${totalNights}`}
                     </span>
-                    <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
+                    <ChevronRight size={13} strokeWidth={1.75} style={{ opacity: 0.5, flexShrink: 0 }} />
                   </button>
                 ))}
               </div>
@@ -478,7 +507,18 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
             {dayEntries.length === 0 ? (
               <div className="empty-day-prompt">
-                <span>Nothing scheduled.</span>
+                {readOnly ? (
+                  <span>Nothing scheduled.</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="empty-day-trigger"
+                    onClick={() => onAddForDay(date)}
+                  >
+                    <span>Nothing scheduled.</span>
+                    <span className="empty-day-trigger-hint">Add something</span>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="agenda-list">
@@ -605,11 +645,112 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                 .join(' · ')
                             : item.subtitle;
 
+                  const menuOpen = openMenuKey === entry.key;
+
                   return (
-                    <div key={entry.key} className="agenda-step">
+                    <div
+                      key={entry.key}
+                      className={`agenda-step ${menuOpen ? 'menu-open' : ''}`.trim()}
+                    >
                       {hasNext && (
                         <span className="agenda-step-spine" aria-hidden="true" />
                       )}
+                      <div
+                        className="agenda-row-menu-wrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          className={`agenda-row-menu-btn ${menuOpen ? 'open' : ''}`.trim()}
+                          aria-label={`More actions for ${item.title}`}
+                          aria-expanded={menuOpen}
+                          aria-haspopup="menu"
+                          title="More actions"
+                          onClick={() =>
+                            setOpenMenuKey((curr) =>
+                              curr === entry.key ? null : entry.key
+                            )
+                          }
+                        >
+                          <MoreHorizontal size={16} strokeWidth={2} />
+                        </button>
+                        {menuOpen && (
+                          <div className="row-action-menu" role="menu">
+                            {!readOnly && onEditItem && (
+                              <button
+                                type="button"
+                                className="row-action-item"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuKey(null);
+                                  onEditItem(item);
+                                }}
+                              >
+                                <Pencil size={15} strokeWidth={2} />
+                                <span>Edit</span>
+                              </button>
+                            )}
+                            {!readOnly && onDuplicateItem && (
+                              <button
+                                type="button"
+                                className="row-action-item"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuKey(null);
+                                  onDuplicateItem(item);
+                                }}
+                              >
+                                <CopyPlus size={15} strokeWidth={2} />
+                                <span>Duplicate</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="row-action-item"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuKey(null);
+                                downloadItemIcs(item, tripTitle);
+                                onToast?.('Calendar event downloaded (.ics)');
+                              }}
+                            >
+                              <CalendarPlus size={15} strokeWidth={2} />
+                              <span>Add to Calendar</span>
+                            </button>
+                            {routePoint && (
+                              <button
+                                type="button"
+                                className="row-action-item"
+                                role="menuitem"
+                                onClick={(e) => {
+                                  setOpenMenuKey(null);
+                                  openDirections(routePoint, settings.mapsProvider, e);
+                                }}
+                              >
+                                <Navigation size={15} strokeWidth={2} />
+                                <span>Open in Maps</span>
+                              </button>
+                            )}
+                            {!readOnly && onDeleteItem && (
+                              <>
+                                <div className="row-action-divider" />
+                                <button
+                                  type="button"
+                                  className="row-action-item danger"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuKey(null);
+                                    onDeleteItem(item.id);
+                                  }}
+                                >
+                                  <Trash2 size={15} strokeWidth={2} />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
                       <SwipeableAgendaRow
                         rowKey={entry.key}
                         isOpen={openSwipeKey === entry.key}
@@ -720,7 +861,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                   }
                                 }}
                               >
-                                <Paperclip size={11} />
+                                <Paperclip size={13} strokeWidth={1.75} />
                                 <span>
                                   {attachmentCount === 1
                                     ? 'Ticket'
@@ -746,7 +887,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                               }
                             >
                               <span className="address-text">{shortLocationLabel}</span>
-                              <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
+                              <ArrowUpRight size={13} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                             </a>
                           )}
                         </div>
@@ -785,7 +926,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                               {travelEst.mode === 'walk' ? 'walk' : 'drive'} ·{' '}
                               {travelEst.distanceLabel}
                             </span>
-                            <ArrowUpRight size={13} />
+                            <ArrowUpRight size={13} strokeWidth={1.75} />
                           </a>
                         </div>
                       )}

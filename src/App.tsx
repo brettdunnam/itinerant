@@ -14,6 +14,7 @@ import {
   Cloud,
   FileInput,
   List,
+  Loader2,
   Luggage,
   Mail,
   Map as MapIcon,
@@ -694,6 +695,13 @@ export const App: React.FC = () => {
     return getTripDates(activeTrip.startDate, activeTrip.endDate, activeTrip.items);
   }, [activeTrip]);
 
+  // Sync browser tab title with the active trip (Apple HIG Branding)
+  useEffect(() => {
+    document.title = activeTrip
+      ? `${activeTrip.title} · Itinerant`
+      : 'Itinerant';
+  }, [activeTrip]);
+
   // Reset scroll-linked mobile topbar title & day context when switching trips or views
   useEffect(() => {
     setHeroTitleHidden(viewMode === 'map');
@@ -799,6 +807,28 @@ export const App: React.FC = () => {
     setEditingItem(null);
     setCreatingItemDefaults(null);
     showToast(editingItem ? `${noun} updated` : `${noun} added`);
+  };
+
+  const handleDuplicateItem = (source: ItineraryItem) => {
+    if (!activeTrip || isReadOnlyShare) return;
+    const copy: ItineraryItem = {
+      ...source,
+      id: createId('item'),
+      location: source.location ? { ...source.location } : undefined,
+      arrivalLocation: source.arrivalLocation
+        ? { ...source.arrivalLocation }
+        : undefined,
+      attachments: undefined,
+    };
+    updateActiveTrip((trip) => ({
+      ...trip,
+      items: [...trip.items, copy],
+    }));
+    setViewingItem(null);
+    showToast(`Duplicated “${source.title}”`, {
+      label: 'Edit',
+      onAction: () => setEditingItem(copy),
+    });
   };
 
   const handleDeleteItem = (itemId: string) => {
@@ -1165,14 +1195,18 @@ export const App: React.FC = () => {
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setViewingItem(null);
-        setEditingItem(null);
-        setCreatingItemDefaults(null);
-        setImportOpen(false);
-        setTripModalState({ open: false });
-        setSettingsModal({ open: false });
+      if (e.key !== 'Escape') return;
+      // Layered Escape dismissal: peel off only the single topmost non-form overlay
+      // (ItemModal, TripModal, ImportModal & DocumentLightbox handle their own Escape with dirty guards)
+      if (quickPreviewAttachments) {
         setQuickPreviewAttachments(null);
+      } else if (incomingSharedTrip) {
+        setIncomingSharedTrip(null);
+      } else if (settingsModal.open) {
+        setSettingsModal({ open: false });
+      } else if (viewingItem) {
+        setViewingItem(null);
+      } else if (mobileDrawerOpen) {
         setMobileDrawerOpen(false);
       }
     };
@@ -1183,7 +1217,76 @@ export const App: React.FC = () => {
       document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [anyModalOpen, mobileDrawerOpen]);
+  }, [
+    anyModalOpen,
+    mobileDrawerOpen,
+    quickPreviewAttachments,
+    incomingSharedTrip,
+    settingsModal.open,
+    viewingItem,
+  ]);
+
+  // Desktop keyboard shortcuts (Apple HIG Menus & Actions: N, 1/2/3, T, [/])
+  useEffect(() => {
+    if (anyModalOpen || mobileDrawerOpen || !activeTrip) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === 'n' && !isReadOnlyShare) {
+        e.preventDefault();
+        setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
+      } else if (key === '1') {
+        e.preventDefault();
+        setViewMode('agenda');
+      } else if (key === '2') {
+        e.preventDefault();
+        if (selectedDay === 'all') {
+          setSelectedDay(
+            tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
+          );
+        }
+        setViewMode('hours');
+      } else if (key === '3') {
+        e.preventDefault();
+        setViewMode('map');
+      } else if (key === 't' && tripDates.includes(todayIso)) {
+        e.preventDefault();
+        handleSelectDay(todayIso);
+      } else if ((e.key === '[' || e.key === ']') && selectedDay !== 'all') {
+        const idx = tripDates.indexOf(selectedDay);
+        if (idx === -1) return;
+        const nextIdx = e.key === '[' ? idx - 1 : idx + 1;
+        if (nextIdx >= 0 && nextIdx < tripDates.length) {
+          e.preventDefault();
+          handleSelectDay(tripDates[nextIdx]);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    anyModalOpen,
+    mobileDrawerOpen,
+    activeTrip,
+    isReadOnlyShare,
+    defaultAddDate,
+    selectedDay,
+    tripDates,
+    todayIso,
+  ]);
 
   return (
     <div
@@ -1684,7 +1787,30 @@ export const App: React.FC = () => {
                 </button>
               </div>
 
-              {authReady && !user && !onboarded && !incomingSharedTrip ? (
+              {!authReady || (Boolean(user) && syncing) ? (
+                <div className="skeleton-trip" aria-busy="true" aria-label="Loading your trips">
+                  <div className="skeleton-bar skeleton-title" />
+                  <div className="skeleton-bar skeleton-sub" />
+                  <div className="skeleton-day-group">
+                    <div className="skeleton-bar skeleton-kicker" />
+                    <div className="skeleton-bar skeleton-heading" />
+                    <div className="skeleton-row">
+                      <div className="skeleton-bar skeleton-time" />
+                      <div className="skeleton-row-lines">
+                        <div className="skeleton-bar skeleton-line-lg" />
+                        <div className="skeleton-bar skeleton-line-sm" />
+                      </div>
+                    </div>
+                    <div className="skeleton-row">
+                      <div className="skeleton-bar skeleton-time" />
+                      <div className="skeleton-row-lines">
+                        <div className="skeleton-bar skeleton-line-md" />
+                        <div className="skeleton-bar skeleton-line-sm" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : authReady && !user && !onboarded && !incomingSharedTrip ? (
                 <div className="welcome-onboarding">
                   <BrandMark size={46} />
                   <h1 className="trip-title" style={{ marginTop: 22 }}>
@@ -1818,11 +1944,12 @@ export const App: React.FC = () => {
                 style={{
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: 'var(--ink-secondary)',
-                  fontSize: 'var(--type-subhead)',
                 }}
               >
-                Loading map…
+                <div className="loading-inline-state">
+                  <Loader2 size={18} strokeWidth={2} className="spin" />
+                  <span>Loading map…</span>
+                </div>
               </main>
             }
           >
@@ -2004,7 +2131,12 @@ export const App: React.FC = () => {
                   onSelectDay={handleSelectDay}
                   onSelectItem={setViewingItem}
                   onEditItem={isReadOnlyShare ? undefined : setEditingItem}
+                  onDuplicateItem={
+                    isReadOnlyShare ? undefined : handleDuplicateItem
+                  }
                   onDeleteItem={isReadOnlyShare ? undefined : handleDeleteItem}
+                  onToast={showToast}
+                  tripTitle={activeTrip.title}
                   onQuickPreviewAttachment={(item) => {
                     if (item.attachments && item.attachments.length > 0) {
                       setQuickPreviewAttachments(item.attachments);
@@ -2055,7 +2187,7 @@ export const App: React.FC = () => {
               setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
             }
           >
-            <Plus size={22} strokeWidth={2.2} />
+            <Plus size={20} strokeWidth={2.1} />
           </button>
         )}
 
@@ -2142,7 +2274,7 @@ export const App: React.FC = () => {
                 setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
               }}
             >
-              <Plus size={22} strokeWidth={2.3} />
+              <Plus size={20} strokeWidth={2.1} />
             </button>
           )}
         </div>
@@ -2153,6 +2285,7 @@ export const App: React.FC = () => {
         <ItemDetailModal
           item={viewingItem}
           tripId={activeTrip.id}
+          tripTitle={activeTrip.title}
           userId={user?.id}
           settings={settings}
           readOnly={isReadOnlyShare}
@@ -2160,6 +2293,7 @@ export const App: React.FC = () => {
             setViewingItem(null);
             setEditingItem(item);
           }}
+          onDuplicate={isReadOnlyShare ? undefined : handleDuplicateItem}
           onUpdateAttachments={handleUpdateItemAttachments}
           onCopyCode={handleCopyCode}
           onToast={(msg) => showToast(msg)}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  CalendarPlus,
   Copy,
   Download,
   Link2,
@@ -8,6 +9,7 @@ import {
   Mail,
   Monitor,
   Moon,
+  Printer,
   RefreshCw,
   Share2,
   Smartphone,
@@ -28,6 +30,7 @@ import {
   downloadTripsBackup,
   parseTripsJson,
 } from '../lib/storage';
+import { downloadTripIcs } from '../lib/calendar';
 import {
   buildLiveShareUrl,
   createOrGetTripShareToken,
@@ -263,7 +266,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={onClose}
               aria-label="Close"
             >
-              <X size={17} />
+              <X size={16} strokeWidth={2} />
             </button>
           </div>
         </div>
@@ -379,7 +382,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           handleCopy(personalAddress, 'Forwarding address')
                         }
                       >
-                        <Copy size={13} />
+                        <Copy size={13} strokeWidth={1.75} />
                         Copy
                       </button>
                     </div>
@@ -661,6 +664,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 )}
 
+                {activeTrip && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      downloadTripIcs(activeTrip);
+                      onToast(`Exported “${activeTrip.title}” to Calendar (.ics)`);
+                    }}
+                  >
+                    <CalendarPlus size={15} strokeWidth={2} />
+                    Add to Calendar (.ics)
+                  </button>
+                )}
+
+                {activeTrip && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      onClose();
+                      window.setTimeout(() => window.print(), 220);
+                    }}
+                  >
+                    <Printer size={15} strokeWidth={2} />
+                    Print Itinerary
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -669,7 +700,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onToast('Exported all trips as JSON');
                   }}
                 >
-                  <Download size={14} />
+                  <Download size={15} strokeWidth={2} />
                   Export JSON
                 </button>
 

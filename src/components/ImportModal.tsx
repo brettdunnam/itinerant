@@ -285,19 +285,47 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }
   };
 
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
   const resetToPicker = () => {
     applyDrafts([]);
     setSourceLabel(null);
     setDocError(null);
+    setConfirmDiscard(false);
   };
 
-  const swipe = useSheetSwipeDismiss(onClose);
+  const isDirtyImport = inReviewStep || rawText.trim().length > 0;
+
+  const requestClose = () => {
+    if (isDirtyImport && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        if (isDirtyImport && !confirmDiscard) {
+          setConfirmDiscard(true);
+          return;
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isDirtyImport, confirmDiscard, onClose]);
+
+  const swipe = useSheetSwipeDismiss(requestClose);
 
   return (
     <div
       className="sheet-backdrop"
       style={swipe.backdropStyle}
-      onClick={onClose}
+      onClick={requestClose}
       onWheel={(e) => e.stopPropagation()}
     >
       <div
@@ -320,7 +348,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onClick={resetToPicker}
                   aria-label="Back to import options"
                 >
-                  <ChevronLeft size={18} />
+                  <ChevronLeft size={16} strokeWidth={2} />
                 </button>
               )}
               <h2 className="sheet-title">
@@ -330,13 +358,39 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <button
               type="button"
               className="icon-btn icon-btn-subtle"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Close"
             >
-              <X size={17} />
+              <X size={16} strokeWidth={2} />
             </button>
           </div>
         </div>
+
+        {confirmDiscard && (
+          <div className="sheet-confirm-bar" role="alert">
+            <span className="sheet-confirm-text">
+              {inReviewStep ? 'Discard parsed schedule?' : 'Discard pasted text?'}
+            </span>
+            <div className="sheet-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Keep Reviewing
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-solid"
+                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                onClick={onClose}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
 
         <div
           className={`sheet-body ${!inReviewStep ? 'sheet-body-no-footer' : ''}`.trim()}

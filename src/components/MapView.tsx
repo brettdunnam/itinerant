@@ -726,6 +726,16 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [mappedPins, resolvedTheme, styleVersion]);
 
+  const getMotionDuration = (ms: number) => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 0;
+    }
+    return ms;
+  };
+
   // Fit map bounds ONLY when the set of mapped coordinates actually changes (trip/day switch or new pin),
   // never overwriting a user's focused zoom on style reload, cloud sync, or panel toggle.
   useEffect(() => {
@@ -745,14 +755,18 @@ export const MapView: React.FC<MapViewProps> = ({
         center: coords[0],
         zoom: 14,
         padding: fitPadding,
-        duration: 450,
+        duration: getMotionDuration(450),
       });
     } else if (coords.length > 1) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c),
         new maplibregl.LngLatBounds(coords[0], coords[0])
       );
-      map.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 500 });
+      map.fitBounds(bounds, {
+        padding: fitPadding,
+        maxZoom: 15,
+        duration: getMotionDuration(500),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsSignature]);
@@ -783,7 +797,7 @@ export const MapView: React.FC<MapViewProps> = ({
         center: [pin.point.lng, pin.point.lat],
         zoom: targetZoom,
         padding: getMapPadding(nextDetent),
-        duration: 500,
+        duration: getMotionDuration(500),
       });
       markersRef.current.forEach((m, id) => {
         const popup = m.getPopup();
@@ -858,7 +872,7 @@ export const MapView: React.FC<MapViewProps> = ({
             aria-label="Settings and account"
             onClick={onOpenSettings}
           >
-            <Settings size={17} />
+            <Settings size={16} strokeWidth={2} />
             {syncDotColor && (
               <span
                 className="mobile-settings-dot"
@@ -948,7 +962,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 aria-label="Hide locations list"
                 title="Hide locations list"
               >
-                <X size={14} />
+                <X size={16} strokeWidth={2} />
               </button>
             </div>
           </div>
@@ -1027,7 +1041,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           onClick={(e) => openDirections(pin.point, settings.mapsProvider, e)}
                         >
                           <span className="address-text">{pin.point.address}</span>
-                          <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
+                          <ArrowUpRight size={13} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                         </a>
                       )}
                     </div>
