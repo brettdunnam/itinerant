@@ -2529,6 +2529,10 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 }
 
 /* Liquid Glass Map Callout Bubble — matches Itinerant Popovers & Agenda Typography */
+.map-canvas .maplibregl-popup {
+  z-index: 8;
+}
+
 .map-canvas .maplibregl-popup-content {
   background: var(--glass-popover-bg);
   backdrop-filter: var(--glass-popover-backdrop);
@@ -2539,6 +2543,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   box-shadow: var(--glass-shadow);
   padding: 12px 14px;
   font-family: var(--font-sans);
+  cursor: pointer;
 }
 
 .map-canvas .maplibregl-popup-tip {

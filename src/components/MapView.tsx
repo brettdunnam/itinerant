@@ -304,8 +304,14 @@ export const MapView: React.FC<MapViewProps> = ({
   const sheetDragStartYRef = useRef<number | null>(null);
   const sheetDraggedRef = useRef(false);
   const styleLoadedRef = useRef(false);
+  const appliedThemeRef = useRef<'light' | 'dark' | null>(null);
+  const lastFittedSignatureRef = useRef<string>('');
+  const onEditItemRef = useRef(onEditItem);
+  onEditItemRef.current = onEditItem;
+  const selectedIdRef = useRef<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  selectedIdRef.current = selectedId;
   const [sheetDetent, setSheetDetent] = useState<'peek' | 'half' | 'full'>('half');
 
   const scrollStopIntoView = (pinKey: string) => {
@@ -465,10 +471,40 @@ export const MapView: React.FC<MapViewProps> = ({
     [filteredItems]
   );
 
-  // Initialize MapLibre GL map once
+  const boundsSignature = useMemo(
+    () =>
+      mappedPins
+        .map(
+          (p) =>
+            `${p.pinKey}@${p.point.lat?.toFixed(4) ?? ''},${p.point.lng?.toFixed(4) ?? ''}`
+        )
+        .join('|'),
+    [mappedPins]
+  );
+
+  const getMapPadding = (targetDetent: 'peek' | 'half' | 'full' = sheetDetent) => {
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
+    if (isDesktop) {
+      return {
+        top: 84,
+        bottom: 56,
+        left: 64,
+        right: panelOpen ? 364 : 64,
+      };
+    }
+    const bottomPad =
+      targetDetent === 'peek' ? 160 : targetDetent === 'full' ? 360 : 336;
+    return {
+      top: 92,
+      bottom: bottomPad,
+      left: 36,
+      right: 36,
+    };
+  };
+
+  // Initialize MapLibre GL map once (style is loaded cleanly by the theme effect below)
   useEffect(() => {
     if (!mapElRef.current || mapRef.current) return;
-    let cancelled = false;
 
     const map = new maplibregl.Map({
       container: mapElRef.current,
@@ -493,35 +529,29 @@ export const MapView: React.FC<MapViewProps> = ({
     });
 
     mapRef.current = map;
-
-    loadEnglishStyle(resolvedTheme)
-      .then((style) => {
-        if (!cancelled && mapRef.current) {
-          styleLoadedRef.current = false;
-          mapRef.current.setStyle(style);
-        }
-      })
-      .catch(() => undefined);
+    appliedThemeRef.current = null;
+    lastFittedSignatureRef.current = '';
 
     const timer = window.setTimeout(() => map.resize(), 120);
 
     return () => {
-      cancelled = true;
       window.clearTimeout(timer);
       markersRef.current.forEach((m) => m.remove());
       markersRef.current.clear();
       map.remove();
       mapRef.current = null;
       styleLoadedRef.current = false;
+      appliedThemeRef.current = null;
+      lastFittedSignatureRef.current = '';
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Swap between Bright (light) and Fiord (dark) English vector styles on theme change
+  // Load initial style once and swap cleanly only when resolvedTheme actually changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || appliedThemeRef.current === resolvedTheme) return;
     let cancelled = false;
+    appliedThemeRef.current = resolvedTheme;
 
     loadEnglishStyle(resolvedTheme)
       .then((style) => {
@@ -530,29 +560,34 @@ export const MapView: React.FC<MapViewProps> = ({
           mapRef.current.setStyle(style);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) appliedThemeRef.current = null;
+      });
 
     return () => {
       cancelled = true;
     };
   }, [resolvedTheme]);
 
-  // Render numbered Paul Rand pins & dashed sequence route line
+  // Render numbered Paul Rand pins & Liquid Glass callout popups (isolated from style reloads & camera)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    // Clear previous markers
+    const previouslyOpenPinKey = Array.from(markersRef.current.entries()).find(
+      ([, m]) => m.getPopup()?.isOpen()
+    )?.[0];
+
+    let rebuilding = true;
     markersRef.current.forEach((m) => m.remove());
     markersRef.current.clear();
+    rebuilding = false;
 
-    const coords: [number, number][] = [];
     const dark = resolvedTheme === 'dark';
 
     mappedPins.forEach((pin, index) => {
       const lat = pin.point.lat!;
       const lng = pin.point.lng!;
-      coords.push([lng, lat]);
 
       const color = getPinHex(pin.item.category, dark);
       const pinEl = document.createElement('div');
@@ -594,10 +629,11 @@ export const MapView: React.FC<MapViewProps> = ({
             : ''
         }
       `;
-      const detailBtn = popupEl.querySelector('button[data-open-detail="1"]');
-      detailBtn?.addEventListener('click', (ev) => {
+      popupEl.addEventListener('click', (ev) => {
+        const target = ev.target as HTMLElement | null;
+        if (target?.closest('a[data-maps-route="1"]')) return;
         ev.stopPropagation();
-        onEditItem(pin.item);
+        onEditItemRef.current(pin.item);
       });
       const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
       routeLink?.addEventListener('click', (ev) => {
@@ -607,8 +643,15 @@ export const MapView: React.FC<MapViewProps> = ({
       const popup = new maplibregl.Popup({
         offset: 18,
         closeButton: false,
+        focusAfterOpen: false,
         maxWidth: '264px',
       }).setDOMContent(popupEl);
+
+      popup.on('close', () => {
+        if (!rebuilding && selectedIdRef.current === pin.pinKey) {
+          setSelectedId(null);
+        }
+      });
 
       pinEl.addEventListener('click', () => {
         setSelectedId(pin.pinKey);
@@ -625,63 +668,85 @@ export const MapView: React.FC<MapViewProps> = ({
         .addTo(map);
 
       markersRef.current.set(pin.pinKey, marker);
+
+      if (previouslyOpenPinKey === pin.pinKey) {
+        marker.togglePopup();
+      }
     });
 
-    // Draw/update dashed route line on style when ready
-    if (styleLoadedRef.current) {
-      try {
-        const geojson: GeoJSON.Feature<GeoJSON.LineString> = {
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'LineString',
-            coordinates: coords,
+    return () => {
+      rebuilding = true;
+    };
+  }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat]);
+
+  // Draw/update dashed sequence route line on style when ready (without touching markers or camera)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleLoadedRef.current) return;
+
+    const coords: [number, number][] = mappedPins.map((p) => [
+      p.point.lng!,
+      p.point.lat!,
+    ]);
+    const dark = resolvedTheme === 'dark';
+
+    try {
+      const geojson: GeoJSON.Feature<GeoJSON.LineString> = {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: coords,
+        },
+      };
+
+      const existingSource = map.getSource(ROUTE_SOURCE_ID) as
+        | maplibregl.GeoJSONSource
+        | undefined;
+
+      if (existingSource) {
+        existingSource.setData(geojson);
+      } else if (coords.length >= 2) {
+        map.addSource(ROUTE_SOURCE_ID, { type: 'geojson', data: geojson });
+        map.addLayer({
+          id: ROUTE_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': dark ? '#E2E0D8' : '#121211',
+            'line-width': 2.25,
+            'line-opacity': 0.5,
+            'line-dasharray': [2, 2.5],
           },
-        };
-
-        const existingSource = map.getSource(ROUTE_SOURCE_ID) as
-          | maplibregl.GeoJSONSource
-          | undefined;
-
-        if (existingSource) {
-          existingSource.setData(geojson);
-        } else if (coords.length >= 2) {
-          map.addSource(ROUTE_SOURCE_ID, { type: 'geojson', data: geojson });
-          map.addLayer({
-            id: ROUTE_LAYER_ID,
-            type: 'line',
-            source: ROUTE_SOURCE_ID,
-            layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: {
-              'line-color': dark ? '#E2E0D8' : '#121211',
-              'line-width': 2.25,
-              'line-opacity': 0.5,
-              'line-dasharray': [2, 2.5],
-            },
-          });
-        }
-      } catch {
-        // Style still transitioning; next style.load will attach it
+        });
       }
+    } catch {
+      // Style still transitioning; next style.load will attach it
     }
+  }, [mappedPins, resolvedTheme, styleVersion]);
 
-    // Fit map cleanly to stops, accounting for floating chrome & desktop panel / mobile bottom sheet
-    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
-    const fitPadding = isDesktop
-      ? {
-          top: 78,
-          bottom: 56,
-          left: 64,
-          right: panelOpen ? 360 : 64,
-        }
-      : {
-          top: 84,
-          bottom: 330,
-          left: 44,
-          right: 44,
-        };
+  // Fit map bounds ONLY when the set of mapped coordinates actually changes (trip/day switch or new pin),
+  // never overwriting a user's focused zoom on style reload, cloud sync, or panel toggle.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !boundsSignature) return;
+    if (lastFittedSignatureRef.current === boundsSignature) return;
+    lastFittedSignatureRef.current = boundsSignature;
+
+    const coords: [number, number][] = mappedPins.map((p) => [
+      p.point.lng!,
+      p.point.lat!,
+    ]);
+    const fitPadding = getMapPadding('half');
+
     if (coords.length === 1) {
-      map.flyTo({ center: coords[0], zoom: 14, duration: 500 });
+      map.easeTo({
+        center: coords[0],
+        zoom: 14,
+        padding: fitPadding,
+        duration: 450,
+      });
     } else if (coords.length > 1) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c),
@@ -689,28 +754,42 @@ export const MapView: React.FC<MapViewProps> = ({
       );
       map.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 500 });
     }
-  }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat, styleVersion, panelOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundsSignature]);
 
   const handleFocusStop = (pin: MappedPin) => {
-    // Second tap on an already-focused stop row opens its full Detail Sheet
-    if (selectedId === pin.pinKey) {
+    const map = mapRef.current;
+    const marker = markersRef.current.get(pin.pinKey);
+    const isPopupAlreadyOpen = Boolean(marker?.getPopup()?.isOpen());
+
+    // Second tap on an already-focused stop row (whose callout is open) opens its full Detail Sheet
+    if (selectedId === pin.pinKey && isPopupAlreadyOpen) {
       onEditItem(pin.item);
       return;
     }
+
+    // If mobile bottom sheet is expanded full-screen, settle back to half so the map & callout are visible
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 900;
+    const nextDetent = isMobile && sheetDetent === 'full' ? 'half' : sheetDetent;
+    if (nextDetent !== sheetDetent) {
+      setSheetDetent(nextDetent);
+    }
+
     setSelectedId(pin.pinKey);
-    const map = mapRef.current;
-    const marker = markersRef.current.get(pin.pinKey);
+
     if (map && pin.point.lat != null && pin.point.lng != null) {
-      map.flyTo({
+      const targetZoom = Math.min(16, Math.max(map.getZoom(), 14));
+      map.easeTo({
         center: [pin.point.lng, pin.point.lat],
-        zoom: 13,
-        duration: 550,
+        zoom: targetZoom,
+        padding: getMapPadding(nextDetent),
+        duration: 500,
       });
       markersRef.current.forEach((m, id) => {
         const popup = m.getPopup();
         if (id !== pin.pinKey && popup?.isOpen()) m.togglePopup();
       });
-      if (marker && !marker.getPopup()?.isOpen()) {
+      if (marker && !isPopupAlreadyOpen) {
         marker.togglePopup();
       }
     }
