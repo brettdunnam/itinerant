@@ -34,6 +34,7 @@ import {
   openRouteBetween,
 } from '../lib/maps';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
+import type { LiveFlightBadge } from '../lib/flights';
 import { CategoryGlyph } from './GeometricMark';
 
 interface AgendaViewProps {
@@ -43,6 +44,7 @@ interface AgendaViewProps {
   items: ItineraryItem[];
   settings: AppSettings;
   readOnly?: boolean;
+  liveFlightBadges?: Record<string, LiveFlightBadge>;
   onSelectDay: (day: string | 'all') => void;
   onSelectItem: (item: ItineraryItem) => void;
   onEditItem?: (item: ItineraryItem) => void;
@@ -298,6 +300,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   items,
   settings,
   readOnly = false,
+  liveFlightBadges,
   onSelectDay,
   onSelectItem,
   onEditItem,
@@ -552,10 +555,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                       ? getDaySpan(item.date, item.endDate)
                       : 0;
 
-                  const statusTag = isArrival
-                    ? item.category === 'flight'
-                      ? 'Landing'
-                      : 'Arrives'
+                  const glyphRoleLabel = isArrival
+                    ? 'Arrives'
                     : isMultiDayStayPrimary
                       ? 'Check-in'
                       : isCheckout
@@ -565,6 +566,8 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           : isDropoff
                             ? 'Drop-off'
                             : null;
+                  const liveBadge =
+                    item.category === 'flight' ? liveFlightBadges?.[item.id] : undefined;
 
                   const subtitleText = isArrival
                     ? [item.subtitle, `Departed ${depCompact}`]
@@ -681,7 +684,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
                         <div
                           className="agenda-glyph-col"
-                          title={statusTag ? `${meta.label} · ${statusTag}` : meta.label}
+                          title={glyphRoleLabel ? `${meta.label} · ${glyphRoleLabel}` : meta.label}
                         >
                           <span className="agenda-glyph-node">
                             {isArrival && item.category === 'flight' ? (
@@ -706,8 +709,14 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         <div className="agenda-body">
                           <div className="agenda-title-line">
                             <h3 className="agenda-item-title">{item.title}</h3>
-                            {statusTag && (
-                              <span className="agenda-arrival-tag">{statusTag}</span>
+                            {liveBadge && (
+                              <span
+                                className={`live-flight-pill tone-${liveBadge.tone}`}
+                                title="Live flight status"
+                              >
+                                <span className="live-flight-dot" aria-hidden="true" />
+                                <span>{liveBadge.label}</span>
+                              </span>
                             )}
                             {kind === 'primary' && attachmentCount > 0 && (
                               <button

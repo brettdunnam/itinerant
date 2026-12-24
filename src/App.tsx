@@ -57,6 +57,11 @@ import {
   toIsoDate,
 } from './lib/dates';
 import { resolveTripDestinationTimezone } from './data/transitHubs';
+import {
+  fetchLiveFlightBadge,
+  isWithinLiveFlightWindow,
+  type LiveFlightBadge,
+} from './lib/flights';
 import { geocodeBatch, isIOSDevice } from './lib/maps';
 import {
   clearShareHash,
@@ -225,6 +230,9 @@ export const App: React.FC = () => {
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [scrolledDayNum, setScrolledDayNum] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const [liveFlightBadges, setLiveFlightBadges] = useState<
+    Record<string, LiveFlightBadge>
+  >({});
   const [toast, setToast] = useState<{
     message: string;
     actionLabel?: string;
@@ -622,6 +630,37 @@ export const App: React.FC = () => {
       nowTick
     );
   }, [activeTrip, settings.timeFormat, nowTick]);
+
+  // Fetch true live flight status ONLY for flights within [-6h, +24h] of right now
+  useEffect(() => {
+    if (!activeTrip || !isOnline) {
+      setLiveFlightBadges({});
+      return;
+    }
+    const candidates = activeTrip.items.filter((it) =>
+      isWithinLiveFlightWindow(it, nowTick)
+    );
+    if (candidates.length === 0) {
+      setLiveFlightBadges({});
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all(
+      candidates.map(async (it) => [it.id, await fetchLiveFlightBadge(it, nowTick)] as const)
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, LiveFlightBadge> = {};
+      for (const [id, badge] of entries) {
+        if (badge) next[id] = badge;
+      }
+      setLiveFlightBadges(next);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrip, isOnline, nowTick]);
 
   const clearLiveShareUrl = () => {
     const cleanUrl = `${window.location.pathname}${window.location.hash}`;
@@ -1992,6 +2031,7 @@ export const App: React.FC = () => {
                   items={activeTrip.items}
                   settings={settings}
                   readOnly={isReadOnlyShare}
+                  liveFlightBadges={liveFlightBadges}
                   onSelectDay={handleSelectDay}
                   onSelectItem={setViewingItem}
                   onEditItem={isReadOnlyShare ? undefined : setEditingItem}

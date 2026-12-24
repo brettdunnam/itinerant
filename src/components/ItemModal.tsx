@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, ChevronDown, ChevronRight, MapPin, Trash2, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  MapPin,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   CATEGORY_META,
   type AppSettings,
@@ -29,6 +38,12 @@ import {
   resolveItemTransitTimezones,
   searchTransitHubs,
 } from '../data/transitHubs';
+import {
+  buildIataFlightCode,
+  lookupFlightSchedule,
+  parseAirlineAndFlight,
+  searchAirlines,
+} from '../lib/flights';
 import { CategoryGlyph } from './GeometricMark';
 import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
@@ -71,10 +86,27 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   };
 
   const [initDep, initDest] = parseRouteFromTitle(initialItem?.title);
+  const initFlight =
+    initialItem?.category === 'flight'
+      ? parseAirlineAndFlight(
+          initialItem.subtitle,
+          initialItem.carrier,
+          initialItem.routeNumber
+        )
+      : { airline: '', airlineCode: '', flightNumber: '' };
 
   const [category, setCategory] = useState<ItemCategory>(
     initialItem?.category || 'activity'
   );
+  const [airlineName, setAirlineName] = useState(initFlight.airline);
+  const [airlineCode, setAirlineCode] = useState(initFlight.airlineCode);
+  const [flightNum, setFlightNum] = useState(initFlight.flightNumber);
+  const [lookingUpFlight, setLookingUpFlight] = useState(false);
+  const [flightLookupNote, setFlightLookupNote] = useState<{
+    text: string;
+    tone: 'ok' | 'info' | 'err';
+    searchQuery?: string;
+  } | null>(null);
   const [departureCity, setDepartureCity] = useState(
     initialItem?.location?.name || initDep
   );
@@ -84,7 +116,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [selectedDepPlace, setSelectedDepPlace] = useState<PlaceSuggestion | null>(null);
   const [selectedDestPlace, setSelectedDestPlace] = useState<PlaceSuggestion | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<
-    'dep' | 'dest' | 'addr' | 'title' | null
+    'airline' | 'dep' | 'dest' | 'addr' | 'title' | null
   >(null);
   const [remoteSuggestions, setRemoteSuggestions] = useState<PlaceSuggestion[]>([]);
   const [title, setTitle] = useState(initialItem?.title || '');
@@ -130,6 +162,114 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     category === 'flight' || category === 'train' || category === 'bus';
   const isStay = category === 'stay';
   const isMultiDayRental = category === 'car' && isRentalCar;
+
+  const handleFlightLookup = async () => {
+    const code = buildIataFlightCode(airlineName, flightNum, airlineCode);
+    if (!code) {
+      setFlightLookupNote({
+        text: 'Enter an airline (or 2-letter code like AS) and flight number first.',
+        tone: 'err',
+      });
+      return;
+    }
+
+    setLookingUpFlight(true);
+    setFlightLookupNote(null);
+    const res = await lookupFlightSchedule(code, date);
+    setLookingUpFlight(false);
+
+    if (!res.ok || !res.flight) {
+      const msg = res.needsApiKey
+        ? 'Automatic schedule lookup will activate once a flight API key is connected — enter times below or check on Google.'
+        : res.notPublishedYet
+          ? `No published schedule found for ${code} on ${date} (airlines usually publish ~11 months ahead).`
+          : res.error || 'Could not look up that flight right now.';
+      setFlightLookupNote({
+        text: msg,
+        tone: 'info',
+        searchQuery: `${code} flight`,
+      });
+      return;
+    }
+
+    const f = res.flight;
+    if (f.airlineName) setAirlineName(f.airlineName);
+    if (f.airlineCode) setAirlineCode(f.airlineCode);
+
+    if (f.depCode) {
+      const depHub = findAirportByCode(f.depCode);
+      const depLabel = depHub
+        ? formatHubDisplay(depHub)
+        : f.depName
+          ? `${f.depName} (${f.depCode})`
+          : f.depCode;
+      setDepartureCity(depLabel);
+      if (depHub) {
+        setSelectedDepPlace({
+          key: `hub:${depHub.code}`,
+          title: depLabel,
+          subtitle: `${depHub.city}, ${depHub.country}`,
+          address: depHub.address,
+          lat: depHub.lat,
+          lng: depHub.lng,
+          code: depHub.code,
+        });
+        setAddress(depHub.address);
+        setLat(depHub.lat);
+        setLng(depHub.lng);
+      }
+    }
+
+    if (f.arrCode) {
+      const arrHub = findAirportByCode(f.arrCode);
+      const arrLabel = arrHub
+        ? formatHubDisplay(arrHub)
+        : f.arrName
+          ? `${f.arrName} (${f.arrCode})`
+          : f.arrCode;
+      setDestinationCity(arrLabel);
+      if (arrHub) {
+        setSelectedDestPlace({
+          key: `hub:${arrHub.code}`,
+          title: arrLabel,
+          subtitle: `${arrHub.city}, ${arrHub.country}`,
+          address: arrHub.address,
+          lat: arrHub.lat,
+          lng: arrHub.lng,
+          code: arrHub.code,
+        });
+      }
+    }
+
+    if (f.depTime) setStartTime(f.depTime);
+    if (f.arrTime) setEndTime(f.arrTime);
+    if (f.arrDate) {
+      setEndDate(f.arrDate);
+      setEndDateManual(f.arrDate !== date);
+    }
+
+    const gateParts = [
+      f.depTerminal ? `Terminal ${f.depTerminal}` : null,
+      f.depGate ? `Gate ${f.depGate}` : null,
+    ].filter(Boolean);
+    if (gateParts.length > 0 && !gateOrPlatform.trim()) {
+      setGateOrPlatform(gateParts.join(' · '));
+    }
+
+    const routeSummary =
+      f.depCode && f.arrCode ? `${f.depCode} → ${f.arrCode}` : code;
+    const timeSummary =
+      f.depTime && f.arrTime
+        ? `${formatTime(f.depTime, settings.timeFormat)} – ${formatTime(
+            f.arrTime,
+            settings.timeFormat
+          )}${f.arrDate && f.arrDate > date ? ' (+1d)' : ''}`
+        : 'Schedule filled';
+    setFlightLookupNote({
+      text: `Loaded ${routeSummary} · ${timeSummary}`,
+      tone: 'ok',
+    });
+  };
 
   const handleSelectCategory = (nextCat: ItemCategory) => {
     setCategory(nextCat);
@@ -411,6 +551,15 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     }
 
     const supportsEndDate = isMultiDayTransit || isStay || isMultiDayRental;
+    const flightSubtitle =
+      category === 'flight'
+        ? [airlineName.trim(), flightNum.trim()].filter(Boolean).join(' ')
+        : subtitle.trim();
+    const iataFlightCode =
+      category === 'flight'
+        ? buildIataFlightCode(airlineName, flightNum, airlineCode) || undefined
+        : undefined;
+
     const item: ItineraryItem = {
       id: initialItem?.id || createId('item'),
       date,
@@ -423,7 +572,12 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       subtitle:
         category === 'car' && !isRentalCar
           ? undefined
-          : subtitle.trim() || undefined,
+          : flightSubtitle || undefined,
+      carrier: category === 'flight' ? airlineName.trim() || undefined : initialItem?.carrier,
+      routeNumber:
+        category === 'flight'
+          ? iataFlightCode || flightNum.trim() || undefined
+          : initialItem?.routeNumber,
       confirmationCode:
         category === 'car' && !isRentalCar
           ? undefined
@@ -496,6 +650,137 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Flight-First Entry: Airline (autocomplete) + Flight # + Date + Look up flight */}
+              {category === 'flight' && (
+                <div className="flight-lookup-card">
+                  <div className="form-grid-2">
+                    <div className="field autocomplete-wrap">
+                      <label className="field-label" htmlFor="item-airline">
+                        Airline
+                      </label>
+                      <input
+                        id="item-airline"
+                        className="field-input"
+                        autoComplete="off"
+                        value={airlineName}
+                        onFocus={() => setActiveDropdown('airline')}
+                        onBlur={() =>
+                          setTimeout(
+                            () =>
+                              setActiveDropdown((c) =>
+                                c === 'airline' ? null : c
+                              ),
+                            160
+                          )
+                        }
+                        onChange={(e) => {
+                          setAirlineName(e.target.value);
+                          setAirlineCode('');
+                          setActiveDropdown('airline');
+                          setFlightLookupNote(null);
+                        }}
+                        placeholder="Alaska Airlines or AS"
+                      />
+                      {activeDropdown === 'airline' && (
+                        <div className="autocomplete-menu" role="listbox">
+                          {searchAirlines(airlineName).map((al) => (
+                            <button
+                              key={al.code}
+                              type="button"
+                              className="autocomplete-option"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setAirlineName(al.name);
+                                setAirlineCode(al.code);
+                                setActiveDropdown(null);
+                                setFlightLookupNote(null);
+                              }}
+                            >
+                              <span className="autocomplete-code">{al.code}</span>
+                              <div className="autocomplete-main">
+                                <div className="autocomplete-title">{al.name}</div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-flight-num">
+                        Flight #
+                      </label>
+                      <input
+                        id="item-flight-num"
+                        className="field-input tabular"
+                        autoComplete="off"
+                        value={flightNum}
+                        onChange={(e) => {
+                          setFlightNum(e.target.value);
+                          setFlightLookupNote(null);
+                        }}
+                        placeholder="100"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flight-lookup-row">
+                    <div className="field" style={{ flex: 1 }}>
+                      <label className="field-label" htmlFor="item-date">
+                        Flight Date
+                      </label>
+                      <input
+                        id="item-date"
+                        type="date"
+                        className="field-input tabular"
+                        value={date}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          setDate(nextDate);
+                          if (!endDateManual) {
+                            setEndDate(nextDate);
+                          }
+                          setFlightLookupNote(null);
+                        }}
+                        required
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary flight-lookup-btn"
+                      disabled={lookingUpFlight}
+                      onClick={() => void handleFlightLookup()}
+                    >
+                      {lookingUpFlight ? (
+                        <Loader2 size={14} className="spin" />
+                      ) : (
+                        <Search size={14} />
+                      )}
+                      <span>{lookingUpFlight ? 'Looking up…' : 'Look up'}</span>
+                    </button>
+                  </div>
+
+                  {flightLookupNote && (
+                    <div className={`flight-lookup-note tone-${flightLookupNote.tone}`}>
+                      <span>{flightLookupNote.text}</span>
+                      {flightLookupNote.searchQuery && (
+                        <a
+                          href={`https://www.google.com/search?q=${encodeURIComponent(
+                            flightLookupNote.searchQuery
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-link"
+                          style={{ marginLeft: 6, fontSize: 12 }}
+                        >
+                          Check on Google <ArrowUpRight size={12} />
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Contextual Rental Car switch up top for Car so multi-day Pick-up/Drop-off is obvious */}
               {category === 'car' && (
@@ -803,6 +1088,69 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     );
                   })()}
                 </>
+              ) : category === 'flight' ? (
+                <>
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-start">
+                        Departs Time
+                      </label>
+                      <input
+                        id="item-start"
+                        type="time"
+                        className="field-input tabular"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="item-end">
+                        Arrives Time
+                      </label>
+                      <input
+                        id="item-end"
+                        type="time"
+                        className="field-input tabular"
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="item-end-date">
+                      Arrives Date
+                      {draftTiming && draftTiming.dayDelta !== 0
+                        ? ` (${formatDayDelta(draftTiming.dayDelta)}d)`
+                        : ''}
+                    </label>
+                    <input
+                      id="item-end-date"
+                      type="date"
+                      className="field-input tabular"
+                      value={endDate}
+                      onChange={(e) => {
+                        setEndDate(e.target.value);
+                        setEndDateManual(true);
+                      }}
+                    />
+                  </div>
+
+                  {draftTiming && (draftTiming.duration || draftTiming.dayDelta !== 0) && (
+                    <div className="flight-timing-preview tabular">
+                      {[
+                        draftTiming.duration ? `Duration ${draftTiming.duration}` : null,
+                        draftTiming.tzNote,
+                        draftTiming.dayDelta !== 0
+                          ? `Arrives ${formatDayHeading(draftTiming.resolvedEndDate).weekdayShort}, ${formatDayHeading(draftTiming.resolvedEndDate).compact}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  )}
+                </>
               ) : isMultiDayTransit ? (
                 <>
                   <div className="form-grid-2">
@@ -1046,15 +1394,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 </div>
               )}
 
-              {/* Contextual primary carrier/flight # for Flight/Train/Bus */}
-              {(category === 'flight' || category === 'train' || category === 'bus') && (
+              {/* Contextual primary carrier/route for Train/Bus (Flight has Airline + Flight # up top) */}
+              {(category === 'train' || category === 'bus') && (
                 <div className="field">
                   <label className="field-label" htmlFor="item-subtitle">
-                    {category === 'flight'
-                      ? 'Airline & Flight #'
-                      : category === 'train'
-                        ? 'Rail Line & Train #'
-                        : 'Bus Carrier & Route'}
+                    {category === 'train'
+                      ? 'Rail Line & Train #'
+                      : 'Bus Carrier & Route'}
                   </label>
                   <input
                     id="item-subtitle"
@@ -1062,11 +1408,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     value={subtitle}
                     onChange={(e) => setSubtitle(e.target.value)}
                     placeholder={
-                      category === 'flight'
-                        ? 'Alaska Airlines · Flight 324'
-                        : category === 'train'
-                          ? 'Shinkansen · Nozomi 27'
-                          : 'FlixBus · Route 402'
+                      category === 'train'
+                        ? 'Shinkansen · Nozomi 27'
+                        : 'FlixBus · Route 402'
                     }
                   />
                 </div>
