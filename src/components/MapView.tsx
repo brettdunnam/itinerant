@@ -580,12 +580,15 @@ export const MapView: React.FC<MapViewProps> = ({
       const rolePrefix = pin.roleTag ? `${pin.roleTag} · ` : '';
 
       const popupEl = document.createElement('div');
-      popupEl.style.minWidth = '190px';
+      popupEl.style.minWidth = '196px';
+      popupEl.style.display = 'flex';
+      popupEl.style.flexDirection = 'column';
+      popupEl.style.gap = '4px';
       popupEl.innerHTML = `
-        <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.65;margin-bottom:3px">${rolePrefix}${timeLabel}</div>
-        <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">${safeTitle}</div>
-        <div style="font-size:12.5px;opacity:.75;margin-bottom:10px;line-height:1.35">${safeAddr}</div>
-        <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:${dark ? '#F3F2EC' : '#111111'};text-decoration:underline;text-underline-offset:3px;text-decoration-color:${dark ? 'rgba(243,242,236,0.35)' : 'rgba(17,17,17,0.3)'}">
+        <div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.65;line-height:1.2">${rolePrefix}${timeLabel}</div>
+        <div style="font-size:16px;font-weight:600;letter-spacing:-.015em;line-height:1.3">${safeTitle}</div>
+        <div style="font-size:13px;opacity:.75;line-height:1.4">${safeAddr}</div>
+        <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:13px;font-weight:400;color:${dark ? '#B2B0A8' : '#525250'};text-decoration:none">
           Open in ${mapsName} ↗
         </a>
       `;
@@ -890,11 +893,12 @@ export const MapView: React.FC<MapViewProps> = ({
                     >
                       {idx + 1}
                     </span>
-                    <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="map-stop-body">
                       <div
                         style={{
                           fontSize: 'var(--type-body)',
                           fontWeight: 600,
+                          lineHeight: 1.3,
                           letterSpacing: '-0.01em',
                           display: 'flex',
                           alignItems: 'center',
@@ -908,8 +912,8 @@ export const MapView: React.FC<MapViewProps> = ({
                         className="tabular"
                         style={{
                           fontSize: 'var(--type-subhead)',
+                          lineHeight: 1.4,
                           color: 'var(--ink-secondary)',
-                          marginTop: 2,
                         }}
                       >
                         {pin.roleTag ? `${pin.roleTag} · ` : ''}
@@ -927,25 +931,22 @@ export const MapView: React.FC<MapViewProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           className="address-link"
-                          style={{ marginTop: 4 }}
                           onClick={(e) => openDirections(pin.point, settings.mapsProvider, e)}
                         >
                           <span className="address-text">{pin.point.address}</span>
                           <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
                         </a>
                       )}
-                      <div style={{ marginTop: 6 }}>
-                        <button
-                          type="button"
-                          className="inline-link"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEditItem(pin.item);
-                          }}
-                        >
-                          View details
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="inline-link"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditItem(pin.item);
+                        }}
+                      >
+                        View details
+                      </button>
                     </div>
                   </div>
                 );

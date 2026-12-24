@@ -227,8 +227,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         </div>
 
         <div className="sheet-body sheet-body-no-footer" {...swipe.bodyTouchProps}>
-          <div className="form-stack" style={{ gap: 22 }}>
-            <div>
+          <div className="form-stack" style={{ gap: 24 }}>
+            <div className="detail-header-stack">
               <h2
                 style={{
                   margin: 0,
@@ -244,25 +244,23 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 <div
                   style={{
                     fontSize: 'var(--type-body)',
+                    lineHeight: 1.4,
                     color: 'var(--ink-secondary)',
-                    marginTop: 5,
                   }}
                 >
                   {item.subtitle}
                 </div>
               )}
               {flightCode && (
-                <div style={{ marginTop: 8 }}>
-                  <a
-                    href={getFlightGoogleStatusUrl(flightCode)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-link"
-                  >
-                    <span>Check {flightCode} status</span>
-                    <ArrowUpRight size={13} />
-                  </a>
-                </div>
+                <a
+                  href={getFlightGoogleStatusUrl(flightCode)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-link"
+                >
+                  <span>Check {flightCode} status</span>
+                  <ArrowUpRight size={13} />
+                </a>
               )}
             </div>
 
@@ -392,7 +390,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
 
             {hasBothTransitEndpoints ? (
-              <div className="form-stack" style={{ gap: 14 }}>
+              <div className="form-stack" style={{ gap: 16 }}>
                 {item.location && (
                   <div className="detail-item">
                     <span className="field-label">Departure</span>
@@ -402,7 +400,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     {item.location.name &&
                       item.location.address !== item.location.name && (
                         <span
-                          style={{ fontSize: 13, color: 'var(--ink-secondary)' }}
+                          style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-secondary)' }}
                         >
                           {item.location.address}
                         </span>
@@ -412,13 +410,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="address-link"
-                      style={{ marginTop: 4 }}
                       onClick={(e) =>
                         openDirections(item.location!, settings.mapsProvider, e)
                       }
                     >
                       <span>Open in {mapsLabel}</span>
-                      <ArrowUpRight size={14} />
+                      <ArrowUpRight size={13} />
                     </a>
                   </div>
                 )}
@@ -432,7 +429,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     {item.arrivalLocation.name &&
                       item.arrivalLocation.address !== item.arrivalLocation.name && (
                         <span
-                          style={{ fontSize: 13, color: 'var(--ink-secondary)' }}
+                          style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-secondary)' }}
                         >
                           {item.arrivalLocation.address}
                         </span>
@@ -445,7 +442,6 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="address-link"
-                      style={{ marginTop: 4 }}
                       onClick={(e) =>
                         openDirections(
                           item.arrivalLocation!,
@@ -455,7 +451,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       }
                     >
                       <span>Open in {mapsLabel}</span>
-                      <ArrowUpRight size={14} />
+                      <ArrowUpRight size={13} />
                     </a>
                   </div>
                 )}
@@ -475,13 +471,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="address-link"
-                    style={{ marginTop: 4 }}
                     onClick={(e) =>
                       openDirections(item.location!, settings.mapsProvider, e)
                     }
                   >
                     <span>Open in {mapsLabel}</span>
-                    <ArrowUpRight size={14} />
+                    <ArrowUpRight size={13} />
                   </a>
                 </div>
               )

@@ -735,21 +735,19 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           )}
 
                           {routePoint && (
-                            <div>
-                              <a
-                                href={getDirectionsUrl(routePoint, settings.mapsProvider)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="address-link"
-                                title="Open in Maps"
-                                onClick={(e) =>
-                                  openDirections(routePoint, settings.mapsProvider, e)
-                                }
-                              >
-                                <span className="address-text">{shortLocationLabel}</span>
-                                <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
-                              </a>
-                            </div>
+                            <a
+                              href={getDirectionsUrl(routePoint, settings.mapsProvider)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="address-link"
+                              title="Open in Maps"
+                              onClick={(e) =>
+                                openDirections(routePoint, settings.mapsProvider, e)
+                              }
+                            >
+                              <span className="address-text">{shortLocationLabel}</span>
+                              <ArrowUpRight size={13} style={{ flexShrink: 0 }} />
+                            </a>
                           )}
                         </div>
                       </SwipeableAgendaRow>

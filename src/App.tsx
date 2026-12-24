@@ -1914,55 +1914,57 @@ export const App: React.FC = () => {
                   </button>
                 </div>
 
-                {activeTrip.destination &&
-                  activeTrip.destination.toLowerCase() !==
-                    activeTrip.title.toLowerCase() && (
-                    <div className="trip-destination">{activeTrip.destination}</div>
-                  )}
+                <div className="trip-meta-stack">
+                  {activeTrip.destination &&
+                    activeTrip.destination.toLowerCase() !==
+                      activeTrip.title.toLowerCase() && (
+                      <div className="trip-destination">{activeTrip.destination}</div>
+                    )}
 
-                <div className="trip-dates-line tabular">
-                  {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
-                </div>
+                  <div className="trip-dates-line tabular">
+                    {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
+                  </div>
 
-                {(() => {
-                  const status = getTripStatus(
-                    activeTrip.startDate,
-                    activeTrip.endDate,
-                    tripDates.length,
-                    todayIso
-                  );
-                  return (
-                    <div className="trip-status-row tabular">
-                      {status.progress !== undefined && (
-                        <span className="trip-progress-track" aria-hidden="true">
-                          <span
-                            className="trip-progress-fill"
-                            style={{ width: `${Math.round(status.progress * 100)}%` }}
-                          />
-                        </span>
-                      )}
-                      <span>{status.label}</span>
-                      {destinationLocalTime && (
-                        <>
-                          <span className="trip-localtime-dot" aria-hidden="true">
-                            ·
+                  {(() => {
+                    const status = getTripStatus(
+                      activeTrip.startDate,
+                      activeTrip.endDate,
+                      tripDates.length,
+                      todayIso
+                    );
+                    return (
+                      <div className="trip-status-row tabular">
+                        {status.progress !== undefined && (
+                          <span className="trip-progress-track" aria-hidden="true">
+                            <span
+                              className="trip-progress-fill"
+                              style={{ width: `${Math.round(status.progress * 100)}%` }}
+                            />
                           </span>
-                          <span
-                            className="trip-localtime-glance tabular"
-                            title={`Current local time in ${destinationLocalTime.placeLabel}`}
-                          >
-                            <Clock size={12} strokeWidth={2} />
-                            <span>
-                              {destinationLocalTime.placeLabel}{' '}
-                              {destinationLocalTime.timeText} (
-                              {destinationLocalTime.diffLabel})
+                        )}
+                        <span>{status.label}</span>
+                        {destinationLocalTime && (
+                          <>
+                            <span className="trip-localtime-dot" aria-hidden="true">
+                              ·
                             </span>
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  );
-                })()}
+                            <span
+                              className="trip-localtime-glance tabular"
+                              title={`Current local time in ${destinationLocalTime.placeLabel}`}
+                            >
+                              <Clock size={12} strokeWidth={2} />
+                              <span>
+                                {destinationLocalTime.placeLabel}{' '}
+                                {destinationLocalTime.timeText} (
+                                {destinationLocalTime.diffLabel})
+                              </span>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
 
                 {activeTrip.notes && (
                   <p className="trip-notes-line">{activeTrip.notes}</p>

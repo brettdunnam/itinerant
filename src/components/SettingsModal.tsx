@@ -269,7 +269,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="sheet-body sheet-body-no-footer" {...swipe.bodyTouchProps}>
-          <div className="form-stack" style={{ gap: 28 }}>
+          <div className="form-stack" style={{ gap: 24 }}>
             {/* 1. Account, Cloud Sync & Email Forwarding */}
             <section className="form-stack" style={{ gap: 12 }}>
               <span className="field-label">Account &amp; Cloud Sync</span>
@@ -513,7 +513,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </section>
 
             {/* 2. Appearance & Preferences */}
-            <section className="form-stack" style={{ gap: 14 }}>
+            <section className="form-stack" style={{ gap: 12 }}>
               <span className="field-label">Appearance &amp; Preferences</span>
 
               <div className="field">
@@ -604,7 +604,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </section>
 
             {/* 3. Share & Backup */}
-            <section className="form-stack" style={{ gap: 10 }}>
+            <section className="form-stack" style={{ gap: 12 }}>
               <span className="field-label">Share &amp; Backup</span>
               {activeTrip && user && (
                 <p
@@ -695,7 +695,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* 4. Install as App (only shown inside browser tabs) */}
             {!isStandalone && (
-              <section className="form-stack" style={{ gap: 8 }}>
+              <section className="form-stack" style={{ gap: 12 }}>
                 <span className="field-label">Install on Home Screen</span>
                 {canPromptInstall ? (
                   <div>

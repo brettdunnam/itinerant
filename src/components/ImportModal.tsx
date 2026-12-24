@@ -385,7 +385,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     <span className="doc-hero-icon">
                       <FileUp size={20} />
                     </span>
-                    <div style={{ textAlign: 'center' }}>
+                    <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ fontSize: 'var(--type-headline)', fontWeight: 600 }}>
                         Upload PDF or Word Doc
                       </div>
@@ -393,7 +393,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         style={{
                           fontSize: 'var(--type-subhead)',
                           color: 'var(--ink-secondary)',
-                          marginTop: 3,
                         }}
                       >
                         Travel itineraries, conference booklets, or tickets
@@ -425,7 +424,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
               {/* Quiet Email Forwarding Strip */}
               <div className="import-email-strip">
-                <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <div
                     style={{
                       display: 'flex',
@@ -445,7 +444,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         fontFamily: 'var(--font-mono)',
                         fontSize: 'var(--type-subhead)',
                         fontWeight: 600,
-                        marginTop: 3,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -458,7 +456,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       style={{
                         fontSize: 'var(--type-subhead)',
                         color: 'var(--ink-muted)',
-                        marginTop: 2,
                       }}
                     >
                       Sign in to forward emails to {getSharedForwardingAddress()}
@@ -527,7 +524,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
           ) : (
             /* STEP 2: Calm, Scannable Day-Grouped Review Checklist */
-            <div className="form-stack" style={{ gap: 18 }}>
+            <div className="form-stack" style={{ gap: 16 }}>
               {/* Target Trip Selection */}
               <div className="import-trip-target">
                 {activeTripTitle && (
