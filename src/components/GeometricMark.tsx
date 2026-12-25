@@ -11,7 +11,10 @@ import {
 } from 'lucide-react';
 import { getTripAccentSpec, type ItemCategory, type TripAccent } from '../types';
 
-export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => {
+export const BrandMark: React.FC<{
+  size?: number;
+  variant?: 'app-icon' | 'glyph';
+}> = ({ size = 28, variant = 'app-icon' }) => {
   const uid = useId();
   const bgId = `${uid}-bg`;
   const glowId = `${uid}-glow`;
@@ -20,6 +23,36 @@ export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => {
   const rimId = `${uid}-rim`;
   const handleCutId = `${uid}-hcut`;
   const bodyCutId = `${uid}-bcut`;
+  const glyphCutId = `${uid}-gcut`;
+
+  if (variant === 'glyph') {
+    const height = size;
+    const width = Math.round((size * 224) / 386);
+    return (
+      <svg
+        width={width}
+        height={height}
+        viewBox="144 58 224 386"
+        fill="none"
+        aria-hidden="true"
+        style={{ display: 'block', flexShrink: 0, color: 'var(--ink-primary)' }}
+      >
+        <defs>
+          <mask id={glyphCutId}>
+            <rect x="144" y="58" width="224" height="386" fill="white" />
+            <path d="M 228 132 V 112 A 28 28 0 0 1 284 112 V 132 Z" fill="black" />
+            <rect x="230" y="184" width="52" height="168" rx="26" fill="black" />
+          </mask>
+        </defs>
+        <g mask={`url(#${glyphCutId})`}>
+          <rect x="200" y="62" width="112" height="92" rx="34" fill="currentColor" />
+          <rect x="148" y="132" width="216" height="272" rx="44" fill="currentColor" />
+          <rect x="178" y="386" width="38" height="54" rx="19" fill="currentColor" />
+          <rect x="296" y="386" width="38" height="54" rx="19" fill="currentColor" />
+        </g>
+      </svg>
+    );
+  }
 
   return (
     <svg

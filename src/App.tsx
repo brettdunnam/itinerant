@@ -1576,7 +1576,7 @@ export const App: React.FC = () => {
           <div className="sidebar-grabber" />
           <div className="sidebar-header">
             <div className="brand-lockup">
-              <BrandMark size={28} />
+              <BrandMark size={26} variant="glyph" />
               <span className="brand-name">Itinerant</span>
             </div>
             <button
