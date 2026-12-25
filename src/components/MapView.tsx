@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, Loader2, Scan, Settings, X } from 'lucide-react';
+import { ArrowUpRight, Compass, Loader2, Minus, Plus, Scan, Settings, X } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
@@ -541,11 +541,6 @@ export const MapView: React.FC<MapViewProps> = ({
     map.addControl(
       new maplibregl.AttributionControl({ compact: false }),
       'bottom-right'
-    );
-
-    map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
-      'bottom-left'
     );
 
     mapRef.current = map;
@@ -1335,20 +1330,48 @@ export const MapView: React.FC<MapViewProps> = ({
             )}
           </div>
 
-          {/* Contextual Liquid Glass Overview button — hidden at rest, appears when zoomed or panned away */}
-          <button
-            type="button"
-            className={`floating-pill-btn map-overview-btn ${
-              showOverview ? 'visible' : ''
-            }`}
-            onClick={handleResetOverview}
-            aria-hidden={!showOverview}
-            tabIndex={showOverview ? 0 : -1}
-            title="Zoom back out to Overview (0)"
-          >
-            <Scan size={14} strokeWidth={2} />
-            <span>Overview</span>
-          </button>
+          {/* Bottom-left Liquid Glass camera stack: +/− zoom pill with contextual circular Overview button below */}
+          <div className="map-camera-controls">
+            <div className="map-zoom-pill" role="group" aria-label="Map zoom">
+              <button
+                type="button"
+                className="map-zoom-btn"
+                onClick={() =>
+                  mapRef.current?.zoomIn({ duration: getMotionDuration(220) })
+                }
+                aria-label="Zoom in"
+                title="Zoom in"
+              >
+                <Plus size={16} strokeWidth={2.1} />
+              </button>
+              <span className="map-zoom-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="map-zoom-btn"
+                onClick={() =>
+                  mapRef.current?.zoomOut({ duration: getMotionDuration(220) })
+                }
+                aria-label="Zoom out"
+                title="Zoom out"
+              >
+                <Minus size={16} strokeWidth={2.1} />
+              </button>
+            </div>
+
+            <div className={`map-overview-slot ${showOverview ? 'visible' : ''}`}>
+              <button
+                type="button"
+                className="glass-icon-btn map-overview-circle"
+                onClick={handleResetOverview}
+                aria-label="Zoom back out to overview"
+                aria-hidden={!showOverview}
+                tabIndex={showOverview ? 0 : -1}
+                title="Overview (0)"
+              >
+                <Scan size={16} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
         </div>
 
         <aside
