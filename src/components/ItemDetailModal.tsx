@@ -551,8 +551,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       />
                       <button
                         type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: '5px 10px' }}
+                        className="btn btn-secondary btn-sm"
                         disabled={uploading}
                         onClick={() => fileInputRef.current?.click()}
                       >

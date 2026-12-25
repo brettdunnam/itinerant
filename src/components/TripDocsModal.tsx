@@ -138,69 +138,94 @@ export const TripDocsModal: React.FC<TripDocsModalProps> = ({
         </div>
 
         <div className="sheet-body sheet-body-no-footer" {...swipe.bodyTouchProps}>
-          <div className="form-stack" style={{ gap: 16 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 'var(--type-subhead)',
-                  color: 'var(--ink-secondary)',
-                  lineHeight: 1.45,
-                  flex: 1,
-                  minWidth: 180,
-                }}
-              >
-                Rail passes, travel insurance, visas, or IDs for{' '}
-                <strong>{trip.title}</strong> — stored offline and kept private from shared links.
-              </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,image/*"
+            multiple
+            style={{ display: 'none' }}
+            onChange={handleAttachFiles}
+          />
 
-              {!readOnly && (
-                <>
+          {docs.length === 0 ? (
+            <div className="doc-dropzone">
+              <div className="doc-hero-inner">
+                <div className="doc-hero-icon">
+                  <Paperclip size={20} strokeWidth={2} />
+                </div>
+                <div
+                  style={{
+                    fontSize: 'var(--type-headline)',
+                    fontWeight: 600,
+                    color: 'var(--ink-primary)',
+                  }}
+                >
+                  Add passes for {trip.title}
+                </div>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 'var(--type-subhead)',
+                    color: 'var(--ink-secondary)',
+                    textAlign: 'center',
+                    maxWidth: '38ch',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  Keep rail passes, travel insurance, visas, or IDs ready offline—always
+                  private from shared links.
+                </p>
+                {!readOnly && (
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '7px 13px', fontSize: 'var(--type-subhead)' }}
+                    className="btn btn-primary"
+                    style={{ marginTop: 6 }}
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Paperclip size={15} strokeWidth={2} />
+                    <span>{uploading ? 'Saving…' : 'Choose PDF or Image'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="form-stack" style={{ gap: 16 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 'var(--type-subhead)',
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.45,
+                    flex: 1,
+                    minWidth: 180,
+                  }}
+                >
+                  Stored offline on this device and kept private from shared links.
+                </p>
+
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <Paperclip size={13} strokeWidth={1.75} />
                     <span>{uploading ? 'Saving…' : 'Add Pass / PDF'}</span>
                   </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="application/pdf,image/*"
-                    multiple
-                    style={{ display: 'none' }}
-                    onChange={handleAttachFiles}
-                  />
-                </>
-              )}
-            </div>
-
-            {docs.length === 0 ? (
-              <div
-                style={{
-                  padding: '20px 16px',
-                  borderRadius: 16,
-                  background: 'var(--bg-subtle)',
-                  color: 'var(--ink-secondary)',
-                  fontSize: 'var(--type-subhead)',
-                  textAlign: 'center',
-                }}
-              >
-                No trip-wide passes yet. Attach a Swiss Half Fare Card, Eurail Pass,
-                visa, or insurance PDF for instant offline access.
+                )}
               </div>
-            ) : (
+
               <div className="attachment-list">
                 {docs.map((doc, idx) => {
                   const isImage = doc.mimeType.startsWith('image/');
@@ -242,8 +267,8 @@ export const TripDocsModal: React.FC<TripDocsModalProps> = ({
                   );
                 })}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 

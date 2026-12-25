@@ -144,16 +144,14 @@ export const TripModal: React.FC<TripModalProps> = ({
             <div className="sheet-confirm-actions">
               <button
                 type="button"
-                className="btn btn-secondary"
-                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                className="btn btn-secondary btn-sm"
                 onClick={() => setConfirmDiscard(false)}
               >
                 Keep Editing
               </button>
               <button
                 type="button"
-                className="btn btn-danger-solid"
-                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                className="btn btn-danger-solid btn-sm"
                 onClick={onClose}
               >
                 Discard
@@ -327,16 +325,14 @@ export const TripModal: React.FC<TripModalProps> = ({
               <div className="sheet-confirm-actions">
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  style={{ padding: '7px 14px' }}
+                  className="btn btn-secondary btn-sm"
                   onClick={() => setConfirmDelete(false)}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  className="btn btn-danger-solid"
-                  style={{ padding: '7px 14px' }}
+                  className="btn btn-danger-solid btn-sm"
                   onClick={() => onDelete(initialTrip.id)}
                 >
                   Delete Trip

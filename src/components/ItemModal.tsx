@@ -641,16 +641,14 @@ export const ItemModal: React.FC<ItemModalProps> = ({
             <div className="sheet-confirm-actions">
               <button
                 type="button"
-                className="btn btn-secondary"
-                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                className="btn btn-secondary btn-sm"
                 onClick={() => setConfirmDiscard(false)}
               >
                 Keep Editing
               </button>
               <button
                 type="button"
-                className="btn btn-danger-solid"
-                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                className="btn btn-danger-solid btn-sm"
                 onClick={onClose}
               >
                 Discard
@@ -1365,8 +1363,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     >
                       <button
                         type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: '6px 11px' }}
+                        className="btn btn-secondary btn-sm"
                         onClick={handleGeocode}
                         disabled={locating}
                       >

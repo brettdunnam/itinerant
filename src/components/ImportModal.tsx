@@ -374,16 +374,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <div className="sheet-confirm-actions">
               <button
                 type="button"
-                className="btn btn-secondary"
-                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                className="btn btn-secondary btn-sm"
                 onClick={() => setConfirmDiscard(false)}
               >
                 Keep Reviewing
               </button>
               <button
                 type="button"
-                className="btn btn-danger-solid"
-                style={{ padding: '6px 12px', fontSize: 'var(--type-subhead)' }}
+                className="btn btn-danger-solid btn-sm"
                 onClick={onClose}
               >
                 Discard
@@ -520,18 +518,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 {forwardingAddress ? (
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '6px 12px' }}
+                    className="btn btn-secondary btn-sm"
                     onClick={() => onCopyAddress(forwardingAddress)}
                   >
-                    <Copy size={13} />
+                    <Copy size={13} strokeWidth={1.75} />
                     Copy
                   </button>
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '6px 12px' }}
+                    className="btn btn-secondary btn-sm"
                     onClick={() => {
                       onClose();
                       onOpenAccount();

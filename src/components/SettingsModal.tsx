@@ -317,21 +317,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button
                         type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: '7px 12px' }}
+                        className="btn btn-secondary btn-sm"
                         onClick={onSyncNow}
                         disabled={syncing || !isOnline}
                       >
-                        <RefreshCw size={13} className={syncing ? 'spin' : ''} />
+                        <RefreshCw size={13} strokeWidth={1.75} className={syncing ? 'spin' : ''} />
                         {syncing ? 'Syncing…' : 'Sync'}
                       </button>
                       <button
                         type="button"
-                        className="btn btn-danger"
-                        style={{ padding: '7px 12px' }}
+                        className="btn btn-danger btn-sm"
                         onClick={handleSignOut}
                       >
-                        <LogOut size={13} />
+                        <LogOut size={13} strokeWidth={1.75} />
                         Sign Out
                       </button>
                     </div>
@@ -376,8 +374,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                       <button
                         type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: '6px 11px', flexShrink: 0 }}
+                        className="btn btn-secondary btn-sm"
+                        style={{ flexShrink: 0 }}
                         onClick={() =>
                           handleCopy(personalAddress, 'Forwarding address')
                         }

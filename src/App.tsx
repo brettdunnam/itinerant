@@ -1794,6 +1794,26 @@ export const App: React.FC = () => {
             )}
 
             <div className="topbar-glass-group">
+              {activeTrip &&
+                (!isReadOnlyShare ||
+                  (activeTrip.documents && activeTrip.documents.length > 0)) && (
+                  <button
+                    type="button"
+                    className="topbar-glass-btn"
+                    onClick={() => setTripDocsOpen(true)}
+                    aria-label="Trip passes and documents"
+                    title={
+                      activeTrip.documents && activeTrip.documents.length > 0
+                        ? `Passes & Docs (${activeTrip.documents.length})`
+                        : 'Passes & Docs'
+                    }
+                  >
+                    <Paperclip size={16} strokeWidth={2} />
+                    {activeTrip.documents && activeTrip.documents.length > 0 && (
+                      <span className="toolbar-icon-dot" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
               {activeTrip && (
                 <button
                   type="button"
@@ -2159,8 +2179,27 @@ export const App: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Mobile-only Search (on 6+ stop trips) + dedicated Settings & Account button */}
+                  {/* Mobile-only uniform top-right utility row: Passes + Search (6+ stops) + Settings */}
                   <div className="mobile-hero-actions">
+                    {(!isReadOnlyShare ||
+                      (activeTrip.documents &&
+                        activeTrip.documents.length > 0)) && (
+                      <button
+                        type="button"
+                        className="mobile-settings-btn"
+                        aria-label="Trip passes and documents"
+                        onClick={() => setTripDocsOpen(true)}
+                      >
+                        <Paperclip size={16} strokeWidth={2} />
+                        {activeTrip.documents &&
+                          activeTrip.documents.length > 0 && (
+                            <span
+                              className="toolbar-icon-dot"
+                              aria-hidden="true"
+                            />
+                          )}
+                      </button>
+                    )}
                     {activeTrip.items.length >= 6 && (
                       <button
                         type="button"
@@ -2242,26 +2281,6 @@ export const App: React.FC = () => {
 
                 {activeTrip.notes && (
                   <p className="trip-notes-line">{activeTrip.notes}</p>
-                )}
-
-                {(!isReadOnlyShare ||
-                  (activeTrip.documents && activeTrip.documents.length > 0)) && (
-                  <div className="trip-passes-row">
-                    <button
-                      type="button"
-                      className="trip-passes-btn"
-                      onClick={() => setTripDocsOpen(true)}
-                    >
-                      <Paperclip size={13} strokeWidth={1.75} />
-                      <span>
-                        {activeTrip.documents && activeTrip.documents.length > 0
-                          ? activeTrip.documents.length === 1
-                            ? `1 Pass · ${activeTrip.documents[0].name.replace(/\.[^.]+$/, '')}`
-                            : `${activeTrip.documents.length} Passes & Docs`
-                          : 'Passes & Docs'}
-                      </span>
-                    </button>
-                  </div>
                 )}
               </header>
 

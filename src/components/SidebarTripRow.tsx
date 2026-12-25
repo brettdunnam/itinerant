@@ -221,16 +221,14 @@ export const SidebarTripRow: React.FC<SidebarTripRowProps> = ({
                 <div className="trip-menu-confirm-actions">
                   <button
                     type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '5px 10px', fontSize: 'var(--type-caption)' }}
+                    className="btn btn-secondary btn-sm"
                     onClick={() => setConfirmDelete(false)}
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
-                    className="btn btn-danger-solid"
-                    style={{ padding: '5px 10px', fontSize: 'var(--type-caption)' }}
+                    className="btn btn-danger-solid btn-sm"
                     onClick={() => {
                       onSetMenuOpen(null);
                       onDelete(trip.id);

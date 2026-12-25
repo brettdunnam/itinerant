@@ -467,7 +467,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               {upNextInfo.item.confirmationCode && onCopyCode && (
                 <button
                   type="button"
-                  className="up-next-chip tabular"
+                  className="inline-link tabular"
                   onClick={() => onCopyCode(upNextInfo.item.confirmationCode!)}
                 >
                   <Copy size={13} strokeWidth={1.75} />
@@ -478,7 +478,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                 upNextInfo.item.attachments.length > 0 && (
                   <button
                     type="button"
-                    className="up-next-chip"
+                    className="inline-link"
                     onClick={() =>
                       onQuickPreviewAttachment
                         ? onQuickPreviewAttachment(upNextInfo.item)
@@ -498,7 +498,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                   href={getDirectionsUrl(upNextInfo.routePoint, settings.mapsProvider)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="up-next-chip"
+                  className="inline-link"
                   onClick={(e) =>
                     openDirections(upNextInfo.routePoint!, settings.mapsProvider, e)
                   }
