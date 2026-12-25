@@ -1,5 +1,5 @@
 import type { ItineraryItem, Trip } from '../types';
-import { addDays, formatTimezoneAwareDuration } from './dates';
+import { addDays, formatTimezoneAwareDuration, hasStartTime } from './dates';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
 
 function escapeIcsText(value: string): string {
@@ -107,13 +107,21 @@ function buildVEventLines(item: ItineraryItem, tripTitle?: string): string[] {
   if (item.notes) descParts.push(item.notes);
 
   const locationStr = item.location?.address || item.location?.name || '';
+  const isAllDay = !hasStartTime(item.startTime);
 
   const lines = [
     'BEGIN:VEVENT',
     `UID:${item.id}@itinerant.brettdunnam.app`,
     `DTSTAMP:${stamp}`,
-    `DTSTART:${formatLocalDateTime(item.date, item.startTime || '09:00')}`,
-    `DTEND:${formatLocalDateTime(endIsoDate, endHhmm || item.startTime || '10:00')}`,
+    ...(isAllDay
+      ? [
+          `DTSTART;VALUE=DATE:${item.date.replace(/-/g, '')}`,
+          `DTEND;VALUE=DATE:${addDays(endIsoDate, 1).replace(/-/g, '')}`,
+        ]
+      : [
+          `DTSTART:${formatLocalDateTime(item.date, item.startTime)}`,
+          `DTEND:${formatLocalDateTime(endIsoDate, endHhmm || item.startTime)}`,
+        ]),
     `SUMMARY:${escapeIcsText(item.title)}`,
   ];
 

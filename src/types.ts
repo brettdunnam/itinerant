@@ -42,8 +42,9 @@ export interface ItineraryItem {
   id: string;
   date: string; // YYYY-MM-DD (departure / start date)
   endDate?: string; // YYYY-MM-DD (optional, for overnight / +1 day flights & transit)
-  startTime: string; // HH:mm (24h)
+  startTime: string; // HH:mm (24h) or '' for Anytime (untimed)
   endTime?: string; // HH:mm (24h)
+  sortOrder?: number; // Explicit per-day display order set via drag-and-drop
   category: ItemCategory;
   title: string;
   subtitle?: string;

@@ -367,11 +367,17 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   <div className="detail-item">
                     <span className="field-label">Time</span>
                     <span className="detail-value tabular">
-                      {formatTime(item.startTime, settings.timeFormat)}
-                      {item.endTime
-                        ? ` – ${formatTime(item.endTime, settings.timeFormat)}`
-                        : ''}
-                      {timing.duration ? ` · ${timing.duration}` : ''}
+                      {item.startTime ? (
+                        <>
+                          {formatTime(item.startTime, settings.timeFormat)}
+                          {item.endTime
+                            ? ` – ${formatTime(item.endTime, settings.timeFormat)}`
+                            : ''}
+                          {timing.duration ? ` · ${timing.duration}` : ''}
+                        </>
+                      ) : (
+                        'Anytime'
+                      )}
                     </span>
                     {timing.tzNote && (
                       <span style={{ fontSize: 'var(--type-subhead)', color: 'var(--ink-muted)' }}>

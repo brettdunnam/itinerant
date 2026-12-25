@@ -6,6 +6,8 @@ import {
   formatTime,
   formatTimezoneAwareDuration,
   getDaySpan,
+  hasStartTime,
+  sortDayItems,
   timeToMinutes,
 } from '../lib/dates';
 import { resolveItemTransitTimezones } from '../data/transitHubs';
@@ -146,9 +148,10 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
   onEditItem,
   onAddAtHour,
 }) => {
-  const { dayBlocks, stayingBanners } = useMemo(() => {
+  const { dayBlocks, stayingBanners, anytimeItems } = useMemo(() => {
     const out: HourlyBlockInput[] = [];
     const banners: Array<{ item: ItineraryItem; nightNum: number; totalNights: number }> = [];
+    const untimed: ItineraryItem[] = [];
 
     for (const item of items) {
       const isMultiDayTransit =
@@ -169,6 +172,17 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
       );
 
       if (item.date === date) {
+        if (!hasStartTime(item.startTime)) {
+          untimed.push(item);
+          if (isMultiDayStay && item.endDate) {
+            banners.push({
+              item,
+              nightNum: 1,
+              totalNights: getDaySpan(item.date, item.endDate),
+            });
+          }
+          continue;
+        }
         const startMin = timeToMinutes(item.startTime);
         let endMin = 0;
         if (isMultiDayStay) {
@@ -261,6 +275,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
     return {
       dayBlocks: out.sort((a, b) => a.startMin - b.startMin),
       stayingBanners: banners,
+      anytimeItems: sortDayItems(untimed),
     };
   }, [items, date]);
 
@@ -347,7 +362,7 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
         )}
       </div>
 
-      {stayingBanners.length > 0 && (
+      {(stayingBanners.length > 0 || anytimeItems.length > 0) && (
         <div className="agenda-stay-banners" style={{ marginBottom: 18 }}>
           {stayingBanners.map(({ item, nightNum, totalNights }) => (
             <button
@@ -365,6 +380,19 @@ export const HourlyView: React.FC<HourlyViewProps> = ({
                   ? '1 night'
                   : `Night ${nightNum} of ${totalNights}`}
               </span>
+              <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
+            </button>
+          ))}
+          {anytimeItems.map((item) => (
+            <button
+              key={`${item.id}:hourly-anytime:${date}`}
+              type="button"
+              className="agenda-stay-banner"
+              onClick={() => onEditItem(item)}
+            >
+              <CategoryGlyph category={item.category} size={16} />
+              <span className="agenda-stay-banner-title">{item.title}</span>
+              <span className="agenda-stay-banner-meta">Anytime</span>
               <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
             </button>
           ))}

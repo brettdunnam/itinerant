@@ -187,7 +187,12 @@ export function getTripStatus(
   return { label: daysLabel };
 }
 
+export function hasStartTime(hhmm?: string): boolean {
+  return Boolean(hhmm && /^\d{1,2}:\d{2}/.test(hhmm.trim()));
+}
+
 export function timeToMinutes(hhmm: string): number {
+  if (!hasStartTime(hhmm)) return 24 * 60 + 60;
   const [hStr, mStr] = hhmm.split(':');
   const h = Math.max(0, Math.min(23, parseInt(hStr || '0', 10) || 0));
   const m = Math.max(0, Math.min(59, parseInt(mStr || '0', 10) || 0));
@@ -473,11 +478,50 @@ export function formatDestinationLocalTime(
   }
 }
 
+export function sortDayItems(dayItems: ItineraryItem[]): ItineraryItem[] {
+  const ordered = dayItems
+    .filter((i) => typeof i.sortOrder === 'number')
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const unordered = dayItems
+    .filter((i) => typeof i.sortOrder !== 'number')
+    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+  if (ordered.length === 0) return unordered;
+
+  const result = [...ordered];
+  for (const item of unordered) {
+    if (hasStartTime(item.startTime)) {
+      const targetMin = timeToMinutes(item.startTime);
+      const insertAt = result.findIndex(
+        (existing) =>
+          hasStartTime(existing.startTime) &&
+          timeToMinutes(existing.startTime) > targetMin
+      );
+      if (insertAt === -1) {
+        result.push(item);
+      } else {
+        result.splice(insertAt, 0, item);
+      }
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
 export function sortItemsByTime(items: ItineraryItem[]): ItineraryItem[] {
-  return [...items].sort((a, b) => {
-    if (a.date !== b.date) return a.date.localeCompare(b.date);
-    return timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
-  });
+  const byDate = new Map<string, ItineraryItem[]>();
+  for (const item of items) {
+    const list = byDate.get(item.date);
+    if (list) list.push(item);
+    else byDate.set(item.date, [item]);
+  }
+  const dates = Array.from(byDate.keys()).sort();
+  const out: ItineraryItem[] = [];
+  for (const d of dates) {
+    out.push(...sortDayItems(byDate.get(d)!));
+  }
+  return out;
 }
 
 export function createId(prefix = 'id'): string {

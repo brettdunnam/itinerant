@@ -635,12 +635,13 @@ export const MapView: React.FC<MapViewProps> = ({
       const safeTitle = escapeHtml(pin.label);
       const shortAddr = escapeHtml(pin.point.address || '');
       const dateCompact = formatDayHeading(pin.displayDate || pin.item.date).compact;
-      const timeLabel = formatTime(
-        pin.roleTag === 'Arrival' && pin.item.endTime
-          ? pin.item.endTime
-          : pin.item.startTime,
-        settings.timeFormat
-      );
+      const timeLabel =
+        formatTime(
+          pin.roleTag === 'Arrival' && pin.item.endTime
+            ? pin.item.endTime
+            : pin.item.startTime,
+          settings.timeFormat
+        ) || 'Anytime';
       const metaLine = [pin.roleTag, dateCompact, timeLabel]
         .filter(Boolean)
         .join(' · ');
@@ -1483,7 +1484,7 @@ export const MapView: React.FC<MapViewProps> = ({
                             ? pin.item.endTime
                             : pin.item.startTime,
                           settings.timeFormat
-                        )}
+                        ) || 'Anytime'}
                       </div>
                       {pin.point.address && (
                         <a

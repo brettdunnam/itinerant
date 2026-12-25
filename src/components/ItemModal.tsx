@@ -71,7 +71,7 @@ const CATEGORIES: ItemCategory[] = [
 export const ItemModal: React.FC<ItemModalProps> = ({
   initialItem,
   defaultDate,
-  defaultStartTime = '10:00',
+  defaultStartTime = '',
   tripDestination,
   settings,
   onSave,
@@ -119,7 +119,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     initialItem?.endDate || initialItem?.date || defaultDate
   );
   const [endDateManual, setEndDateManual] = useState(Boolean(initialItem?.endDate));
-  const [startTime, setStartTime] = useState(initialItem?.startTime || defaultStartTime);
+  const [startTime, setStartTime] = useState(
+    initialItem ? initialItem.startTime || '' : defaultStartTime
+  );
   const [endTime, setEndTime] = useState(initialItem?.endTime || '');
   const [address, setAddress] = useState(initialItem?.location?.address || '');
   const [lat, setLat] = useState<number | undefined>(initialItem?.location?.lat);
@@ -167,7 +169,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       destinationCity.trim() !== (initialItem.arrivalLocation?.name || initDest).trim() ||
       date !== initialItem.date ||
       endDate !== (initialItem.endDate || initialItem.date) ||
-      startTime !== (initialItem.startTime || defaultStartTime) ||
+      startTime !== (initialItem.startTime || '') ||
       endTime !== (initialItem.endTime || '') ||
       address.trim() !== (initialItem.location?.address || '').trim() ||
       confirmationCode.trim() !== (initialItem.confirmationCode || '').trim() ||
@@ -201,6 +203,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       if (!endDate || endDate <= date) {
         setEndDate(addDays(date, 1));
       }
+    } else if (!initialItem && nextCat === 'activity' && !defaultStartTime && startTime === '15:00') {
+      setStartTime('');
+      setEndTime('');
     }
   };
 
@@ -536,13 +541,18 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         ? buildIataFlightCode(airlineName, flightNum, airlineCode) || undefined
         : undefined;
 
+    const timeOrDateChanged =
+      Boolean(initialItem) &&
+      (date !== initialItem!.date || startTime !== (initialItem!.startTime || ''));
+
     const item: ItineraryItem = {
       id: initialItem?.id || createId('item'),
       date,
       endDate:
         supportsEndDate && endDate && endDate !== date ? endDate : undefined,
-      startTime: startTime || (isStay ? '15:00' : '09:00'),
+      startTime: startTime || (isStay ? '15:00' : ''),
       endTime: endTime || undefined,
+      sortOrder: timeOrDateChanged ? undefined : initialItem?.sortOrder,
       category,
       title: derivedTitle,
       subtitle:
@@ -1268,16 +1278,37 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   <div className="form-grid-2">
                     <div className="field">
-                      <label className="field-label" htmlFor="item-start">
-                        Start
-                      </label>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <label className="field-label" htmlFor="item-start">
+                          Start (optional)
+                        </label>
+                        {startTime && (
+                          <button
+                            type="button"
+                            className="inline-link"
+                            style={{ fontSize: 'var(--type-caption)' }}
+                            onClick={() => {
+                              setStartTime('');
+                              setEndTime('');
+                            }}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
                       <input
                         id="item-start"
                         type="time"
                         className="field-input tabular"
                         value={startTime}
                         onChange={(e) => setStartTime(e.target.value)}
-                        required
                       />
                     </div>
                     <div className="field">

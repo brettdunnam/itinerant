@@ -10,6 +10,7 @@ import {
   Copy,
   CopyPlus,
   Footprints,
+  GripVertical,
   MoreHorizontal,
   Navigation,
   Paperclip,
@@ -31,6 +32,8 @@ import {
   formatTime,
   formatTimezoneAwareDuration,
   getDaySpan,
+  hasStartTime,
+  sortDayItems,
   timeToMinutes,
   type TimezoneTimingResult,
 } from '../lib/dates';
@@ -59,6 +62,7 @@ interface AgendaViewProps {
   onEditItem?: (item: ItineraryItem) => void;
   onDuplicateItem?: (item: ItineraryItem) => void;
   onMoveItemToDay?: (itemId: string, targetDate: string) => void;
+  onReorderItem?: (itemId: string, targetDate: string, targetIndex: number) => void;
   onDeleteItem?: (itemId: string) => void;
   onCopyCode?: (code: string) => void;
   onToast?: (msg: string) => void;
@@ -77,6 +81,10 @@ interface SwipeableAgendaRowProps {
   routePoint?: LocationPoint;
   mapsProvider: AppSettings['mapsProvider'];
   canEdit: boolean;
+  canDrag?: boolean;
+  dragItemId?: string;
+  isDragActive?: boolean;
+  onLongPressDragStart?: (clientY: number, rowEl: HTMLElement) => void;
   onSetOpenKey: (key: string | null) => void;
   onOpenDetail: () => void;
   onEdit?: () => void;
@@ -91,6 +99,10 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
   routePoint,
   mapsProvider,
   canEdit,
+  canDrag = false,
+  dragItemId,
+  isDragActive = false,
+  onLongPressDragStart,
   onSetOpenKey,
   onOpenDetail,
   onEdit,
@@ -99,6 +111,8 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
 }) => {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const articleRef = useRef<HTMLElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
 
   const touchStartRef = useRef<{
     x: number;
@@ -108,27 +122,66 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
     moved: boolean;
   } | null>(null);
 
-  // Close smoothly if another row became open
-  const effectiveOffset = dragging ? offset : isOpen ? offset : 0;
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearLongPress(), []);
+
+  // Close smoothly if another row became open or a drag session started
+  const effectiveOffset = isDragActive ? 0 : dragging ? offset : isOpen ? offset : 0;
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    if (isDragActive || e.touches.length !== 1) return;
     const t = e.touches[0];
+    const startX = t.clientX;
+    const startY = t.clientY;
     touchStartRef.current = {
-      x: t.clientX,
-      y: t.clientY,
+      x: startX,
+      y: startY,
       baseOffset: effectiveOffset,
       axis: 'none',
       moved: false,
     };
+
+    clearLongPress();
+    if (canDrag && onLongPressDragStart && Math.abs(effectiveOffset) < 4) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        if (!touchStartRef.current || touchStartRef.current.moved) return;
+        touchStartRef.current = null;
+        setDragging(false);
+        setOffset(0);
+        onSetOpenKey(null);
+        try {
+          navigator.vibrate?.(12);
+        } catch {
+          // Ignore unsupported haptics
+        }
+        if (articleRef.current) {
+          onLongPressDragStart(startY, articleRef.current);
+        }
+      }, 340);
+    }
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
+    if (isDragActive) {
+      clearLongPress();
+      return;
+    }
     const start = touchStartRef.current;
     if (!start || e.touches.length !== 1) return;
     const t = e.touches[0];
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
+
+    if (Math.hypot(dx, dy) > 8) {
+      clearLongPress();
+    }
 
     if (start.axis === 'none') {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
@@ -164,6 +217,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
   };
 
   const handleTouchEnd = () => {
+    clearLongPress();
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start || start.axis !== 'h') return;
@@ -195,6 +249,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
   };
 
   const handleRowClick = () => {
+    if (isDragActive) return;
     if (Math.abs(effectiveOffset) > 4) {
       setOffset(0);
       onSetOpenKey(null);
@@ -204,7 +259,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
   };
 
   return (
-    <div className="agenda-swipe-wrap">
+    <div className="agenda-swipe-wrap" data-drag-item-id={dragItemId || undefined}>
       {routePoint && effectiveOffset > 2 && (
         <div
           className="agenda-swipe-tray agenda-swipe-tray-left"
@@ -265,6 +320,7 @@ const SwipeableAgendaRow: React.FC<SwipeableAgendaRowProps> = ({
       )}
 
       <article
+        ref={articleRef}
         className={className}
         style={{
           transform: effectiveOffset ? `translate3d(${effectiveOffset}px, 0, 0)` : undefined,
@@ -306,6 +362,22 @@ interface ActiveStayBanner {
   totalNights: number;
 }
 
+interface ActiveDragState {
+  item: ItineraryItem;
+  sourceDate: string;
+  pointerY: number;
+  offsetY: number;
+  rowLeft: number;
+  rowWidth: number;
+  rowHeight: number;
+  targetDate: string;
+  targetIndex: number;
+  indicatorTop: number | null;
+  indicatorLeft: number;
+  indicatorWidth: number;
+  targetIsEmptyDay: boolean;
+}
+
 export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   tripDates,
   selectedDay,
@@ -320,6 +392,7 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   onEditItem,
   onDuplicateItem,
   onMoveItemToDay,
+  onReorderItem,
   onDeleteItem,
   onCopyCode,
   onToast,
@@ -329,6 +402,247 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   const [openSwipeKey, setOpenSwipeKey] = useState<string | null>(null);
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
+  const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
+  const agendaRootRef = useRef<HTMLDivElement | null>(null);
+  const activeDragRef = useRef<ActiveDragState | null>(null);
+  activeDragRef.current = activeDrag;
+  const justDraggedAtRef = useRef<number>(0);
+  const onReorderItemRef = useRef(onReorderItem);
+  onReorderItemRef.current = onReorderItem;
+
+  const computeDropTarget = (
+    clientY: number,
+    draggedId: string,
+    fallbackDate: string,
+    fallbackLeft: number,
+    fallbackWidth: number
+  ): {
+    targetDate: string;
+    targetIndex: number;
+    indicatorTop: number | null;
+    indicatorLeft: number;
+    indicatorWidth: number;
+    targetIsEmptyDay: boolean;
+  } => {
+    const root = agendaRootRef.current;
+    if (!root) {
+      return {
+        targetDate: fallbackDate,
+        targetIndex: 0,
+        indicatorTop: null,
+        indicatorLeft: fallbackLeft,
+        indicatorWidth: fallbackWidth,
+        targetIsEmptyDay: false,
+      };
+    }
+
+    const dayEls = Array.from(
+      root.querySelectorAll<HTMLElement>('section[data-agenda-day]')
+    );
+    if (dayEls.length === 0) {
+      return {
+        targetDate: fallbackDate,
+        targetIndex: 0,
+        indicatorTop: null,
+        indicatorLeft: fallbackLeft,
+        indicatorWidth: fallbackWidth,
+        targetIsEmptyDay: false,
+      };
+    }
+
+    // Find day section containing clientY, or nearest vertically if between sections
+    let chosenDay = dayEls[0];
+    let bestDist = Infinity;
+    for (const el of dayEls) {
+      const r = el.getBoundingClientRect();
+      if (clientY >= r.top && clientY <= r.bottom) {
+        chosenDay = el;
+        bestDist = 0;
+        break;
+      }
+      const dist = clientY < r.top ? r.top - clientY : clientY - r.bottom;
+      if (dist < bestDist) {
+        bestDist = dist;
+        chosenDay = el;
+      }
+    }
+
+    const targetDate = chosenDay.dataset.agendaDay || fallbackDate;
+    const rowEls = Array.from(
+      chosenDay.querySelectorAll<HTMLElement>('[data-drag-item-id]')
+    ).filter((el) => el.dataset.dragItemId !== draggedId);
+
+    if (rowEls.length === 0) {
+      return {
+        targetDate,
+        targetIndex: 0,
+        indicatorTop: null,
+        indicatorLeft: fallbackLeft,
+        indicatorWidth: fallbackWidth,
+        targetIsEmptyDay: true,
+      };
+    }
+
+    let targetIndex = rowEls.length;
+    let indicatorTop = rowEls[rowEls.length - 1].getBoundingClientRect().bottom;
+    const firstRect = rowEls[0].getBoundingClientRect();
+
+    for (let i = 0; i < rowEls.length; i++) {
+      const r = rowEls[i].getBoundingClientRect();
+      const midY = r.top + r.height / 2;
+      if (clientY < midY) {
+        targetIndex = i;
+        indicatorTop = r.top;
+        break;
+      }
+    }
+
+    return {
+      targetDate,
+      targetIndex,
+      indicatorTop,
+      indicatorLeft: firstRect.left,
+      indicatorWidth: firstRect.width,
+      targetIsEmptyDay: false,
+    };
+  };
+
+  const startDragSession = (
+    item: ItineraryItem,
+    sourceDate: string,
+    rowEl: HTMLElement,
+    clientY: number
+  ) => {
+    if (readOnly || !onReorderItemRef.current) return;
+    setOpenMenuKey(null);
+    setOpenSwipeKey(null);
+    const rect = rowEl.getBoundingClientRect();
+    const target = computeDropTarget(
+      clientY,
+      item.id,
+      sourceDate,
+      rect.left,
+      rect.width
+    );
+    const nextState: ActiveDragState = {
+      item,
+      sourceDate,
+      pointerY: clientY,
+      offsetY: Math.max(8, Math.min(rect.height - 8, clientY - rect.top)),
+      rowLeft: rect.left,
+      rowWidth: rect.width,
+      rowHeight: rect.height,
+      ...target,
+    };
+    activeDragRef.current = nextState;
+    setActiveDrag(nextState);
+  };
+
+  const isDraggingAny = activeDrag !== null;
+
+  useEffect(() => {
+    if (!isDraggingAny) return;
+    document.body.classList.add('is-dragging-agenda');
+
+    let scrollRaf: number | null = null;
+    const scrollContainer =
+      (agendaRootRef.current?.closest('.workspace-scroll') as HTMLElement | null) ||
+      null;
+
+    const updatePointer = (clientY: number) => {
+      const curr = activeDragRef.current;
+      if (!curr) return;
+      const target = computeDropTarget(
+        clientY,
+        curr.item.id,
+        curr.sourceDate,
+        curr.rowLeft,
+        curr.rowWidth
+      );
+      const next: ActiveDragState = {
+        ...curr,
+        pointerY: clientY,
+        ...target,
+      };
+      activeDragRef.current = next;
+      setActiveDrag(next);
+    };
+
+    const tickEdgeScroll = () => {
+      const curr = activeDragRef.current;
+      if (!curr || !scrollContainer) {
+        scrollRaf = null;
+        return;
+      }
+      const box = scrollContainer.getBoundingClientRect();
+      const edge = 84;
+      let delta = 0;
+      if (curr.pointerY < box.top + edge) {
+        const ratio = Math.min(1, (box.top + edge - curr.pointerY) / edge);
+        delta = -Math.round(5 + ratio * 12);
+      } else if (curr.pointerY > box.bottom - edge) {
+        const ratio = Math.min(1, (curr.pointerY - (box.bottom - edge)) / edge);
+        delta = Math.round(5 + ratio * 12);
+      }
+      if (delta !== 0) {
+        scrollContainer.scrollTop += delta;
+        updatePointer(curr.pointerY);
+      }
+      scrollRaf = window.requestAnimationFrame(tickEdgeScroll);
+    };
+    scrollRaf = window.requestAnimationFrame(tickEdgeScroll);
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      updatePointer(e.clientY);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 0) return;
+      e.preventDefault();
+      updatePointer(e.touches[0].clientY);
+    };
+    const finish = (commit: boolean) => {
+      const curr = activeDragRef.current;
+      activeDragRef.current = null;
+      setActiveDrag(null);
+      justDraggedAtRef.current = Date.now();
+      if (commit && curr && onReorderItemRef.current) {
+        onReorderItemRef.current(curr.item.id, curr.targetDate, curr.targetIndex);
+      }
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      finish(true);
+    };
+    const onTouchEnd = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        finish(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onCancel);
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.classList.remove('is-dragging-agenda');
+      if (scrollRaf !== null) window.cancelAnimationFrame(scrollRaf);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onCancel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isDraggingAny]);
 
   useEffect(() => {
     if (!openMenuKey) {
@@ -429,7 +743,7 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   })();
 
   return (
-    <div>
+    <div ref={agendaRootRef}>
       {upNextInfo && (
         <div
           className="up-next-card"
@@ -520,7 +834,8 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
         const heading = formatDayHeading(date);
         const isToday = date === todayIso;
 
-        const dayEntries: AgendaDayEntry[] = [];
+        const primaryItemsForDay: ItineraryItem[] = [];
+        const syntheticEntries: AgendaDayEntry[] = [];
         const stayingBanners: ActiveStayBanner[] = [];
 
         for (const item of items) {
@@ -531,20 +846,14 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
             item.category === 'car' && Boolean(item.endDate && item.endDate > item.date);
 
           if (item.date === date) {
-            dayEntries.push({
-              key: item.id,
-              kind: 'primary',
-              sortMinutes: timeToMinutes(item.startTime),
-              item,
-              timing,
-            });
+            primaryItemsForDay.push(item);
             if (isMultiDayStay && item.endDate) {
               const totalNights = getDaySpan(item.date, item.endDate);
               stayingBanners.push({ item, nightNum: 1, totalNights });
             }
           } else if (isMultiDayStay && item.endDate) {
             if (date === item.endDate) {
-              dayEntries.push({
+              syntheticEntries.push({
                 key: `${item.id}:checkout`,
                 kind: 'checkout',
                 sortMinutes: timeToMinutes(item.endTime || '11:00'),
@@ -557,7 +866,7 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
               stayingBanners.push({ item, nightNum, totalNights });
             }
           } else if (isMultiDayRental && item.endDate === date) {
-            dayEntries.push({
+            syntheticEntries.push({
               key: `${item.id}:dropoff`,
               kind: 'dropoff',
               sortMinutes: timeToMinutes(item.endTime || item.startTime || '10:00'),
@@ -572,7 +881,7 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
             timing.resolvedEndDate === date &&
             timing.dayDelta !== 0
           ) {
-            dayEntries.push({
+            syntheticEntries.push({
               key: `${item.id}:arrival`,
               kind: 'arrival',
               sortMinutes: timeToMinutes(item.endTime),
@@ -581,7 +890,33 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
             });
           }
         }
-        dayEntries.sort((a, b) => a.sortMinutes - b.sortMinutes);
+
+        const orderedPrimary = sortDayItems(primaryItemsForDay);
+        const dayEntries: AgendaDayEntry[] = orderedPrimary.map((item) => ({
+          key: item.id,
+          kind: 'primary',
+          sortMinutes: timeToMinutes(item.startTime),
+          item,
+          timing: timingById.get(item.id)!,
+        }));
+
+        // Interleave synthetic check-out / drop-off / overnight arrival entries at their clock time
+        syntheticEntries.sort((a, b) => a.sortMinutes - b.sortMinutes);
+        for (const syn of syntheticEntries) {
+          const insertIdx = dayEntries.findIndex(
+            (e) =>
+              (e.kind !== 'primary' || hasStartTime(e.item.startTime)) &&
+              e.sortMinutes > syn.sortMinutes
+          );
+          if (insertIdx === -1) dayEntries.push(syn);
+          else dayEntries.splice(insertIdx, 0, syn);
+        }
+
+        const isDropTargetEmptyDay = Boolean(
+          activeDrag &&
+            activeDrag.targetDate === date &&
+            activeDrag.targetIsEmptyDay
+        );
 
         return (
           <section
@@ -589,7 +924,9 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
             id={`day-${date}`}
             data-agenda-day={date}
             data-day-num={dayIndex}
-            className={`agenda-day-block ${isToday ? 'is-today' : ''}`}
+            className={`agenda-day-block ${isToday ? 'is-today' : ''} ${
+              isDropTargetEmptyDay ? 'is-drop-day' : ''
+            }`.trim()}
           >
             <div className="agenda-day-header">
               {canIsolate ? (
@@ -938,14 +1275,47 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
                             : item.subtitle;
 
                   const menuOpen = openMenuKey === entry.key;
+                  const canDragRow =
+                    !readOnly && kind === 'primary' && Boolean(onReorderItem);
+                  const isBeingDragged = Boolean(
+                    activeDrag &&
+                      kind === 'primary' &&
+                      activeDrag.item.id === item.id
+                  );
 
                   return (
                     <div
                       key={entry.key}
-                      className={`agenda-step ${menuOpen ? 'menu-open' : ''}`.trim()}
+                      className={`agenda-step ${menuOpen ? 'menu-open' : ''} ${
+                        isBeingDragged ? 'is-dragging-source' : ''
+                      }`.trim()}
                     >
                       {hasNext && (
                         <span className="agenda-step-spine" aria-hidden="true" />
+                      )}
+                      {canDragRow && (
+                        <button
+                          type="button"
+                          className="agenda-drag-handle"
+                          aria-label={`Reorder ${item.title}`}
+                          title="Drag to reorder or move to another day"
+                          onPointerDown={(e) => {
+                            if (e.button !== 0 || e.pointerType === 'touch') return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const stepEl = (e.currentTarget as HTMLElement).closest(
+                              '.agenda-step'
+                            );
+                            const rowEl = stepEl?.querySelector<HTMLElement>(
+                              '.agenda-row'
+                            );
+                            if (rowEl) {
+                              startDragSession(item, date, rowEl, e.clientY);
+                            }
+                          }}
+                        >
+                          <GripVertical size={15} strokeWidth={2} />
+                        </button>
                       )}
                       <div
                         className="agenda-row-menu-wrap"
@@ -1107,8 +1477,20 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
                         routePoint={routePoint}
                         mapsProvider={settings.mapsProvider}
                         canEdit={!readOnly && Boolean(onEditItem || onDeleteItem)}
+                        canDrag={canDragRow}
+                        dragItemId={kind === 'primary' ? item.id : undefined}
+                        isDragActive={isDraggingAny}
+                        onLongPressDragStart={
+                          canDragRow
+                            ? (clientY, rowEl) =>
+                                startDragSession(item, date, rowEl, clientY)
+                            : undefined
+                        }
                         onSetOpenKey={setOpenSwipeKey}
-                        onOpenDetail={() => onSelectItem(item)}
+                        onOpenDetail={() => {
+                          if (Date.now() - justDraggedAtRef.current < 260) return;
+                          onSelectItem(item);
+                        }}
                         onEdit={onEditItem ? () => onEditItem(item) : undefined}
                         onDelete={onDeleteItem ? () => onDeleteItem(item.id) : undefined}
                       >
@@ -1140,18 +1522,22 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
                           ) : isMultiDayStayPrimary ? (
                             <>
                               <div className="agenda-start-time">
-                                {formatTime(item.startTime, settings.timeFormat)}
+                                {hasStartTime(item.startTime)
+                                  ? formatTime(item.startTime, settings.timeFormat)
+                                  : 'Anytime'}
                               </div>
                               <div className="agenda-end-time">Check-in</div>
                             </>
                           ) : isMultiDayRentalPrimary ? (
                             <>
                               <div className="agenda-start-time">
-                                {formatTime(item.startTime, settings.timeFormat)}
+                                {hasStartTime(item.startTime)
+                                  ? formatTime(item.startTime, settings.timeFormat)
+                                  : 'Anytime'}
                               </div>
                               <div className="agenda-end-time">Pick-up</div>
                             </>
-                          ) : (
+                          ) : hasStartTime(item.startTime) ? (
                             <>
                               <div className="agenda-start-time">
                                 {formatTime(item.startTime, settings.timeFormat)}
@@ -1165,6 +1551,8 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
                                 </div>
                               )}
                             </>
+                          ) : (
+                            <div className="agenda-anytime-label">Anytime</div>
                           )}
                         </div>
 
@@ -1299,6 +1687,50 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
           </section>
         );
       })}
+
+      {/* Live Drop Indicator Line */}
+      {activeDrag && activeDrag.indicatorTop !== null && (
+        <div
+          className="agenda-drop-indicator"
+          style={{
+            top: activeDrag.indicatorTop,
+            left: activeDrag.indicatorLeft,
+            width: activeDrag.indicatorWidth,
+          }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Elevated Floating Drag Ghost */}
+      {activeDrag && (() => {
+        const targetDayNum = tripDates.indexOf(activeDrag.targetDate) + 1;
+        const targetHead = formatDayHeading(activeDrag.targetDate);
+        const movingAcrossDays = activeDrag.targetDate !== activeDrag.sourceDate;
+        return (
+          <div
+            className="agenda-drag-ghost"
+            style={{
+              left: activeDrag.rowLeft,
+              width: activeDrag.rowWidth,
+              top: activeDrag.pointerY - activeDrag.offsetY,
+            }}
+            aria-hidden="true"
+          >
+            <div className="agenda-drag-ghost-time tabular">
+              {hasStartTime(activeDrag.item.startTime)
+                ? formatTime(activeDrag.item.startTime, settings.timeFormat)
+                : 'Anytime'}
+            </div>
+            <CategoryGlyph category={activeDrag.item.category} size={16} />
+            <div className="agenda-drag-ghost-title">{activeDrag.item.title}</div>
+            {movingAcrossDays && targetDayNum > 0 && (
+              <span className="agenda-drag-day-badge tabular">
+                → Day {targetDayNum} · {targetHead.compact}
+              </span>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 });

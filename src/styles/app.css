@@ -1970,6 +1970,165 @@ a {
   z-index: 40;
 }
 
+.agenda-step.is-dragging-source {
+  opacity: 0.24;
+  transition: opacity 140ms ease;
+}
+
+/* Desktop hover-only left drag grip handle (hidden at rest, omitted on mobile/touch where long-press drags) */
+.agenda-drag-handle {
+  position: absolute;
+  top: 13px;
+  left: -34px;
+  width: 24px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  background: transparent;
+  cursor: grab;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.agenda-step:hover .agenda-drag-handle,
+.agenda-drag-handle:focus-visible {
+  opacity: 0.72;
+  pointer-events: auto;
+}
+
+.agenda-drag-handle:hover {
+  opacity: 1;
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.agenda-drag-handle:active {
+  cursor: grabbing;
+}
+
+@media (hover: none), (max-width: 899px) {
+  .agenda-drag-handle {
+    display: none;
+  }
+}
+
+.agenda-anytime-label {
+  font-size: var(--type-subhead);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  padding-top: 2px;
+}
+
+body.is-dragging-agenda {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grabbing !important;
+}
+
+body.is-dragging-agenda * {
+  cursor: grabbing !important;
+}
+
+.agenda-day-block.is-drop-day .empty-day-prompt {
+  border: 1.5px dashed var(--ink-primary);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--bg-subtle);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.agenda-drop-indicator {
+  position: fixed;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--ink-primary);
+  pointer-events: none;
+  z-index: 1400;
+  transform: translateY(-1.25px);
+}
+
+.agenda-drop-indicator::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-primary);
+  transform: translateY(-50%);
+}
+
+.agenda-drag-ghost {
+  position: fixed;
+  z-index: 1500;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--glass-popover-bg);
+  backdrop-filter: var(--glass-popover-backdrop);
+  -webkit-backdrop-filter: var(--glass-popover-backdrop);
+  color: var(--ink-primary);
+  box-shadow:
+    var(--glass-shadow),
+    0 14px 36px rgba(0, 0, 0, 0.22);
+  transform: scale(1.015);
+  box-sizing: border-box;
+}
+
+.agenda-drag-ghost-time {
+  font-size: var(--type-subhead);
+  font-weight: 600;
+  color: var(--ink-secondary);
+  min-width: 68px;
+  flex-shrink: 0;
+}
+
+.agenda-drag-ghost-title {
+  font-size: var(--type-headline);
+  font-weight: 600;
+  color: var(--ink-primary);
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agenda-drag-day-badge {
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--ink-inverse);
+  background: var(--ink-primary);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.main-area.trip-theme-full .agenda-drag-ghost {
+  background: rgba(18, 18, 17, 0.82);
+  color: #ffffff;
+  --ink-primary: #ffffff;
+  --ink-secondary: rgba(255, 255, 255, 0.78);
+  --ink-inverse: #141413;
+}
+
+.main-area.trip-theme-full .agenda-drop-indicator,
+.main-area.trip-theme-full .agenda-drop-indicator::before {
+  background: #ffffff;
+}
+
 /* Desktop hover-only "…" quick action menu on agenda rows (hidden at rest, omitted on mobile/touch) */
 .agenda-row-menu-wrap {
   position: absolute;

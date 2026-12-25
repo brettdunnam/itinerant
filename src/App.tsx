@@ -60,6 +60,7 @@ import {
   getDaySpan,
   getTripDates,
   getTripStatus,
+  sortDayItems,
   toIsoDate,
 } from './lib/dates';
 import { downloadTripIcs } from './lib/calendar';
@@ -1004,11 +1005,90 @@ export const App: React.FC = () => {
           ...i,
           date: targetDate,
           endDate: span > 0 ? addDays(targetDate, span) : undefined,
+          sortOrder: undefined,
         };
       }),
     }));
     const dayHead = formatDayHeading(targetDate).compact;
     showToast(movedTitle ? `Moved “${movedTitle}” to ${dayHead}` : `Moved to ${dayHead}`);
+  };
+
+  const handleReorderItem = (
+    itemId: string,
+    targetDate: string,
+    targetIndex: number
+  ) => {
+    if (!activeTrip || isReadOnlyShare) return;
+    const sourceItem = activeTrip.items.find((i) => i.id === itemId);
+    if (!sourceItem) return;
+
+    const oldDate = sourceItem.date;
+    const movingAcrossDays = oldDate !== targetDate;
+
+    updateActiveTrip((trip) => {
+      const targetDayOthers = sortDayItems(
+        trip.items.filter((i) => i.date === targetDate && i.id !== itemId)
+      );
+      const span =
+        sourceItem.endDate && sourceItem.endDate > sourceItem.date
+          ? getDaySpan(sourceItem.date, sourceItem.endDate)
+          : 0;
+      const movedItem: ItineraryItem = movingAcrossDays
+        ? {
+            ...sourceItem,
+            date: targetDate,
+            endDate: span > 0 ? addDays(targetDate, span) : undefined,
+          }
+        : { ...sourceItem };
+
+      const clampedIdx = Math.max(0, Math.min(targetDayOthers.length, targetIndex));
+      const newTargetList = [...targetDayOthers];
+      newTargetList.splice(clampedIdx, 0, movedItem);
+
+      const targetOrderMap = new Map<string, ItineraryItem>();
+      newTargetList.forEach((it, idx) => {
+        targetOrderMap.set(it.id, { ...it, sortOrder: idx });
+      });
+
+      const oldDayOrderMap = new Map<string, number>();
+      if (movingAcrossDays) {
+        const remainingOld = sortDayItems(
+          trip.items.filter((i) => i.date === oldDate && i.id !== itemId)
+        );
+        const hadManualOld = remainingOld.some((i) => typeof i.sortOrder === 'number');
+        if (hadManualOld) {
+          remainingOld.forEach((it, idx) => oldDayOrderMap.set(it.id, idx));
+        }
+      }
+
+      const nextItems = trip.items.map((it) => {
+        const updatedTarget = targetOrderMap.get(it.id);
+        if (updatedTarget) return updatedTarget;
+        if (oldDayOrderMap.has(it.id)) {
+          return { ...it, sortOrder: oldDayOrderMap.get(it.id) };
+        }
+        return it;
+      });
+
+      const nextStart = targetDate < trip.startDate ? targetDate : trip.startDate;
+      const latestItemDate =
+        movedItem.endDate && movedItem.endDate > targetDate
+          ? movedItem.endDate
+          : targetDate;
+      const nextEnd = latestItemDate > trip.endDate ? latestItemDate : trip.endDate;
+
+      return {
+        ...trip,
+        startDate: nextStart,
+        endDate: nextEnd,
+        items: nextItems,
+      };
+    });
+
+    if (movingAcrossDays) {
+      const dayHead = formatDayHeading(targetDate).compact;
+      showToast(`Moved “${sourceItem.title}” to ${dayHead}`);
+    }
   };
 
   const handleUpdateTripDocuments = (
@@ -1505,7 +1585,7 @@ export const App: React.FC = () => {
         setSearchOpen(true);
       } else if (key === 'n' && !isReadOnlyShare) {
         e.preventDefault();
-        setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
+        setCreatingItemDefaults({ date: defaultAddDate });
       } else if (key === '1') {
         e.preventDefault();
         setViewMode('agenda');
@@ -2228,7 +2308,7 @@ export const App: React.FC = () => {
                       type="button"
                       className="btn btn-secondary"
                       onClick={() =>
-                        setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+                        setCreatingItemDefaults({ date: defaultAddDate })
                       }
                     >
                       Add Flight or Reservation
@@ -2471,6 +2551,9 @@ export const App: React.FC = () => {
                   onMoveItemToDay={
                     isReadOnlyShare ? undefined : handleMoveItemToDay
                   }
+                  onReorderItem={
+                    isReadOnlyShare ? undefined : handleReorderItem
+                  }
                   onDeleteItem={isReadOnlyShare ? undefined : handleDeleteItem}
                   onCopyCode={handleCopyCode}
                   onToast={showToast}
@@ -2480,9 +2563,7 @@ export const App: React.FC = () => {
                       setQuickPreviewAttachments(item.attachments);
                     }
                   }}
-                  onAddForDay={(date) =>
-                    setCreatingItemDefaults({ date, startTime: '10:00' })
-                  }
+                  onAddForDay={(date) => setCreatingItemDefaults({ date })}
                 />
               ) : (
                 <Suspense fallback={null}>
@@ -2524,7 +2605,7 @@ export const App: React.FC = () => {
             aria-label="Add to itinerary"
             title="Add to itinerary"
             onClick={() =>
-              setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
+              setCreatingItemDefaults({ date: defaultAddDate })
             }
           >
             <Plus size={20} strokeWidth={2.5} />
@@ -2612,7 +2693,7 @@ export const App: React.FC = () => {
               aria-label="Add to itinerary"
               onClick={() => {
                 setMobileDrawerOpen(false);
-                setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
+                setCreatingItemDefaults({ date: defaultAddDate });
               }}
             >
               <Plus size={20} strokeWidth={2.5} />
@@ -2691,7 +2772,7 @@ export const App: React.FC = () => {
         <ItemModal
           initialItem={editingItem || undefined}
           defaultDate={creatingItemDefaults?.date || defaultAddDate}
-          defaultStartTime={creatingItemDefaults?.startTime || '10:00'}
+          defaultStartTime={creatingItemDefaults?.startTime ?? ''}
           tripDestination={activeTrip?.destination}
           settings={settings}
           onSave={handleSaveItem}
