@@ -6,7 +6,7 @@ import {
   type Trip,
   type TripAccent,
 } from '../types';
-import { addDays, createId, toIsoDate } from '../lib/dates';
+import { addDays, createId, parseLocalDate, toIsoDate } from '../lib/dates';
 import { useSheetSwipeDismiss } from '../hooks/useSheetSwipeDismiss';
 
 interface TripModalProps {
@@ -31,9 +31,22 @@ export const TripModal: React.FC<TripModalProps> = ({
   const [endDate, setEndDate] = useState(initialTrip?.endDate || addDays(today, 3));
   const [accent, setAccent] = useState<TripAccent>(initialTrip?.accent || 'vermilion');
   const [notes, setNotes] = useState(initialTrip?.notes || '');
+  const [shiftItems, setShiftItems] = useState(true);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const startDayDelta =
+    initialTrip && startDate && initialTrip.startDate
+      ? Math.round(
+          (parseLocalDate(startDate).getTime() -
+            parseLocalDate(initialTrip.startDate).getTime()) /
+            (24 * 60 * 60 * 1000)
+        )
+      : 0;
+  const canShiftItems = Boolean(
+    initialTrip && initialTrip.items.length > 0 && startDayDelta !== 0
+  );
 
   const isDesktopPointer =
     typeof window !== 'undefined' &&
@@ -79,6 +92,17 @@ export const TripModal: React.FC<TripModalProps> = ({
     setFormError(null);
 
     const safeEnd = endDate >= startDate ? endDate : startDate;
+    const nextItems =
+      canShiftItems && shiftItems && initialTrip
+        ? initialTrip.items.map((item) => ({
+            ...item,
+            date: addDays(item.date, startDayDelta),
+            endDate: item.endDate
+              ? addDays(item.endDate, startDayDelta)
+              : undefined,
+          }))
+        : initialTrip?.items || [];
+
     const trip: Trip = {
       id: initialTrip?.id || createId('trip'),
       title: title.trim(),
@@ -87,7 +111,8 @@ export const TripModal: React.FC<TripModalProps> = ({
       endDate: safeEnd,
       accent,
       notes: notes.trim() || undefined,
-      items: initialTrip?.items || [],
+      documents: initialTrip?.documents,
+      items: nextItems,
       updatedAt: new Date().toISOString(),
     };
     onSave(trip);
@@ -184,8 +209,18 @@ export const TripModal: React.FC<TripModalProps> = ({
                     className="field-input tabular"
                     value={startDate}
                     onChange={(e) => {
-                      setStartDate(e.target.value);
-                      if (e.target.value > endDate) setEndDate(e.target.value);
+                      const nextStart = e.target.value;
+                      setStartDate(nextStart);
+                      if (initialTrip && nextStart && initialTrip.startDate && shiftItems) {
+                        const delta = Math.round(
+                          (parseLocalDate(nextStart).getTime() -
+                            parseLocalDate(initialTrip.startDate).getTime()) /
+                            (24 * 60 * 60 * 1000)
+                        );
+                        setEndDate(addDays(initialTrip.endDate, delta));
+                      } else if (nextStart > endDate) {
+                        setEndDate(nextStart);
+                      }
                     }}
                     required
                   />
@@ -205,6 +240,24 @@ export const TripModal: React.FC<TripModalProps> = ({
                   />
                 </div>
               </div>
+
+              {canShiftItems && initialTrip && (
+                <label className="trip-shift-toggle">
+                  <input
+                    type="checkbox"
+                    checked={shiftItems}
+                    onChange={(e) => setShiftItems(e.target.checked)}
+                  />
+                  <span>
+                    Shift all {initialTrip.items.length}{' '}
+                    {initialTrip.items.length === 1 ? 'stop' : 'stops'} by{' '}
+                    <strong>
+                      {startDayDelta > 0 ? `+${startDayDelta}` : startDayDelta}{' '}
+                      {Math.abs(startDayDelta) === 1 ? 'day' : 'days'}
+                    </strong>
+                  </span>
+                </label>
+              )}
 
               <div className="field">
                 <div

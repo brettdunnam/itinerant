@@ -1,5 +1,11 @@
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
-import { TRIP_ACCENTS, type ItineraryItem, type Trip, type TripAccent } from '../types';
+import {
+  TRIP_ACCENTS,
+  type ItemAttachment,
+  type ItineraryItem,
+  type Trip,
+  type TripAccent,
+} from '../types';
 import {
   clearPendingDelete,
   clearPendingUpsert,
@@ -40,6 +46,7 @@ interface CloudTripRow {
   end_date: string;
   accent: string;
   notes: string | null;
+  documents?: ItemAttachment[] | null;
   items: ItineraryItem[] | null;
   updated_at: string;
 }
@@ -66,6 +73,10 @@ function rowToTrip(row: CloudTripRow): Trip {
     endDate: row.end_date,
     accent,
     notes: row.notes || undefined,
+    documents:
+      Array.isArray(row.documents) && row.documents.length > 0
+        ? row.documents
+        : undefined,
     items: Array.isArray(row.items) ? row.items : [],
     updatedAt: row.updated_at || new Date().toISOString(),
   };
@@ -81,6 +92,7 @@ function tripToRow(userId: string, trip: Trip): CloudTripRow {
     end_date: trip.endDate,
     accent: trip.accent,
     notes: trip.notes || null,
+    documents: trip.documents || [],
     items: trip.items || [],
     updated_at: trip.updatedAt || new Date().toISOString(),
   };
@@ -382,6 +394,7 @@ interface SharedTripRpcRow {
   end_date: string;
   accent: string;
   notes: string | null;
+  documents?: ItemAttachment[] | null;
   items: ItineraryItem[] | null;
   updated_at: string;
 }

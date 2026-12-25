@@ -67,6 +67,7 @@ export interface Trip {
   endDate: string; // YYYY-MM-DD
   accent: TripAccent;
   notes?: string;
+  documents?: ItemAttachment[];
   items: ItineraryItem[];
   updatedAt: string;
 }

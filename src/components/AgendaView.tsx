@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRightLeft,
   ArrowUpRight,
   Bus,
   CalendarPlus,
   Car,
+  ChevronLeft,
   ChevronRight,
+  Copy,
   CopyPlus,
   Footprints,
   MoreHorizontal,
@@ -46,6 +49,7 @@ interface AgendaViewProps {
   tripDates: string[];
   selectedDay: string | 'all';
   todayIso: string;
+  nowTick?: Date;
   items: ItineraryItem[];
   settings: AppSettings;
   readOnly?: boolean;
@@ -54,7 +58,9 @@ interface AgendaViewProps {
   onSelectItem: (item: ItineraryItem) => void;
   onEditItem?: (item: ItineraryItem) => void;
   onDuplicateItem?: (item: ItineraryItem) => void;
+  onMoveItemToDay?: (itemId: string, targetDate: string) => void;
   onDeleteItem?: (itemId: string) => void;
+  onCopyCode?: (code: string) => void;
   onToast?: (msg: string) => void;
   onQuickPreviewAttachment?: (item: ItineraryItem) => void;
   onAddForDay: (date: string) => void;
@@ -304,6 +310,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   tripDates,
   selectedDay,
   todayIso,
+  nowTick,
   items,
   settings,
   readOnly = false,
@@ -312,21 +319,30 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   onSelectItem,
   onEditItem,
   onDuplicateItem,
+  onMoveItemToDay,
   onDeleteItem,
+  onCopyCode,
   onToast,
   onQuickPreviewAttachment,
   onAddForDay,
 }) => {
   const [openSwipeKey, setOpenSwipeKey] = useState<string | null>(null);
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!openMenuKey) return;
-    const close = () => setOpenMenuKey(null);
+    if (!openMenuKey) {
+      setMoveMenuOpen(false);
+      return;
+    }
+    const close = () => {
+      setOpenMenuKey(null);
+      setMoveMenuOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopImmediatePropagation();
-        setOpenMenuKey(null);
+        close();
       }
     };
     window.addEventListener('click', close);
@@ -360,8 +376,142 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
     );
   }
 
+  // Flighty-inspired "Up Next" glance card — ONLY shown on an Active trip when something is coming up today
+  const upNextInfo = (() => {
+    if (!tripDates.includes(todayIso)) return null;
+    if (selectedDay !== 'all' && selectedDay !== todayIso) return null;
+
+    const now = nowTick || new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    const todaysStops = items
+      .filter((i) => i.date === todayIso && Boolean(i.startTime))
+      .map((item) => {
+        const startM = timeToMinutes(item.startTime);
+        const timing = timingById.get(item.id);
+        const endM =
+          item.endTime && (!timing || timing.dayDelta === 0)
+            ? timeToMinutes(item.endTime)
+            : startM + 60;
+        return { item, startM, endM };
+      })
+      .sort((a, b) => a.startM - b.startM);
+
+    const activeOrNext = todaysStops.find(
+      (s) => s.startM > nowMins || (s.startM <= nowMins && s.endM > nowMins)
+    );
+    if (!activeOrNext) return null;
+
+    const { item, startM } = activeOrNext;
+    const diff = startM - nowMins;
+    let statusText = 'Now';
+    if (diff > 0) {
+      const hrs = Math.floor(diff / 60);
+      const mins = diff % 60;
+      const dur =
+        hrs === 0 ? `${mins} min` : mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+      statusText = `Up next · in ${dur}`;
+    }
+
+    const detailLine = [item.gateOrPlatform, item.subtitle]
+      .filter(Boolean)
+      .join(' · ');
+    const routePoint = item.location?.address
+      ? item.location
+      : item.arrivalLocation?.address
+        ? item.arrivalLocation
+        : undefined;
+
+    return { item, statusText, detailLine, routePoint };
+  })();
+
   return (
     <div>
+      {upNextInfo && (
+        <div
+          className="up-next-card"
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelectItem(upNextInfo.item)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectItem(upNextInfo.item);
+            }
+          }}
+        >
+          <div className="up-next-top tabular">
+            <span className="up-next-kicker">{upNextInfo.statusText}</span>
+            <span className="up-next-time">
+              {formatTime(upNextInfo.item.startTime, settings.timeFormat)}
+            </span>
+          </div>
+
+          <div className="up-next-main">
+            <CategoryGlyph category={upNextInfo.item.category} size={16} />
+            <div className="up-next-text">
+              <div className="up-next-title">{upNextInfo.item.title}</div>
+              {upNextInfo.detailLine && (
+                <div className="up-next-sub">{upNextInfo.detailLine}</div>
+              )}
+            </div>
+          </div>
+
+          {(upNextInfo.item.confirmationCode ||
+            (upNextInfo.item.attachments && upNextInfo.item.attachments.length > 0) ||
+            upNextInfo.routePoint) && (
+            <div
+              className="up-next-actions"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {upNextInfo.item.confirmationCode && onCopyCode && (
+                <button
+                  type="button"
+                  className="up-next-chip tabular"
+                  onClick={() => onCopyCode(upNextInfo.item.confirmationCode!)}
+                >
+                  <Copy size={13} strokeWidth={1.75} />
+                  <span>{upNextInfo.item.confirmationCode}</span>
+                </button>
+              )}
+              {upNextInfo.item.attachments &&
+                upNextInfo.item.attachments.length > 0 && (
+                  <button
+                    type="button"
+                    className="up-next-chip"
+                    onClick={() =>
+                      onQuickPreviewAttachment
+                        ? onQuickPreviewAttachment(upNextInfo.item)
+                        : onSelectItem(upNextInfo.item)
+                    }
+                  >
+                    <Paperclip size={13} strokeWidth={1.75} />
+                    <span>
+                      {upNextInfo.item.attachments.length === 1
+                        ? 'Ticket'
+                        : `${upNextInfo.item.attachments.length} docs`}
+                    </span>
+                  </button>
+                )}
+              {upNextInfo.routePoint && (
+                <a
+                  href={getDirectionsUrl(upNextInfo.routePoint, settings.mapsProvider)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="up-next-chip"
+                  onClick={(e) =>
+                    openDirections(upNextInfo.routePoint!, settings.mapsProvider, e)
+                  }
+                >
+                  <span>Directions</span>
+                  <ArrowUpRight size={13} strokeWidth={1.75} />
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {visibleDates.map((date) => {
         const dayIndex = tripDates.indexOf(date) + 1;
         const heading = formatDayHeading(date);
@@ -815,76 +965,131 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         </button>
                         {menuOpen && (
                           <div className="row-action-menu" role="menu">
-                            {!readOnly && onEditItem && (
-                              <button
-                                type="button"
-                                className="row-action-item"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuKey(null);
-                                  onEditItem(item);
-                                }}
-                              >
-                                <Pencil size={15} strokeWidth={2} />
-                                <span>Edit</span>
-                              </button>
-                            )}
-                            {!readOnly && onDuplicateItem && (
-                              <button
-                                type="button"
-                                className="row-action-item"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuKey(null);
-                                  onDuplicateItem(item);
-                                }}
-                              >
-                                <CopyPlus size={15} strokeWidth={2} />
-                                <span>Duplicate</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="row-action-item"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuKey(null);
-                                downloadItemIcs(item, tripTitle);
-                                onToast?.('Calendar event downloaded (.ics)');
-                              }}
-                            >
-                              <CalendarPlus size={15} strokeWidth={2} />
-                              <span>Add to Calendar</span>
-                            </button>
-                            {routePoint && (
-                              <button
-                                type="button"
-                                className="row-action-item"
-                                role="menuitem"
-                                onClick={(e) => {
-                                  setOpenMenuKey(null);
-                                  openDirections(routePoint, settings.mapsProvider, e);
-                                }}
-                              >
-                                <Navigation size={15} strokeWidth={2} />
-                                <span>Open in Maps</span>
-                              </button>
-                            )}
-                            {!readOnly && onDeleteItem && (
-                              <>
-                                <div className="row-action-divider" />
+                            {moveMenuOpen && onMoveItemToDay ? (
+                              <div className="move-day-submenu">
                                 <button
                                   type="button"
-                                  className="row-action-item danger"
+                                  className="row-action-item move-day-back"
+                                  onClick={() => setMoveMenuOpen(false)}
+                                >
+                                  <ChevronLeft size={14} strokeWidth={2} />
+                                  <span>Move to Day</span>
+                                </button>
+                                <div className="row-action-divider" />
+                                <div className="move-day-list">
+                                  {tripDates.map((d, dIdx) => {
+                                    const isCurrent = d === item.date;
+                                    const dHead = formatDayHeading(d);
+                                    return (
+                                      <button
+                                        key={d}
+                                        type="button"
+                                        className={`row-action-item tabular ${
+                                          isCurrent ? 'current' : ''
+                                        }`}
+                                        disabled={isCurrent}
+                                        onClick={() => {
+                                          setOpenMenuKey(null);
+                                          setMoveMenuOpen(false);
+                                          onMoveItemToDay(item.id, d);
+                                        }}
+                                      >
+                                        <span>
+                                          Day {dIdx + 1} · {dHead.compact}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                {!readOnly && onEditItem && (
+                                  <button
+                                    type="button"
+                                    className="row-action-item"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuKey(null);
+                                      onEditItem(item);
+                                    }}
+                                  >
+                                    <Pencil size={15} strokeWidth={2} />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
+                                {!readOnly && onDuplicateItem && (
+                                  <button
+                                    type="button"
+                                    className="row-action-item"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuKey(null);
+                                      onDuplicateItem(item);
+                                    }}
+                                  >
+                                    <CopyPlus size={15} strokeWidth={2} />
+                                    <span>Duplicate</span>
+                                  </button>
+                                )}
+                                {!readOnly &&
+                                  onMoveItemToDay &&
+                                  tripDates.length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="row-action-item"
+                                      role="menuitem"
+                                      onClick={() => setMoveMenuOpen(true)}
+                                    >
+                                      <ArrowRightLeft size={15} strokeWidth={2} />
+                                      <span style={{ flex: 1 }}>Move to Day</span>
+                                      <ChevronRight size={13} strokeWidth={1.75} style={{ opacity: 0.6 }} />
+                                    </button>
+                                  )}
+                                <button
+                                  type="button"
+                                  className="row-action-item"
                                   role="menuitem"
                                   onClick={() => {
                                     setOpenMenuKey(null);
-                                    onDeleteItem(item.id);
+                                    downloadItemIcs(item, tripTitle);
+                                    onToast?.('Calendar event downloaded (.ics)');
                                   }}
                                 >
-                                  <Trash2 size={15} strokeWidth={2} />
-                                  <span>Delete</span>
+                                  <CalendarPlus size={15} strokeWidth={2} />
+                                  <span>Add to Calendar</span>
                                 </button>
+                                {routePoint && (
+                                  <button
+                                    type="button"
+                                    className="row-action-item"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      setOpenMenuKey(null);
+                                      openDirections(routePoint, settings.mapsProvider, e);
+                                    }}
+                                  >
+                                    <Navigation size={15} strokeWidth={2} />
+                                    <span>Open in Maps</span>
+                                  </button>
+                                )}
+                                {!readOnly && onDeleteItem && (
+                                  <>
+                                    <div className="row-action-divider" />
+                                    <button
+                                      type="button"
+                                      className="row-action-item danger"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onDeleteItem(item.id);
+                                      }}
+                                    >
+                                      <Trash2 size={15} strokeWidth={2} />
+                                      <span>Delete</span>
+                                    </button>
+                                  </>
+                                )}
                               </>
                             )}
                           </div>

@@ -194,7 +194,12 @@ export function parseTripsJson(raw: string): Trip[] | null {
 }
 
 export function createShareLink(trip: Trip): string {
-  const compact = compressToEncodedURIComponent(JSON.stringify(trip));
+  const sanitized: Trip = {
+    ...trip,
+    documents: undefined,
+    items: trip.items.map((item) => ({ ...item, attachments: undefined })),
+  };
+  const compact = compressToEncodedURIComponent(JSON.stringify(sanitized));
   const base = `${window.location.origin}${window.location.pathname}`;
   return `${base}#share=${compact}`;
 }

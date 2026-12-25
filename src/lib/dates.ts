@@ -155,7 +155,10 @@ export function getTripStatus(
   if (today < start) {
     const daysUntil = Math.round((start.getTime() - today.getTime()) / msPerDay);
     if (daysUntil === 1) return { label: `Starts tomorrow · ${daysLabel}` };
-    if (daysUntil <= 90) return { label: `Starts in ${daysUntil} days · ${daysLabel}` };
+    if (daysUntil <= 90) return { label: `In ${daysUntil} days · ${daysLabel}` };
+    const months = Math.round(daysUntil / 30.4);
+    if (months < 12) return { label: `In ${months} months · ${daysLabel}` };
+    return { label: `In ${daysUntil} days · ${daysLabel}` };
   }
 
   return { label: daysLabel };
