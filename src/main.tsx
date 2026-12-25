@@ -108,9 +108,20 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
-// Fade out the instant HTML launch screen once React paints its first frame
+// Keep the branded launch screen visible for at least 1.0s so it never flashes past unreadably,
+// then smoothly cross-fade once React has painted its first frame underneath.
 window.requestAnimationFrame(() => {
-  window.requestAnimationFrame(dismissLaunchSplash);
+  window.requestAnimationFrame(() => {
+    const shownAt =
+      (window as unknown as { __itinerantSplashAt?: number }).__itinerantSplashAt ??
+      Date.now();
+    const remainingMs = Math.max(0, 1000 - (Date.now() - shownAt));
+    if (remainingMs === 0) {
+      dismissLaunchSplash();
+    } else {
+      window.setTimeout(dismissLaunchSplash, remainingMs);
+    }
+  });
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
