@@ -653,8 +653,10 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [resolvedTheme]);
 
-  // Render grouped Paul Rand pins (1 -> circle, 2 -> "2·3" pill, 3+ -> "5 stops" pill),
-  // Liquid Glass callouts, zoom-aware screen-space nudging & wide-zoom clusters
+  // Render Option A Paul Rand circular pins:
+  // - Individual stop: filled category-colored circle with sequence number
+  // - Collapsed group (co-located stops OR zoomed-out geographic cluster):
+  //   crisp white/dark circle with concentric dashed outer ring + "+" (no number, no pills)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -672,35 +674,29 @@ export const MapView: React.FC<MapViewProps> = ({
     rebuilding = false;
 
     const dark = resolvedTheme === 'dark';
+    const PLUS_ICON_SVG =
+      '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>';
 
     pinGroups.forEach((group) => {
       const { entries } = group;
       const isMulti = entries.length > 1;
       const first = entries[0];
 
-      // Same-category transfers keep their vivid category hue; mixed-category hubs use calm ink
-      const distinctColors = new Set(
-        entries.map((e) => getPinHex(e.pin.item.category, dark))
-      );
-      const pinBg =
-        distinctColors.size === 1
-          ? getPinHex(first.pin.item.category, dark)
-          : dark
-            ? '#3A3A37'
-            : '#141413';
-
       const anchorEl = document.createElement('div');
       anchorEl.className = 'rand-pin-anchor';
 
       const pinEl = document.createElement('div');
-      pinEl.className = isMulti ? 'rand-map-pin rand-map-pin-pill' : 'rand-map-pin';
-      pinEl.style.background = pinBg;
-      pinEl.textContent =
-        entries.length === 1
-          ? String(first.number)
-          : entries.length === 2
-            ? `${entries[0].number}·${entries[1].number}`
-            : `${entries.length} stops`;
+      if (isMulti) {
+        pinEl.className = 'rand-map-group-pin';
+        pinEl.innerHTML = PLUS_ICON_SVG;
+        const label = `${entries.length} stops at this location`;
+        pinEl.title = label;
+        pinEl.setAttribute('aria-label', label);
+      } else {
+        pinEl.className = 'rand-map-pin';
+        pinEl.style.background = getPinHex(first.pin.item.category, dark);
+        pinEl.textContent = String(first.number);
+      }
       anchorEl.appendChild(pinEl);
 
       const popupEl = document.createElement('div');
@@ -849,13 +845,15 @@ export const MapView: React.FC<MapViewProps> = ({
       }
     });
 
-    // Zoom-aware screen-space nudging (for 2–3 colliding nearby buildings)
-    // + wide-zoom cluster pills (for 4+ distinct stops piled on one city at country/continent zoom)
+    // Option A overlap & clustering layout:
+    // - Regional zoom (< 13): ANY 2+ colliding pins within 56px merge completely into one
+    //   concentric dashed-ring "+" circle, hiding 100% of absorbed pins underneath.
+    // - Street zoom (>= 13): 4+ colliding pins within 46px collapse into a dashed-ring circle;
+    //   2–3 distinct nearby pins within 36px gently nudge apart and settle back to 0px on zoom-in.
     const applyOverlapLayout = () => {
       const itemsMeta = markerMetaRef.current;
       if (itemsMeta.length === 0) return;
 
-      // Clear previous dynamic cluster pills
       clusterMarkersRef.current.forEach((cm) => cm.remove());
       clusterMarkersRef.current = [];
 
@@ -863,10 +861,26 @@ export const MapView: React.FC<MapViewProps> = ({
       const projected = itemsMeta.map((m) => map.project([m.group.lng, m.group.lat]));
       const clusteredIndices = new Set<number>();
 
-      // 1. Wide-zoom clustering when 4+ distinct pin groups collide within 36px
-      if (zoom < 15.2 && itemsMeta.length >= 4) {
-        const visited = new Set<number>();
-        const CLUSTER_RADIUS = 36;
+      // Never hide a pin whose popup is currently open
+      const openPopupIndices = new Set<number>();
+      itemsMeta.forEach((m, idx) => {
+        if (m.marker.getPopup()?.isOpen()) openPopupIndices.add(idx);
+      });
+
+      const isRegional = zoom < 13;
+      const clusterRadius = isRegional ? 56 : 46;
+      const minClusterSize = isRegional ? 2 : 4;
+
+      interface ClusterBucket {
+        members: number[];
+        cx: number;
+        cy: number;
+      }
+
+      const buckets: ClusterBucket[] = [];
+
+      if (zoom < 15.5 && itemsMeta.length >= minClusterSize) {
+        const visited = new Set<number>(openPopupIndices);
 
         for (let i = 0; i < itemsMeta.length; i++) {
           if (visited.has(i)) continue;
@@ -881,76 +895,146 @@ export const MapView: React.FC<MapViewProps> = ({
               if (visited.has(j)) continue;
               const dx = projected[curr].x - projected[j].x;
               const dy = projected[curr].y - projected[j].y;
-              if (Math.hypot(dx, dy) <= CLUSTER_RADIUS) {
+              if (Math.hypot(dx, dy) <= clusterRadius) {
                 visited.add(j);
                 queue.push(j);
               }
             }
           }
 
-          const hasOpenPopup = component.some((idx) =>
-            itemsMeta[idx].marker.getPopup()?.isOpen()
-          );
-
-          if (component.length >= 4 && !hasOpenPopup) {
-            let totalStops = 0;
-            let sumLat = 0;
-            let sumLng = 0;
-            const bounds = new maplibregl.LngLatBounds();
-
+          if (component.length >= minClusterSize) {
+            let sumX = 0;
+            let sumY = 0;
             for (const idx of component) {
               clusteredIndices.add(idx);
-              const g = itemsMeta[idx].group;
-              totalStops += g.entries.length;
-              sumLat += g.lat;
-              sumLng += g.lng;
-              bounds.extend([g.lng, g.lat]);
+              sumX += projected[idx].x;
+              sumY += projected[idx].y;
             }
-
-            const cLat = sumLat / component.length;
-            const cLng = sumLng / component.length;
-            const clusterEl = document.createElement('button');
-            clusterEl.type = 'button';
-            clusterEl.className = 'rand-map-cluster tabular';
-            clusterEl.textContent = String(totalStops);
-            clusterEl.title = `Zoom into ${totalStops} stops`;
-            clusterEl.setAttribute('aria-label', `Zoom into ${totalStops} stops`);
-            clusterEl.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              map.fitBounds(bounds, {
-                padding: getMapPadding(),
-                maxZoom: 16,
-                duration: getMotionDuration(480),
-              });
+            buckets.push({
+              members: component,
+              cx: sumX / component.length,
+              cy: sumY / component.length,
             });
-
-            const clusterMarker = new maplibregl.Marker({ element: clusterEl })
-              .setLngLat([cLng, cLat])
-              .addTo(map);
-            clusterMarkersRef.current.push(clusterMarker);
           }
+        }
+
+        // Sweep: absorb any stray pin sitting within 54px of a cluster centroid,
+        // and merge any two clusters whose centroids sit within 54px of each other
+        // so zero circles can ever peek out underneath a collapsed cluster.
+        const SWEEP_RADIUS = 54;
+        let changed = true;
+        while (changed && buckets.length > 0) {
+          changed = false;
+
+          for (let i = 0; i < itemsMeta.length; i++) {
+            if (clusteredIndices.has(i) || openPopupIndices.has(i)) continue;
+            let nearestBucket: ClusterBucket | null = null;
+            let nearestDist = SWEEP_RADIUS;
+            for (const b of buckets) {
+              const d = Math.hypot(projected[i].x - b.cx, projected[i].y - b.cy);
+              if (d <= nearestDist) {
+                nearestDist = d;
+                nearestBucket = b;
+              }
+            }
+            if (nearestBucket) {
+              nearestBucket.members.push(i);
+              clusteredIndices.add(i);
+              const n = nearestBucket.members.length;
+              nearestBucket.cx = (nearestBucket.cx * (n - 1) + projected[i].x) / n;
+              nearestBucket.cy = (nearestBucket.cy * (n - 1) + projected[i].y) / n;
+              changed = true;
+            }
+          }
+
+          for (let a = 0; a < buckets.length; a++) {
+            for (let b = a + 1; b < buckets.length; b++) {
+              const d = Math.hypot(
+                buckets[a].cx - buckets[b].cx,
+                buckets[a].cy - buckets[b].cy
+              );
+              if (d <= SWEEP_RADIUS) {
+                const merged = [...buckets[a].members, ...buckets[b].members];
+                let sumX = 0;
+                let sumY = 0;
+                for (const idx of merged) {
+                  sumX += projected[idx].x;
+                  sumY += projected[idx].y;
+                }
+                buckets[a] = {
+                  members: merged,
+                  cx: sumX / merged.length,
+                  cy: sumY / merged.length,
+                };
+                buckets.splice(b, 1);
+                changed = true;
+                break;
+              }
+            }
+            if (changed) break;
+          }
+        }
+
+        for (const bucket of buckets) {
+          let totalStops = 0;
+          let sumLat = 0;
+          let sumLng = 0;
+          const bounds = new maplibregl.LngLatBounds();
+
+          for (const idx of bucket.members) {
+            const g = itemsMeta[idx].group;
+            totalStops += g.entries.length;
+            sumLat += g.lat;
+            sumLng += g.lng;
+            bounds.extend([g.lng, g.lat]);
+          }
+
+          const cLat = sumLat / bucket.members.length;
+          const cLng = sumLng / bucket.members.length;
+
+          const clusterAnchor = document.createElement('div');
+          clusterAnchor.className = 'rand-pin-anchor';
+
+          const clusterBtn = document.createElement('button');
+          clusterBtn.type = 'button';
+          clusterBtn.className = 'rand-map-group-pin';
+          clusterBtn.innerHTML = PLUS_ICON_SVG;
+          clusterBtn.title = `Zoom into ${totalStops} stops`;
+          clusterBtn.setAttribute('aria-label', `Zoom into ${totalStops} stops`);
+          clusterBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            map.fitBounds(bounds, {
+              padding: getMapPadding(),
+              maxZoom: 16.5,
+              duration: getMotionDuration(480),
+            });
+          });
+
+          clusterAnchor.appendChild(clusterBtn);
+
+          const clusterMarker = new maplibregl.Marker({ element: clusterAnchor })
+            .setLngLat([cLng, cLat])
+            .addTo(map);
+          clusterMarkersRef.current.push(clusterMarker);
         }
       }
 
-      // 2. Gentle screen-space repulsion for remaining visible pins that overlap (< 34px)
+      // 2. Hard-hide absorbed markers (display: none) and gently nudge remaining colliding pins
       const visibleIndices: number[] = [];
       for (let i = 0; i < itemsMeta.length; i++) {
         if (clusteredIndices.has(i)) {
-          itemsMeta[i].anchorEl.style.opacity = '0';
-          itemsMeta[i].anchorEl.style.pointerEvents = 'none';
+          itemsMeta[i].anchorEl.style.display = 'none';
           itemsMeta[i].innerEl.style.transform = '';
         } else {
-          itemsMeta[i].anchorEl.style.opacity = '1';
-          itemsMeta[i].anchorEl.style.pointerEvents = 'auto';
+          itemsMeta[i].anchorEl.style.display = '';
           visibleIndices.push(i);
         }
       }
 
       const offsets = visibleIndices.map(() => ({ dx: 0, dy: 0 }));
-      const widths = visibleIndices.map((idx) => {
-        const count = itemsMeta[idx].group.entries.length;
-        return count === 1 ? 30 : count === 2 ? 46 : 66;
-      });
+      const radii = visibleIndices.map((idx) =>
+        itemsMeta[idx].group.entries.length > 1 ? 21 : 17
+      );
 
       for (let iter = 0; iter < 6; iter++) {
         for (let a = 0; a < visibleIndices.length; a++) {
@@ -962,20 +1046,19 @@ export const MapView: React.FC<MapViewProps> = ({
             const bx = projected[idxB].x + offsets[b].dx;
             const by = projected[idxB].y + offsets[b].dy;
 
-            const minDistX = (widths[a] + widths[b]) / 2 + 4;
-            const minDistY = 32;
+            const minDist = radii[a] + radii[b] + 2;
             const vx = bx - ax;
             const vy = by - ay;
-            const normDist = Math.hypot(vx / minDistX, vy / minDistY);
+            const dist = Math.hypot(vx, vy);
 
-            if (normDist < 1) {
+            if (dist < minDist) {
               const angle =
-                vx === 0 && vy === 0
+                dist < 0.01
                   ? ((a + b) * 1.1) % (Math.PI * 2)
                   : Math.atan2(vy, vx);
-              const push = ((1 - normDist) * 0.52);
-              const pushX = Math.cos(angle) * minDistX * push;
-              const pushY = Math.sin(angle) * minDistY * push;
+              const push = (minDist - dist) * 0.52;
+              const pushX = Math.cos(angle) * push;
+              const pushY = Math.sin(angle) * push;
 
               offsets[a].dx -= pushX;
               offsets[a].dy -= pushY;
@@ -986,7 +1069,7 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
 
-      const MAX_SHIFT = 26;
+      const MAX_SHIFT = 28;
       for (let k = 0; k < visibleIndices.length; k++) {
         const idx = visibleIndices[k];
         const mag = Math.hypot(offsets[k].dx, offsets[k].dy);
@@ -1012,11 +1095,13 @@ export const MapView: React.FC<MapViewProps> = ({
     applyOverlapLayout();
     map.on('zoom', scheduleOverlapLayout);
     map.on('moveend', scheduleOverlapLayout);
+    map.on('resize', scheduleOverlapLayout);
 
     return () => {
       rebuilding = true;
       map.off('zoom', scheduleOverlapLayout);
       map.off('moveend', scheduleOverlapLayout);
+      map.off('resize', scheduleOverlapLayout);
       if (layoutRafRef.current !== null) {
         window.cancelAnimationFrame(layoutRafRef.current);
         layoutRafRef.current = null;

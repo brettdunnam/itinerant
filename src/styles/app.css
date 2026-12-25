@@ -3316,16 +3316,15 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   margin-top: 1px;
 }
 
-/* Custom MapLibre Pin, Multi-Stop Pill ("2·3" / "5 stops") & Wide-Zoom Cluster */
+/* Custom MapLibre Circular Pins (Individual Stop + Concentric Dashed-Ring Group) */
 .rand-pin-anchor {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 140ms ease;
 }
 
 .rand-map-pin {
-  min-width: 28px;
+  width: 28px;
   height: 28px;
   border-radius: 50%;
   display: flex;
@@ -3342,41 +3341,50 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   transition: transform 160ms var(--ease-out);
 }
 
-.rand-map-pin-pill {
-  border-radius: var(--radius-pill);
-  padding: 0 9px;
-  letter-spacing: -0.01em;
-}
-
-.rand-map-cluster {
-  min-width: 34px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
+.rand-map-group-pin {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--ink-primary);
-  color: var(--ink-inverse);
-  font-family: var(--font-sans);
-  font-size: var(--type-subhead);
-  font-weight: 700;
-  border: 2.5px solid var(--bg-canvas);
+  background: #ffffff;
+  color: #141413;
+  border: 1.5px solid rgba(20, 20, 19, 0.88);
   box-shadow:
-    0 0 0 4px rgba(18, 18, 17, 0.16),
-    0 4px 14px rgba(0, 0, 0, 0.28);
+    0 0 0 3.5px rgba(255, 255, 255, 0.78),
+    0 2px 10px rgba(0, 0, 0, 0.22);
   cursor: pointer;
-  transition: transform 140ms ease;
+  transition: transform 160ms var(--ease-out), scale 160ms var(--ease-out);
 }
 
-html[data-theme='dark'] .rand-map-cluster {
+.rand-map-group-pin::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(20, 20, 19, 0.65);
+  background: transparent;
+  pointer-events: none;
+}
+
+html[data-theme='dark'] .rand-map-group-pin {
+  background: #1c1c1a;
+  color: #f3f2ec;
+  border-color: rgba(243, 242, 236, 0.88);
   box-shadow:
-    0 0 0 4px rgba(243, 242, 236, 0.18),
-    0 4px 14px rgba(0, 0, 0, 0.44);
+    0 0 0 3.5px rgba(28, 28, 26, 0.78),
+    0 2px 12px rgba(0, 0, 0, 0.48);
 }
 
-.rand-map-cluster:hover {
-  transform: scale(1.06);
+html[data-theme='dark'] .rand-map-group-pin::after {
+  border-color: rgba(243, 242, 236, 0.72);
+}
+
+.rand-map-group-pin:hover {
+  scale: 1.08;
 }
 
 /* ==========================================================================
