@@ -2724,7 +2724,18 @@ export const App: React.FC = () => {
               type="button"
               className="floating-banner-cta"
               onClick={async () => {
+                let reloaded = false;
+                const doReload = () => {
+                  if (reloaded) return;
+                  reloaded = true;
+                  window.location.reload();
+                };
                 try {
+                  navigator.serviceWorker?.addEventListener(
+                    'controllerchange',
+                    doReload,
+                    { once: true }
+                  );
                   const reg = await navigator.serviceWorker?.getRegistration();
                   if (reg?.waiting) {
                     reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -2732,7 +2743,7 @@ export const App: React.FC = () => {
                 } catch {
                   // Ignore
                 }
-                window.setTimeout(() => window.location.reload(), 120);
+                window.setTimeout(doReload, 400);
               }}
             >
               Reload

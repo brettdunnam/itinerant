@@ -517,9 +517,9 @@ export const MapView: React.FC<MapViewProps> = ({
       const lng = pin.point.lng!;
       const number = idx + 1;
 
-      // Co-located stops within 40 meters share one clean pill on the map
+      // Co-located stops within 100 meters (same building or station/bus plaza) share one clean pill
       const existing = groups.find(
-        (g) => metersBetween(g.lat, g.lng, lat, lng) <= 40
+        (g) => metersBetween(g.lat, g.lng, lat, lng) <= 100
       );
       if (existing) {
         const count = existing.entries.length;
