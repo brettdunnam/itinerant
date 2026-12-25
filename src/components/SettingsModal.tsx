@@ -55,6 +55,7 @@ interface SettingsModalProps {
   settings: AppSettings;
   isStandalone: boolean;
   canPromptInstall: boolean;
+  focusInstall?: boolean;
   onPromptInstall: () => void;
   onSyncNow: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
@@ -75,6 +76,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   isStandalone,
   canPromptInstall,
+  focusInstall = false,
   onPromptInstall,
   onSyncNow,
   onUpdateSettings,
@@ -83,6 +85,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const installSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!focusInstall) return;
+    const t = window.setTimeout(() => {
+      installSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [focusInstall]);
   const [mode, setMode] = useState<'signin' | 'signup'>(initialAuthMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -722,8 +733,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* 4. Install as App (only shown inside browser tabs) */}
             {!isStandalone && (
-              <section className="form-stack" style={{ gap: 12 }}>
-                <span className="field-label">Install on Home Screen</span>
+              <section
+                ref={installSectionRef}
+                className="form-stack"
+                style={{ gap: 12 }}
+              >
+                <span className="field-label">Install App</span>
                 {canPromptInstall ? (
                   <div>
                     <button
@@ -744,9 +759,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       lineHeight: 1.5,
                     }}
                   >
-                    <strong>On iPhone Safari:</strong> Tap Safari’s{' '}
-                    <strong>Share</strong> button at the bottom, scroll down, and tap{' '}
-                    <strong>Add to Home Screen</strong> for the full-screen app.
+                    {typeof navigator !== 'undefined' &&
+                    /iPhone|iPad|iPod/i.test(navigator.userAgent) ? (
+                      <>
+                        <strong>On iPhone Safari:</strong> Tap Safari’s{' '}
+                        <strong>Share</strong> button at the bottom, scroll down, and
+                        tap <strong>Add to Home Screen</strong> for the full-screen app.
+                      </>
+                    ) : (
+                      <>
+                        <strong>On Desktop (Chrome or Edge):</strong> Click the{' '}
+                        <strong>Install / App</strong> icon at the right end of the
+                        address bar (or open the browser menu →{' '}
+                        <strong>Apps → Install this site as an app</strong>). If you
+                        already installed Itinerant, the address bar will show{' '}
+                        <strong>Open in app</strong> instead.
+                      </>
+                    )}
                   </p>
                 )}
               </section>

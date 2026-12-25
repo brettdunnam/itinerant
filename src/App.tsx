@@ -227,6 +227,7 @@ export const App: React.FC = () => {
   const [settingsModal, setSettingsModal] = useState<{
     open: boolean;
     authMode?: 'signin' | 'signup';
+    focusInstall?: boolean;
   }>({ open: false });
   const [tripDocsOpen, setTripDocsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -278,7 +279,17 @@ export const App: React.FC = () => {
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [heroTitleHidden, setHeroTitleHidden] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      const early = (
+        window as unknown as {
+          __itinerantInstallPrompt?: BeforeInstallPromptEvent;
+        }
+      ).__itinerantInstallPrompt;
+      return early ?? null;
+    }
+  );
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -289,13 +300,22 @@ export const App: React.FC = () => {
 
   const resolvedTheme = useResolvedTheme(settings.theme);
 
-  // Listen for PWA install prompt (Chrome / Edge desktop & Android)
+  // Listen for PWA install prompt (Chrome / Edge desktop & Android), plus pick up any event
+  // captured synchronously in index.html before React mounted
   useEffect(() => {
+    const win = window as unknown as {
+      __itinerantInstallPrompt?: BeforeInstallPromptEvent;
+    };
+    if (win.__itinerantInstallPrompt) {
+      setInstallPrompt(win.__itinerantInstallPrompt);
+    }
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
+      win.__itinerantInstallPrompt = e as BeforeInstallPromptEvent;
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
     const onInstalled = () => {
+      delete win.__itinerantInstallPrompt;
       setInstallPrompt(null);
       setIsStandalone(true);
     };
@@ -308,17 +328,29 @@ export const App: React.FC = () => {
   }, []);
 
   const handlePromptInstall = async () => {
-    if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
+    const win = window as unknown as {
+      __itinerantInstallPrompt?: BeforeInstallPromptEvent;
+    };
+    const promptEvt = installPrompt || win.__itinerantInstallPrompt || null;
+    if (promptEvt) {
+      try {
+        await promptEvt.prompt();
+        const choice = await promptEvt.userChoice;
+        delete win.__itinerantInstallPrompt;
         setInstallPrompt(null);
-        setIsStandalone(true);
+        if (choice.outcome === 'accepted') {
+          setIsStandalone(true);
+          showToast('Itinerant installed');
+        }
+        return;
+      } catch {
+        delete win.__itinerantInstallPrompt;
+        setInstallPrompt(null);
       }
-    } else {
-      setSettingsModal({ open: true });
-      setMobileDrawerOpen(false);
     }
+    // Fallback when browser doesn't expose a native prompt (iOS Safari, Firefox, or already installed)
+    setSettingsModal({ open: true, focusInstall: true });
+    setMobileDrawerOpen(false);
   };
 
   // Persist trips & settings
@@ -2649,6 +2681,7 @@ export const App: React.FC = () => {
           settings={settings}
           isStandalone={isStandalone}
           canPromptInstall={Boolean(installPrompt)}
+          focusInstall={Boolean(settingsModal.focusInstall)}
           onPromptInstall={handlePromptInstall}
           onSyncNow={() => {
             if (user) void pullCloudTrips(user.id);
