@@ -92,6 +92,14 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
+function dismissLaunchSplash() {
+  const splash = document.getElementById('launch-splash');
+  if (!splash || splash.dataset.dismissing === '1') return;
+  splash.dataset.dismissing = '1';
+  splash.classList.add('is-hidden');
+  window.setTimeout(() => splash.remove(), 260);
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
@@ -99,6 +107,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </AppErrorBoundary>
   </React.StrictMode>
 );
+
+// Fade out the instant HTML launch screen once React paints its first frame
+window.requestAnimationFrame(() => {
+  window.requestAnimationFrame(dismissLaunchSplash);
+});
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
