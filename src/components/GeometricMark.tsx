@@ -12,7 +12,15 @@ import {
 import { getTripAccentSpec, type ItemCategory, type TripAccent } from '../types';
 
 export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => {
-  const gradId = useId();
+  const uid = useId();
+  const bgId = `${uid}-bg`;
+  const glowId = `${uid}-glow`;
+  const backId = `${uid}-back`;
+  const bodyId = `${uid}-body`;
+  const rimId = `${uid}-rim`;
+  const handleCutId = `${uid}-hcut`;
+  const bodyCutId = `${uid}-bcut`;
+
   return (
     <svg
       width={size}
@@ -23,74 +31,70 @@ export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => {
       style={{ display: 'block', flexShrink: 0 }}
     >
       <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#19523D" />
-          <stop offset="32%" stopColor="#144533" />
-          <stop offset="100%" stopColor="#0B2C20" />
+        <linearGradient id={bgId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#236E52" />
+          <stop offset="50%" stopColor="#154B37" />
+          <stop offset="100%" stopColor="#0B2E21" />
         </linearGradient>
+        <radialGradient id={glowId} cx="50%" cy="18%" r="72%">
+          <stop offset="0%" stopColor="#45B387" stopOpacity="0.26" />
+          <stop offset="100%" stopColor="#0B2E21" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={backId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.86" />
+          <stop offset="100%" stopColor="#D7EFE4" stopOpacity="0.68" />
+        </linearGradient>
+        <linearGradient id={bodyId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+          <stop offset="65%" stopColor="#F5FBF8" stopOpacity="0.93" />
+          <stop offset="100%" stopColor="#DCF0E6" stopOpacity="0.88" />
+        </linearGradient>
+        <linearGradient id={rimId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+          <stop offset="45%" stopColor="#FFFFFF" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.08" />
+        </linearGradient>
+        <mask id={handleCutId}>
+          <rect width="512" height="512" fill="white" />
+          <path d="M 228 142 V 116 A 28 28 0 0 1 284 116 V 142 Z" fill="black" />
+        </mask>
+        <mask id={bodyCutId}>
+          <rect width="512" height="512" fill="white" />
+          <rect x="230" y="184" width="52" height="168" rx="26" fill="black" />
+        </mask>
       </defs>
-      <rect width="512" height="512" rx="116" fill={`url(#${gradId})`} />
-      <path
-        d="M 204 138 V 104 Q 204 82 226 82 H 286 Q 308 82 308 104 V 138"
-        stroke="#FFFFFF"
-        strokeWidth="28"
-        strokeLinecap="round"
+      <rect width="512" height="512" rx="124" fill={`url(#${bgId})`} />
+      <rect width="512" height="512" rx="124" fill={`url(#${glowId})`} />
+      <rect
+        x="200"
+        y="62"
+        width="112"
+        height="92"
+        rx="34"
+        fill={`url(#${backId})`}
+        mask={`url(#${handleCutId})`}
       />
-      <line
-        x1="184"
-        y1="414"
-        x2="184"
-        y2="434"
-        stroke="#FFFFFF"
-        strokeWidth="30"
-        strokeLinecap="round"
-      />
-      <line
-        x1="328"
-        y1="414"
-        x2="328"
-        y2="434"
-        stroke="#FFFFFF"
-        strokeWidth="30"
-        strokeLinecap="round"
+      <rect x="178" y="386" width="38" height="54" rx="19" fill={`url(#${backId})`} />
+      <rect x="296" y="386" width="38" height="54" rx="19" fill={`url(#${backId})`} />
+      <rect
+        x="148"
+        y="132"
+        width="216"
+        height="272"
+        rx="44"
+        fill={`url(#${bodyId})`}
+        mask={`url(#${bodyCutId})`}
       />
       <rect
-        x="132"
-        y="138"
-        width="248"
-        height="272"
-        rx="46"
-        stroke="#FFFFFF"
-        strokeWidth="30"
+        x="150"
+        y="134"
+        width="212"
+        height="268"
+        rx="42"
+        stroke={`url(#${rimId})`}
+        strokeWidth="3.5"
+        mask={`url(#${bodyCutId})`}
       />
-      <line
-        x1="194"
-        y1="202"
-        x2="194"
-        y2="348"
-        stroke="#FFFFFF"
-        strokeWidth="28"
-        strokeLinecap="round"
-      />
-      <line
-        x1="318"
-        y1="202"
-        x2="318"
-        y2="348"
-        stroke="#FFFFFF"
-        strokeWidth="28"
-        strokeLinecap="round"
-      />
-      <line
-        x1="256"
-        y1="264"
-        x2="256"
-        y2="348"
-        stroke="#FFD0C7"
-        strokeWidth="28"
-        strokeLinecap="round"
-      />
-      <circle cx="256" cy="202" r="21" fill="#FFD0C7" />
     </svg>
   );
 };
