@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   ArrowUpRight,
@@ -306,7 +306,7 @@ interface ActiveStayBanner {
   totalNights: number;
 }
 
-export const AgendaView: React.FC<AgendaViewProps> = ({
+export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   tripDates,
   selectedDay,
   todayIso,
@@ -356,25 +356,28 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
     selectedDay === 'all' ? tripDates : tripDates.filter((d) => d === selectedDay);
   const canIsolate = selectedDay === 'all' && tripDates.length > 1;
 
-  // Precompute timezone-aware timings once so multi-day flights/transit appear cleanly on both departure & arrival days
-  const timingById = new Map<string, TimezoneTimingResult>();
-  for (const item of items) {
-    const isMultiDayTransit =
-      item.category === 'flight' || item.category === 'train' || item.category === 'bus';
-    const tzPair = isMultiDayTransit ? resolveItemTransitTimezones(item) : {};
-    timingById.set(
-      item.id,
-      formatTimezoneAwareDuration(
-        item.date,
-        item.startTime,
-        item.endTime,
-        tzPair.depTz,
-        tzPair.arrTz,
-        item.endDate,
-        isMultiDayTransit
-      )
-    );
-  }
+  // Precompute timezone-aware timings once per items change so scrolling never re-parses Intl formatters
+  const timingById = useMemo(() => {
+    const map = new Map<string, TimezoneTimingResult>();
+    for (const item of items) {
+      const isMultiDayTransit =
+        item.category === 'flight' || item.category === 'train' || item.category === 'bus';
+      const tzPair = isMultiDayTransit ? resolveItemTransitTimezones(item) : {};
+      map.set(
+        item.id,
+        formatTimezoneAwareDuration(
+          item.date,
+          item.startTime,
+          item.endTime,
+          tzPair.depTz,
+          tzPair.arrTz,
+          item.endDate,
+          isMultiDayTransit
+        )
+      );
+    }
+    return map;
+  }, [items]);
 
   // Flighty-inspired "Up Next" glance card — ONLY shown on an Active trip when something is coming up today
   const upNextInfo = (() => {
@@ -1298,4 +1301,4 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
       })}
     </div>
   );
-};
+});

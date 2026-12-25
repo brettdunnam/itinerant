@@ -26,7 +26,7 @@ interface SidebarTripRowProps {
   onDelete: (tripId: string) => void;
 }
 
-const SWIPE_WIDTH = 124;
+const SWIPE_WIDTH = 138;
 
 export const SidebarTripRow: React.FC<SidebarTripRowProps> = ({
   trip,

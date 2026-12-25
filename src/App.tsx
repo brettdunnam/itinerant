@@ -96,18 +96,45 @@ import { useSheetSwipeDismiss } from './hooks/useSheetSwipeDismiss';
 import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { DayJumpMenu } from './components/DayJumpMenu';
-import { DocumentLightbox } from './components/DocumentLightbox';
-import { HourlyView } from './components/HourlyView';
-import { ItemModal } from './components/ItemModal';
-import { ItemDetailModal } from './components/ItemDetailModal';
-import { ImportModal } from './components/ImportModal';
-import { TripModal } from './components/TripModal';
-import { SettingsModal } from './components/SettingsModal';
 import { SidebarTripRow } from './components/SidebarTripRow';
-import { TripDocsModal } from './components/TripDocsModal';
-import { SearchModal } from './components/SearchModal';
 
+// Lazy-load secondary views & modals so iPhone cold-start JS stays lean and instant
 const MapView = lazy(() => import('./components/MapView'));
+const HourlyView = lazy(() =>
+  import('./components/HourlyView').then((m) => ({ default: m.HourlyView }))
+);
+const DocumentLightbox = lazy(() =>
+  import('./components/DocumentLightbox').then((m) => ({
+    default: m.DocumentLightbox,
+  }))
+);
+const ItemModal = lazy(() =>
+  import('./components/ItemModal').then((m) => ({ default: m.ItemModal }))
+);
+const ItemDetailModal = lazy(() =>
+  import('./components/ItemDetailModal').then((m) => ({
+    default: m.ItemDetailModal,
+  }))
+);
+const ImportModal = lazy(() =>
+  import('./components/ImportModal').then((m) => ({ default: m.ImportModal }))
+);
+const TripModal = lazy(() =>
+  import('./components/TripModal').then((m) => ({ default: m.TripModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({
+    default: m.SettingsModal,
+  }))
+);
+const TripDocsModal = lazy(() =>
+  import('./components/TripDocsModal').then((m) => ({
+    default: m.TripDocsModal,
+  }))
+);
+const SearchModal = lazy(() =>
+  import('./components/SearchModal').then((m) => ({ default: m.SearchModal }))
+);
 
 function useResolvedTheme(pref: ThemePreference): 'light' | 'dark' {
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -224,6 +251,7 @@ export const App: React.FC = () => {
   const [pullDistance, setPullDistance] = useState(0);
   const pullStartYRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const tripsRef = useRef<Trip[]>(trips);
   tripsRef.current = trips;
   const syncInFlightRef = useRef(false);
@@ -385,7 +413,7 @@ export const App: React.FC = () => {
       realtimeTimerRef.current = window.setTimeout(() => {
         realtimeTimerRef.current = null;
         void pullCloudTrips(userId);
-      }, 1200);
+      }, 350);
     });
 
     return () => {
@@ -746,26 +774,30 @@ export const App: React.FC = () => {
 
   const handleWorkspaceScroll = (e: React.UIEvent<HTMLElement>) => {
     const container = e.currentTarget;
-    const hidden = container.scrollTop > 56;
-    setHeroTitleHidden((prev) => (prev === hidden ? prev : hidden));
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const hidden = container.scrollTop > 56;
+      setHeroTitleHidden((prev) => (prev === hidden ? prev : hidden));
 
-    if (viewMode === 'agenda' && selectedDay === 'all' && tripDates.length > 1) {
-      const sections = container.querySelectorAll<HTMLElement>('[data-day-num]');
-      let currentDay: number | null = null;
-      let currentIso: string | null = null;
-      for (const sec of sections) {
-        if (sec.getBoundingClientRect().top <= 160) {
-          const num = parseInt(sec.dataset.dayNum || '', 10);
-          if (!Number.isNaN(num)) currentDay = num;
-          if (sec.dataset.agendaDay) currentIso = sec.dataset.agendaDay;
-        } else {
-          break;
+      if (viewMode === 'agenda' && selectedDay === 'all' && tripDates.length > 1) {
+        const sections = container.querySelectorAll<HTMLElement>('[data-day-num]');
+        let currentDay: number | null = null;
+        let currentIso: string | null = null;
+        for (const sec of sections) {
+          if (sec.getBoundingClientRect().top <= 160) {
+            const num = parseInt(sec.dataset.dayNum || '', 10);
+            if (!Number.isNaN(num)) currentDay = num;
+            if (sec.dataset.agendaDay) currentIso = sec.dataset.agendaDay;
+          } else {
+            break;
+          }
         }
+        setScrolledDayNum((prev) => (prev === currentDay ? prev : currentDay));
+        const nextIso = container.scrollTop > 56 ? currentIso : null;
+        setScrolledDayIso((prev) => (prev === nextIso ? prev : nextIso));
       }
-      setScrolledDayNum((prev) => (prev === currentDay ? prev : currentDay));
-      const nextIso = container.scrollTop > 56 ? currentIso : null;
-      setScrolledDayIso((prev) => (prev === nextIso ? prev : nextIso));
-    }
+    });
   };
 
   // Ensure selectedDay stays valid when switching trips
@@ -2352,24 +2384,26 @@ export const App: React.FC = () => {
                   }
                 />
               ) : (
-                <HourlyView
-                  date={hourlyDate}
-                  tripDates={tripDates}
-                  todayIso={todayIso}
-                  dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
-                  isToday={hourlyDate === todayIso}
-                  items={activeTrip.items}
-                  settings={settings}
-                  readOnly={isReadOnlyShare}
-                  onSelectDay={handleSelectDay}
-                  onEditItem={setViewingItem}
-                  onAddAtHour={(date, hour) =>
-                    setCreatingItemDefaults({
-                      date,
-                      startTime: `${String(hour).padStart(2, '0')}:00`,
-                    })
-                  }
-                />
+                <Suspense fallback={null}>
+                  <HourlyView
+                    date={hourlyDate}
+                    tripDates={tripDates}
+                    todayIso={todayIso}
+                    dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
+                    isToday={hourlyDate === todayIso}
+                    items={activeTrip.items}
+                    settings={settings}
+                    readOnly={isReadOnlyShare}
+                    onSelectDay={handleSelectDay}
+                    onEditItem={setViewingItem}
+                    onAddAtHour={(date, hour) =>
+                      setCreatingItemDefaults({
+                        date,
+                        startTime: `${String(hour).padStart(2, '0')}:00`,
+                      })
+                    }
+                  />
+                </Suspense>
               )}
             </div>
           </main>
@@ -2398,6 +2432,7 @@ export const App: React.FC = () => {
 
         {/* Native iOS 26 Liquid Glass Floating Capsule Bottom Dock + Circular "+" Button (Mobile < 900px) */}
         <div
+          key={`dock-${activeTrip?.id || 'none'}-${activeTrip?.accent || 'neutral'}-${isMobileColorTrip ? 'color' : 'flat'}`}
           className={`mobile-floating-dock-wrap ${
             isMobileColorTrip ? 'dock-on-jewel' : ''
           }`.trim()}
@@ -2485,9 +2520,10 @@ export const App: React.FC = () => {
         </div>
       </div>
 
-      {/* Read-only Detail Sheet (Overview → Detail → Edit) */}
-      {viewingItem && !editingItem && activeTrip && (
-        <ItemDetailModal
+      <Suspense fallback={null}>
+        {/* Read-only Detail Sheet (Overview → Detail → Edit) */}
+        {viewingItem && !editingItem && activeTrip && (
+          <ItemDetailModal
           item={viewingItem}
           tripId={activeTrip.id}
           tripTitle={activeTrip.title}
@@ -2625,6 +2661,7 @@ export const App: React.FC = () => {
           onClose={() => setSettingsModal({ open: false })}
         />
       )}
+      </Suspense>
 
       {/* Floating Smoked Liquid Glass Pills — Live Read-Only Share, Snapshot Share & App Update */}
       {!toast && liveSharedTrip && (

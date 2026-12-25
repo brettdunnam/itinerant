@@ -57,6 +57,28 @@ export function getTripDates(
   return Array.from(dateSet).sort();
 }
 
+const dayHeadingCache = new Map<
+  string,
+  {
+    weekdayShort: string;
+    weekdayLong: string;
+    monthShort: string;
+    dayNum: string;
+    full: string;
+    compact: string;
+  }
+>();
+
+const fmtWeekdayShort = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+const fmtWeekdayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
+const fmtMonthShort = new Intl.DateTimeFormat('en-US', { month: 'short' });
+const fmtFullDate = new Intl.DateTimeFormat('en-US', {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+});
+
 export function formatDayHeading(isoDate: string): {
   weekdayShort: string;
   weekdayLong: string;
@@ -65,18 +87,16 @@ export function formatDayHeading(isoDate: string): {
   full: string;
   compact: string;
 } {
+  const cached = dayHeadingCache.get(isoDate);
+  if (cached) return cached;
+
   const date = parseLocalDate(isoDate);
-  const weekdayShort = date.toLocaleDateString('en-US', { weekday: 'short' });
-  const weekdayLong = date.toLocaleDateString('en-US', { weekday: 'long' });
-  const monthShort = date.toLocaleDateString('en-US', { month: 'short' });
+  const weekdayShort = fmtWeekdayShort.format(date);
+  const weekdayLong = fmtWeekdayLong.format(date);
+  const monthShort = fmtMonthShort.format(date);
   const dayNum = String(date.getDate());
-  const full = date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
-  return {
+  const full = fmtFullDate.format(date);
+  const result = {
     weekdayShort,
     weekdayLong,
     monthShort,
@@ -84,6 +104,9 @@ export function formatDayHeading(isoDate: string): {
     full,
     compact: `${monthShort} ${dayNum}`,
   };
+  if (dayHeadingCache.size > 400) dayHeadingCache.clear();
+  dayHeadingCache.set(isoDate, result);
+  return result;
 }
 
 export function formatDateRange(startDate: string, endDate: string): string {
