@@ -253,6 +253,33 @@ interface MappedPin {
   displayDate?: string;
 }
 
+interface PinGroupEntry {
+  pin: MappedPin;
+  number: number;
+}
+
+interface PinGroup {
+  groupKey: string;
+  lat: number;
+  lng: number;
+  entries: PinGroupEntry[];
+  pinKeys: string[];
+}
+
+function metersBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function resolvePointCoords(point?: LocationPoint): LocationPoint | null {
   if (!point) return null;
   if (typeof point.lat === 'number' && typeof point.lng === 'number') {
@@ -299,6 +326,16 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const markerMetaRef = useRef<
+    Array<{
+      group: PinGroup;
+      marker: maplibregl.Marker;
+      anchorEl: HTMLDivElement;
+      innerEl: HTMLDivElement;
+    }>
+  >([]);
+  const clusterMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const layoutRafRef = useRef<number | null>(null);
   const stopsPanelRef = useRef<HTMLDivElement | null>(null);
   const stopRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const sheetDragStartYRef = useRef<number | null>(null);
@@ -471,6 +508,46 @@ export const MapView: React.FC<MapViewProps> = ({
     [filteredItems]
   );
 
+  const { pinGroups, pinToGroupKey } = useMemo(() => {
+    const groups: PinGroup[] = [];
+    const lookup = new Map<string, string>();
+
+    mappedPins.forEach((pin, idx) => {
+      const lat = pin.point.lat!;
+      const lng = pin.point.lng!;
+      const number = idx + 1;
+
+      // Co-located stops within 40 meters share one clean pill on the map
+      const existing = groups.find(
+        (g) => metersBetween(g.lat, g.lng, lat, lng) <= 40
+      );
+      if (existing) {
+        const count = existing.entries.length;
+        existing.lat = (existing.lat * count + lat) / (count + 1);
+        existing.lng = (existing.lng * count + lng) / (count + 1);
+        existing.entries.push({ pin, number });
+        existing.pinKeys.push(pin.pinKey);
+      } else {
+        groups.push({
+          groupKey: pin.pinKey,
+          lat,
+          lng,
+          entries: [{ pin, number }],
+          pinKeys: [pin.pinKey],
+        });
+      }
+    });
+
+    for (const g of groups) {
+      g.groupKey = g.pinKeys.join('|');
+      for (const pk of g.pinKeys) {
+        lookup.set(pk, g.groupKey);
+      }
+    }
+
+    return { pinGroups: groups, pinToGroupKey: lookup };
+  }, [mappedPins]);
+
   const boundsSignature = useMemo(
     () =>
       mappedPins
@@ -536,8 +613,15 @@ export const MapView: React.FC<MapViewProps> = ({
 
     return () => {
       window.clearTimeout(timer);
+      if (layoutRafRef.current !== null) {
+        window.cancelAnimationFrame(layoutRafRef.current);
+        layoutRafRef.current = null;
+      }
       markersRef.current.forEach((m) => m.remove());
       markersRef.current.clear();
+      markerMetaRef.current = [];
+      clusterMarkersRef.current.forEach((m) => m.remove());
+      clusterMarkersRef.current = [];
       map.remove();
       mapRef.current = null;
       styleLoadedRef.current = false;
@@ -569,115 +653,379 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [resolvedTheme]);
 
-  // Render numbered Paul Rand pins & Liquid Glass callout popups (isolated from style reloads & camera)
+  // Render grouped Paul Rand pins (1 -> circle, 2 -> "2·3" pill, 3+ -> "5 stops" pill),
+  // Liquid Glass callouts, zoom-aware screen-space nudging & wide-zoom clusters
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    const previouslyOpenPinKey = Array.from(markersRef.current.entries()).find(
+    const previouslyOpenGroupKey = Array.from(markersRef.current.entries()).find(
       ([, m]) => m.getPopup()?.isOpen()
     )?.[0];
 
     let rebuilding = true;
     markersRef.current.forEach((m) => m.remove());
     markersRef.current.clear();
+    markerMetaRef.current = [];
+    clusterMarkersRef.current.forEach((m) => m.remove());
+    clusterMarkersRef.current = [];
     rebuilding = false;
 
     const dark = resolvedTheme === 'dark';
 
-    mappedPins.forEach((pin, index) => {
-      const lat = pin.point.lat!;
-      const lng = pin.point.lng!;
+    pinGroups.forEach((group) => {
+      const { entries } = group;
+      const isMulti = entries.length > 1;
+      const first = entries[0];
 
-      const color = getPinHex(pin.item.category, dark);
-      const pinEl = document.createElement('div');
-      pinEl.className = 'rand-map-pin';
-      pinEl.style.background = color;
-      pinEl.textContent = String(index + 1);
-      pinEl.style.cursor = 'pointer';
-
-      const dirUrl = getDirectionsUrl(pin.point, settings.mapsProvider);
-      const safeTitle = pin.label.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const shortAddr = (pin.point.address || '')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      const dateCompact = formatDayHeading(pin.displayDate || pin.item.date).compact;
-      const timeLabel = formatTime(
-        pin.roleTag === 'Arrival' && pin.item.endTime
-          ? pin.item.endTime
-          : pin.item.startTime,
-        settings.timeFormat
+      // Same-category transfers keep their vivid category hue; mixed-category hubs use calm ink
+      const distinctColors = new Set(
+        entries.map((e) => getPinHex(e.pin.item.category, dark))
       );
-      const metaLine = [pin.roleTag, dateCompact, timeLabel]
-        .filter(Boolean)
-        .join(' · ');
+      const pinBg =
+        distinctColors.size === 1
+          ? getPinHex(first.pin.item.category, dark)
+          : dark
+            ? '#3A3A37'
+            : '#141413';
+
+      const anchorEl = document.createElement('div');
+      anchorEl.className = 'rand-pin-anchor';
+
+      const pinEl = document.createElement('div');
+      pinEl.className = isMulti ? 'rand-map-pin rand-map-pin-pill' : 'rand-map-pin';
+      pinEl.style.background = pinBg;
+      pinEl.textContent =
+        entries.length === 1
+          ? String(first.number)
+          : entries.length === 2
+            ? `${entries[0].number}·${entries[1].number}`
+            : `${entries.length} stops`;
+      anchorEl.appendChild(pinEl);
 
       const popupEl = document.createElement('div');
-      popupEl.className = 'map-callout';
-      popupEl.innerHTML = `
-        <button type="button" class="map-callout-title-btn" data-open-detail="1">
-          <span class="map-callout-title">${safeTitle}</span>
-          <span class="map-callout-chevron" aria-hidden="true">›</span>
-        </button>
-        <div class="map-callout-meta tabular">${metaLine}</div>
-        ${
-          shortAddr
-            ? `<a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" class="address-link map-callout-addr">
-                 <span class="address-text">${shortAddr}</span>
-                 <span aria-hidden="true">↗</span>
-               </a>`
-            : ''
-        }
-      `;
-      popupEl.addEventListener('click', (ev) => {
-        const target = ev.target as HTMLElement | null;
-        if (target?.closest('a[data-maps-route="1"]')) return;
-        ev.stopPropagation();
-        onEditItemRef.current(pin.item);
-      });
-      const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
-      routeLink?.addEventListener('click', (ev) => {
-        openDirections(pin.point, settings.mapsProvider, ev);
-      });
+
+      if (!isMulti) {
+        const pin = first.pin;
+        const dirUrl = getDirectionsUrl(pin.point, settings.mapsProvider);
+        const safeTitle = escapeHtml(pin.label);
+        const shortAddr = escapeHtml(pin.point.address || '');
+        const dateCompact = formatDayHeading(pin.displayDate || pin.item.date).compact;
+        const timeLabel = formatTime(
+          pin.roleTag === 'Arrival' && pin.item.endTime
+            ? pin.item.endTime
+            : pin.item.startTime,
+          settings.timeFormat
+        );
+        const metaLine = [pin.roleTag, dateCompact, timeLabel]
+          .filter(Boolean)
+          .join(' · ');
+
+        popupEl.className = 'map-callout';
+        popupEl.innerHTML = `
+          <button type="button" class="map-callout-title-btn" data-open-detail="1">
+            <span class="map-callout-title">${safeTitle}</span>
+            <span class="map-callout-chevron" aria-hidden="true">›</span>
+          </button>
+          <div class="map-callout-meta tabular">${metaLine}</div>
+          ${
+            shortAddr
+              ? `<a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" class="address-link map-callout-addr">
+                   <span class="address-text">${shortAddr}</span>
+                   <span aria-hidden="true">↗</span>
+                 </a>`
+              : ''
+          }
+        `;
+        popupEl.addEventListener('click', (ev) => {
+          const target = ev.target as HTMLElement | null;
+          if (target?.closest('a[data-maps-route="1"]')) return;
+          ev.stopPropagation();
+          onEditItemRef.current(pin.item);
+        });
+        const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
+        routeLink?.addEventListener('click', (ev) => {
+          openDirections(pin.point, settings.mapsProvider, ev);
+        });
+      } else {
+        const sharedPoint = first.pin.point;
+        const dirUrl = getDirectionsUrl(sharedPoint, settings.mapsProvider);
+        const shortAddr = escapeHtml(sharedPoint.address || sharedPoint.name || '');
+
+        popupEl.className = 'map-callout map-callout-multi';
+        const rowsHtml = entries
+          .map(({ pin, number }) => {
+            const safeTitle = escapeHtml(pin.label);
+            const dateCompact = formatDayHeading(
+              pin.displayDate || pin.item.date
+            ).compact;
+            const timeLabel = formatTime(
+              pin.roleTag === 'Arrival' && pin.item.endTime
+                ? pin.item.endTime
+                : pin.item.startTime,
+              settings.timeFormat
+            );
+            const metaLine = [pin.roleTag, dateCompact, timeLabel]
+              .filter(Boolean)
+              .join(' · ');
+            const badgeColor = getPinHex(pin.item.category, dark);
+            return `
+              <button type="button" class="map-callout-stop-row" data-pin-key="${escapeHtml(pin.pinKey)}">
+                <span class="map-callout-stop-num tabular" style="background:${badgeColor}">${number}</span>
+                <span class="map-callout-stop-info">
+                  <span class="map-callout-stop-title">${safeTitle}</span>
+                  <span class="map-callout-meta tabular">${metaLine}</span>
+                </span>
+                <span class="map-callout-chevron" aria-hidden="true">›</span>
+              </button>
+            `;
+          })
+          .join('');
+
+        popupEl.innerHTML = `
+          <div class="map-callout-multi-list">${rowsHtml}</div>
+          ${
+            shortAddr
+              ? `<a href="${dirUrl}" target="_blank" rel="noopener noreferrer" data-maps-route="1" class="address-link map-callout-addr map-callout-multi-addr">
+                   <span class="address-text">${shortAddr}</span>
+                   <span aria-hidden="true">↗</span>
+                 </a>`
+              : ''
+          }
+        `;
+
+        const entryByKey = new Map(entries.map((e) => [e.pin.pinKey, e.pin]));
+        popupEl.querySelectorAll<HTMLButtonElement>('button[data-pin-key]').forEach((btn) => {
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const pk = btn.dataset.pinKey;
+            const hit = pk ? entryByKey.get(pk) : undefined;
+            if (hit) onEditItemRef.current(hit.item);
+          });
+        });
+        const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
+        routeLink?.addEventListener('click', (ev) => {
+          openDirections(sharedPoint, settings.mapsProvider, ev);
+        });
+      }
 
       const popup = new maplibregl.Popup({
         offset: 18,
         closeButton: false,
         focusAfterOpen: false,
-        maxWidth: '264px',
+        maxWidth: isMulti ? '284px' : '264px',
       }).setDOMContent(popupEl);
 
       popup.on('close', () => {
-        if (!rebuilding && selectedIdRef.current === pin.pinKey) {
+        if (
+          !rebuilding &&
+          selectedIdRef.current &&
+          group.pinKeys.includes(selectedIdRef.current)
+        ) {
           setSelectedId(null);
         }
       });
 
-      pinEl.addEventListener('click', () => {
-        setSelectedId(pin.pinKey);
+      anchorEl.addEventListener('click', () => {
+        const focusKey = first.pin.pinKey;
+        setSelectedId(focusKey);
         markersRef.current.forEach((m, id) => {
           const otherPopup = m.getPopup();
-          if (id !== pin.pinKey && otherPopup?.isOpen()) m.togglePopup();
+          if (id !== group.groupKey && otherPopup?.isOpen()) m.togglePopup();
         });
-        scrollStopIntoView(pin.pinKey);
+        scrollStopIntoView(focusKey);
       });
 
-      const marker = new maplibregl.Marker({ element: pinEl })
-        .setLngLat([lng, lat])
+      const marker = new maplibregl.Marker({ element: anchorEl })
+        .setLngLat([group.lng, group.lat])
         .setPopup(popup)
         .addTo(map);
 
-      markersRef.current.set(pin.pinKey, marker);
+      markersRef.current.set(group.groupKey, marker);
+      markerMetaRef.current.push({ group, marker, anchorEl, innerEl: pinEl });
 
-      if (previouslyOpenPinKey === pin.pinKey) {
+      if (previouslyOpenGroupKey === group.groupKey) {
         marker.togglePopup();
       }
     });
 
+    // Zoom-aware screen-space nudging (for 2–3 colliding nearby buildings)
+    // + wide-zoom cluster pills (for 4+ distinct stops piled on one city at country/continent zoom)
+    const applyOverlapLayout = () => {
+      const itemsMeta = markerMetaRef.current;
+      if (itemsMeta.length === 0) return;
+
+      // Clear previous dynamic cluster pills
+      clusterMarkersRef.current.forEach((cm) => cm.remove());
+      clusterMarkersRef.current = [];
+
+      const zoom = map.getZoom();
+      const projected = itemsMeta.map((m) => map.project([m.group.lng, m.group.lat]));
+      const clusteredIndices = new Set<number>();
+
+      // 1. Wide-zoom clustering when 4+ distinct pin groups collide within 36px
+      if (zoom < 15.2 && itemsMeta.length >= 4) {
+        const visited = new Set<number>();
+        const CLUSTER_RADIUS = 36;
+
+        for (let i = 0; i < itemsMeta.length; i++) {
+          if (visited.has(i)) continue;
+          const component: number[] = [];
+          const queue = [i];
+          visited.add(i);
+
+          while (queue.length > 0) {
+            const curr = queue.shift()!;
+            component.push(curr);
+            for (let j = 0; j < itemsMeta.length; j++) {
+              if (visited.has(j)) continue;
+              const dx = projected[curr].x - projected[j].x;
+              const dy = projected[curr].y - projected[j].y;
+              if (Math.hypot(dx, dy) <= CLUSTER_RADIUS) {
+                visited.add(j);
+                queue.push(j);
+              }
+            }
+          }
+
+          const hasOpenPopup = component.some((idx) =>
+            itemsMeta[idx].marker.getPopup()?.isOpen()
+          );
+
+          if (component.length >= 4 && !hasOpenPopup) {
+            let totalStops = 0;
+            let sumLat = 0;
+            let sumLng = 0;
+            const bounds = new maplibregl.LngLatBounds();
+
+            for (const idx of component) {
+              clusteredIndices.add(idx);
+              const g = itemsMeta[idx].group;
+              totalStops += g.entries.length;
+              sumLat += g.lat;
+              sumLng += g.lng;
+              bounds.extend([g.lng, g.lat]);
+            }
+
+            const cLat = sumLat / component.length;
+            const cLng = sumLng / component.length;
+            const clusterEl = document.createElement('button');
+            clusterEl.type = 'button';
+            clusterEl.className = 'rand-map-cluster tabular';
+            clusterEl.textContent = String(totalStops);
+            clusterEl.title = `Zoom into ${totalStops} stops`;
+            clusterEl.setAttribute('aria-label', `Zoom into ${totalStops} stops`);
+            clusterEl.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              map.fitBounds(bounds, {
+                padding: getMapPadding(),
+                maxZoom: 16,
+                duration: getMotionDuration(480),
+              });
+            });
+
+            const clusterMarker = new maplibregl.Marker({ element: clusterEl })
+              .setLngLat([cLng, cLat])
+              .addTo(map);
+            clusterMarkersRef.current.push(clusterMarker);
+          }
+        }
+      }
+
+      // 2. Gentle screen-space repulsion for remaining visible pins that overlap (< 34px)
+      const visibleIndices: number[] = [];
+      for (let i = 0; i < itemsMeta.length; i++) {
+        if (clusteredIndices.has(i)) {
+          itemsMeta[i].anchorEl.style.opacity = '0';
+          itemsMeta[i].anchorEl.style.pointerEvents = 'none';
+          itemsMeta[i].innerEl.style.transform = '';
+        } else {
+          itemsMeta[i].anchorEl.style.opacity = '1';
+          itemsMeta[i].anchorEl.style.pointerEvents = 'auto';
+          visibleIndices.push(i);
+        }
+      }
+
+      const offsets = visibleIndices.map(() => ({ dx: 0, dy: 0 }));
+      const widths = visibleIndices.map((idx) => {
+        const count = itemsMeta[idx].group.entries.length;
+        return count === 1 ? 30 : count === 2 ? 46 : 66;
+      });
+
+      for (let iter = 0; iter < 6; iter++) {
+        for (let a = 0; a < visibleIndices.length; a++) {
+          for (let b = a + 1; b < visibleIndices.length; b++) {
+            const idxA = visibleIndices[a];
+            const idxB = visibleIndices[b];
+            const ax = projected[idxA].x + offsets[a].dx;
+            const ay = projected[idxA].y + offsets[a].dy;
+            const bx = projected[idxB].x + offsets[b].dx;
+            const by = projected[idxB].y + offsets[b].dy;
+
+            const minDistX = (widths[a] + widths[b]) / 2 + 4;
+            const minDistY = 32;
+            const vx = bx - ax;
+            const vy = by - ay;
+            const normDist = Math.hypot(vx / minDistX, vy / minDistY);
+
+            if (normDist < 1) {
+              const angle =
+                vx === 0 && vy === 0
+                  ? ((a + b) * 1.1) % (Math.PI * 2)
+                  : Math.atan2(vy, vx);
+              const push = ((1 - normDist) * 0.52);
+              const pushX = Math.cos(angle) * minDistX * push;
+              const pushY = Math.sin(angle) * minDistY * push;
+
+              offsets[a].dx -= pushX;
+              offsets[a].dy -= pushY;
+              offsets[b].dx += pushX;
+              offsets[b].dy += pushY;
+            }
+          }
+        }
+      }
+
+      const MAX_SHIFT = 26;
+      for (let k = 0; k < visibleIndices.length; k++) {
+        const idx = visibleIndices[k];
+        const mag = Math.hypot(offsets[k].dx, offsets[k].dy);
+        if (mag < 1) {
+          itemsMeta[idx].innerEl.style.transform = '';
+        } else {
+          const scale = mag > MAX_SHIFT ? MAX_SHIFT / mag : 1;
+          const fx = offsets[k].dx * scale;
+          const fy = offsets[k].dy * scale;
+          itemsMeta[idx].innerEl.style.transform = `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0)`;
+        }
+      }
+    };
+
+    const scheduleOverlapLayout = () => {
+      if (layoutRafRef.current !== null) return;
+      layoutRafRef.current = window.requestAnimationFrame(() => {
+        layoutRafRef.current = null;
+        applyOverlapLayout();
+      });
+    };
+
+    applyOverlapLayout();
+    map.on('zoom', scheduleOverlapLayout);
+    map.on('moveend', scheduleOverlapLayout);
+
     return () => {
       rebuilding = true;
+      map.off('zoom', scheduleOverlapLayout);
+      map.off('moveend', scheduleOverlapLayout);
+      if (layoutRafRef.current !== null) {
+        window.cancelAnimationFrame(layoutRafRef.current);
+        layoutRafRef.current = null;
+      }
+      clusterMarkersRef.current.forEach((cm) => cm.remove());
+      clusterMarkersRef.current = [];
     };
-  }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinGroups, resolvedTheme, settings.mapsProvider, settings.timeFormat]);
 
   // Draw/update dashed sequence route line on style when ready (without touching markers or camera)
   useEffect(() => {
@@ -773,7 +1121,8 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const handleFocusStop = (pin: MappedPin) => {
     const map = mapRef.current;
-    const marker = markersRef.current.get(pin.pinKey);
+    const groupKey = pinToGroupKey.get(pin.pinKey) || pin.pinKey;
+    const marker = markersRef.current.get(groupKey);
     const isPopupAlreadyOpen = Boolean(marker?.getPopup()?.isOpen());
 
     // Second tap on an already-focused stop row (whose callout is open) opens its full Detail Sheet
@@ -792,7 +1141,7 @@ export const MapView: React.FC<MapViewProps> = ({
     setSelectedId(pin.pinKey);
 
     if (map && pin.point.lat != null && pin.point.lng != null) {
-      const targetZoom = Math.min(16, Math.max(map.getZoom(), 14));
+      const targetZoom = Math.min(16, Math.max(map.getZoom(), 14.5));
       map.easeTo({
         center: [pin.point.lng, pin.point.lat],
         zoom: targetZoom,
@@ -801,10 +1150,19 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       markersRef.current.forEach((m, id) => {
         const popup = m.getPopup();
-        if (id !== pin.pinKey && popup?.isOpen()) m.togglePopup();
+        if (id !== groupKey && popup?.isOpen()) m.togglePopup();
       });
       if (marker && !isPopupAlreadyOpen) {
         marker.togglePopup();
+      }
+      // Highlight the matching row inside a multi-stop callout
+      const popupRoot = marker?.getPopup()?.getElement();
+      if (popupRoot) {
+        popupRoot
+          .querySelectorAll<HTMLElement>('.map-callout-stop-row')
+          .forEach((row) => {
+            row.classList.toggle('focused', row.dataset.pinKey === pin.pinKey);
+          });
       }
     }
   };
