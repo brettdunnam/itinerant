@@ -85,6 +85,7 @@ import {
   ensureUserProfile,
   fetchLiveSharedTrip,
   getForwardingAddress,
+  isRecentLocalCloudWrite,
   subscribeToCloudTrips,
   supabase,
   syncLocalAndCloudTrips,
@@ -225,6 +226,8 @@ export const App: React.FC = () => {
   const scrollContainerRef = useRef<HTMLElement | null>(null);
   const tripsRef = useRef<Trip[]>(trips);
   tripsRef.current = trips;
+  const syncInFlightRef = useRef(false);
+  const realtimeTimerRef = useRef<number | null>(null);
 
   // Incoming shared trip via URL hash or live ?share= token
   const [incomingSharedTrip, setIncomingSharedTrip] = useState<Trip | null>(null);
@@ -324,61 +327,77 @@ export const App: React.FC = () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return 0;
       }
-      setSyncing(true);
-      const result = await syncLocalAndCloudTrips(
-        userId,
-        tripsRef.current,
-        options
-      );
-      if (result) {
-        setTrips(result.trips);
-        setActiveTripId((curr) =>
-          result.trips.some((t) => t.id === curr)
-            ? curr
-            : groupTripsByStatus(result.trips, toIsoDate(new Date())).ordered[0]
-                ?.id || ''
-        );
+      if (syncInFlightRef.current) {
+        return 0;
       }
-      setSyncing(false);
-      return result?.flushedCount ?? 0;
+      syncInFlightRef.current = true;
+      setSyncing(true);
+      try {
+        const result = await syncLocalAndCloudTrips(
+          userId,
+          tripsRef.current,
+          options
+        );
+        if (result) {
+          // Only trigger a React state update if cloud data actually changed
+          const prevJson = JSON.stringify(tripsRef.current);
+          const nextJson = JSON.stringify(result.trips);
+          if (prevJson !== nextJson) {
+            setTrips(result.trips);
+            setActiveTripId((curr) =>
+              result.trips.some((t) => t.id === curr)
+                ? curr
+                : groupTripsByStatus(result.trips, toIsoDate(new Date())).ordered[0]
+                    ?.id || ''
+            );
+          }
+        }
+        return result?.flushedCount ?? 0;
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncing(false);
+      }
     },
     []
   );
 
-  // Initial merge sync + Realtime subscription when signed in
+  const userId = user?.id ?? null;
+
+  // Initial merge sync + debounced Realtime subscription (keyed on userId, never unstable user object)
   useEffect(() => {
-    if (!user) return;
+    if (!userId || !user) return;
     let active = true;
 
     (async () => {
-      setSyncing(true);
       const userProfile = await ensureUserProfile(user);
       if (active && userProfile) setProfile(userProfile);
-
-      const synced = await syncLocalAndCloudTrips(user.id, tripsRef.current, {
-        uploadUntrackedLocal: true,
-      });
-      if (active && synced) {
-        setTrips(synced.trips);
-        setActiveTripId((curr) =>
-          synced.trips.some((t) => t.id === curr)
-            ? curr
-            : groupTripsByStatus(synced.trips, toIsoDate(new Date())).ordered[0]
-                ?.id || ''
-        );
+      if (active) {
+        await pullCloudTrips(userId, { uploadUntrackedLocal: true });
       }
-      if (active) setSyncing(false);
     })();
 
-    const channel = subscribeToCloudTrips(user.id, () => {
-      void pullCloudTrips(user.id);
+    const channel = subscribeToCloudTrips(userId, () => {
+      // Ignore our own write echoes and debounce remote bursts so Realtime never loops
+      if (isRecentLocalCloudWrite(3500)) return;
+      if (realtimeTimerRef.current) {
+        window.clearTimeout(realtimeTimerRef.current);
+      }
+      realtimeTimerRef.current = window.setTimeout(() => {
+        realtimeTimerRef.current = null;
+        void pullCloudTrips(userId);
+      }, 1200);
     });
 
     return () => {
       active = false;
+      if (realtimeTimerRef.current) {
+        window.clearTimeout(realtimeTimerRef.current);
+        realtimeTimerRef.current = null;
+      }
       supabase.removeChannel(channel);
     };
-  }, [user, pullCloudTrips]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, pullCloudTrips]);
 
   // Listen for Service Worker updates, online/offline transitions & auto-sync on app resume
   useEffect(() => {
@@ -408,8 +427,8 @@ export const App: React.FC = () => {
     const onOnline = () => {
       setIsOnline(true);
       void checkForAppUpdate();
-      if (user) {
-        void pullCloudTrips(user.id).then((flushed) => {
+      if (userId) {
+        void pullCloudTrips(userId).then((flushed) => {
           if (flushed > 0) {
             showToast('Back online · Offline edits synced');
           }
@@ -427,8 +446,8 @@ export const App: React.FC = () => {
         setTodayIso(toIsoDate(new Date()));
         setIsOnline(typeof navigator === 'undefined' ? true : navigator.onLine);
         void checkForAppUpdate();
-        if (user && (typeof navigator === 'undefined' || navigator.onLine)) {
-          void pullCloudTrips(user.id);
+        if (userId && (typeof navigator === 'undefined' || navigator.onLine)) {
+          void pullCloudTrips(userId);
         }
       }
     };
@@ -441,7 +460,7 @@ export const App: React.FC = () => {
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [user, pullCloudTrips]);
+  }, [userId, pullCloudTrips]);
 
   const handleManualRefresh = useCallback(async () => {
     if (refreshing) return;
@@ -457,7 +476,10 @@ export const App: React.FC = () => {
         const reg = await navigator.serviceWorker.getRegistration();
         if (reg) {
           await reg.update();
-          if (reg.waiting || reg.installing) {
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            hasSwUpdate = true;
+          } else if (reg.installing) {
             hasSwUpdate = true;
           }
         }
@@ -467,7 +489,7 @@ export const App: React.FC = () => {
     }
 
     if (hasSwUpdate) {
-      window.location.reload();
+      window.setTimeout(() => window.location.reload(), 120);
       return;
     }
 
@@ -2664,7 +2686,17 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="floating-banner-cta"
-              onClick={() => window.location.reload()}
+              onClick={async () => {
+                try {
+                  const reg = await navigator.serviceWorker?.getRegistration();
+                  if (reg?.waiting) {
+                    reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                  }
+                } catch {
+                  // Ignore
+                }
+                window.setTimeout(() => window.location.reload(), 120);
+              }}
             >
               Reload
             </button>

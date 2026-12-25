@@ -59,6 +59,28 @@ export function getSharedForwardingAddress(): string {
   return `${INBOUND_EMAIL_PREFIX}@${INBOUND_EMAIL_DOMAIN}`;
 }
 
+let lastLocalWriteAt = 0;
+
+export function markLocalCloudWrite(): void {
+  lastLocalWriteAt = Date.now();
+}
+
+export function isRecentLocalCloudWrite(windowMs = 3500): boolean {
+  return Date.now() - lastLocalWriteAt < windowMs;
+}
+
+function normalizeIsoTimestamp(value?: string | null): string {
+  if (!value) return new Date().toISOString();
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? new Date().toISOString() : new Date(ms).toISOString();
+}
+
+function parseTimestampMs(value?: string | null): number {
+  if (!value) return 0;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
 function rowToTrip(row: CloudTripRow): Trip {
   const validAccents = TRIP_ACCENTS.map((a) => a.id);
   const accent = validAccents.includes(row.accent as TripAccent)
@@ -78,7 +100,7 @@ function rowToTrip(row: CloudTripRow): Trip {
         ? row.documents
         : undefined,
     items: Array.isArray(row.items) ? row.items : [],
-    updatedAt: row.updated_at || new Date().toISOString(),
+    updatedAt: normalizeIsoTimestamp(row.updated_at),
   };
 }
 
@@ -94,7 +116,7 @@ function tripToRow(userId: string, trip: Trip): CloudTripRow {
     notes: trip.notes || null,
     documents: trip.documents || [],
     items: trip.items || [],
-    updated_at: trip.updatedAt || new Date().toISOString(),
+    updated_at: normalizeIsoTimestamp(trip.updatedAt),
   };
 }
 
@@ -139,6 +161,7 @@ export async function upsertCloudTrip(userId: string, trip: Trip): Promise<boole
     return false;
   }
   try {
+    markLocalCloudWrite();
     const { error } = await supabase
       .from('trips')
       .upsert(tripToRow(userId, trip), { onConflict: 'user_id,id' });
@@ -158,6 +181,7 @@ export async function deleteCloudTrip(userId: string, tripId: string): Promise<b
     return false;
   }
   try {
+    markLocalCloudWrite();
     const { error } = await supabase
       .from('trips')
       .delete()
@@ -202,6 +226,7 @@ export async function syncLocalAndCloudTrips(
   const pendingDeletes = loadPendingDeletes();
   for (const delId of pendingDeletes) {
     try {
+      markLocalCloudWrite();
       const { error } = await supabase
         .from('trips')
         .delete()
@@ -225,6 +250,7 @@ export async function syncLocalAndCloudTrips(
       continue;
     }
     try {
+      markLocalCloudWrite();
       const { error } = await supabase
         .from('trips')
         .upsert(tripToRow(userId, localTrip), { onConflict: 'user_id,id' });
@@ -261,13 +287,18 @@ export async function syncLocalAndCloudTrips(
     } else if (!existing && options?.uploadUntrackedLocal) {
       merged.set(lt.id, lt);
       toUpload.push(lt);
-    } else if (existing && lt.updatedAt > existing.updatedAt) {
+    } else if (
+      existing &&
+      parseTimestampMs(lt.updatedAt) > parseTimestampMs(existing.updatedAt) + 2000
+    ) {
+      // Compare numerically (never lexicographically, since JS 'Z' > Postgres '+00:00')
       merged.set(lt.id, lt);
       toUpload.push(lt);
     }
   }
 
   if (toUpload.length > 0) {
+    markLocalCloudWrite();
     const { error } = await supabase
       .from('trips')
       .upsert(
