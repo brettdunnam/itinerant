@@ -1282,7 +1282,7 @@ export const MapView: React.FC<MapViewProps> = ({
             aria-label="Settings and account"
             onClick={onOpenSettings}
           >
-            <Settings size={16} strokeWidth={2} />
+            <Settings size={17} strokeWidth={2.25} />
             {syncDotColor && (
               <span
                 className="mobile-settings-dot"
@@ -1315,9 +1315,9 @@ export const MapView: React.FC<MapViewProps> = ({
                 disabled={geocoding}
               >
                 {geocoding ? (
-                  <Loader2 size={14} className="spin" />
+                  <Loader2 size={15} strokeWidth={2.25} className="spin" />
                 ) : (
-                  <Compass size={14} />
+                  <Compass size={15} strokeWidth={2.25} />
                 )}
                 <span>
                   {geocoding
@@ -1342,7 +1342,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 aria-label="Zoom in"
                 title="Zoom in"
               >
-                <Plus size={16} strokeWidth={2.1} />
+                <Plus size={17} strokeWidth={2.5} />
               </button>
               <span className="map-zoom-divider" aria-hidden="true" />
               <button
@@ -1354,7 +1354,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 aria-label="Zoom out"
                 title="Zoom out"
               >
-                <Minus size={16} strokeWidth={2.1} />
+                <Minus size={17} strokeWidth={2.5} />
               </button>
             </div>
 
@@ -1368,7 +1368,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 tabIndex={showOverview ? 0 : -1}
                 title="Overview (0)"
               >
-                <Scan size={16} strokeWidth={2} />
+                <Scan size={17} strokeWidth={2.35} />
               </button>
             </div>
           </div>

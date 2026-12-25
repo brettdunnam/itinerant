@@ -1773,7 +1773,7 @@ export const App: React.FC = () => {
               aria-label="Toggle sidebar"
               title="Toggle sidebar"
             >
-              <PanelLeft size={18} />
+              <PanelLeft size={18} strokeWidth={2.25} />
             </button>
 
             {activeTrip && tripDates.length > 1 && (
@@ -1799,7 +1799,7 @@ export const App: React.FC = () => {
                 className={viewMode === 'agenda' ? 'active' : ''}
                 onClick={() => setViewMode('agenda')}
               >
-                <CalendarDays size={14} />
+                <CalendarDays size={15} strokeWidth={2.2} />
                 <span>Agenda</span>
               </button>
               <button
@@ -1816,7 +1816,7 @@ export const App: React.FC = () => {
                   setViewMode('hours');
                 }}
               >
-                <Clock size={14} />
+                <Clock size={15} strokeWidth={2.2} />
                 <span className="hours-label-long">Hour by Hour</span>
                 <span className="hours-label-short">Hours</span>
               </button>
@@ -1827,7 +1827,7 @@ export const App: React.FC = () => {
                 className={viewMode === 'map' ? 'active' : ''}
                 onClick={() => setViewMode('map')}
               >
-                <MapIcon size={14} />
+                <MapIcon size={15} strokeWidth={2.2} />
                 <span>Map</span>
               </button>
             </div>
@@ -1842,7 +1842,7 @@ export const App: React.FC = () => {
                 aria-label="Show mapped locations"
                 title="Show mapped locations"
               >
-                <List size={14} />
+                <List size={15} strokeWidth={2.25} />
                 <span>Locations</span>
               </button>
             )}
@@ -1862,7 +1862,7 @@ export const App: React.FC = () => {
                         : 'Passes & Docs'
                     }
                   >
-                    <Paperclip size={16} strokeWidth={2} />
+                    <Paperclip size={17} strokeWidth={2.25} />
                     {activeTrip.documents && activeTrip.documents.length > 0 && (
                       <span className="toolbar-icon-dot" aria-hidden="true" />
                     )}
@@ -1876,7 +1876,7 @@ export const App: React.FC = () => {
                   aria-label="Search trips and stops"
                   title="Search (⌘K or /)"
                 >
-                  <Search size={16} strokeWidth={2} />
+                  <Search size={17} strokeWidth={2.25} />
                 </button>
               )}
               <button
@@ -1887,7 +1887,11 @@ export const App: React.FC = () => {
                 title="Refresh & Sync"
                 disabled={refreshing || syncing}
               >
-                <RefreshCw size={16} className={refreshing || syncing ? 'spin' : ''} />
+                <RefreshCw
+                  size={17}
+                  strokeWidth={2.25}
+                  className={refreshing || syncing ? 'spin' : ''}
+                />
               </button>
               {activeTrip && !isReadOnlyShare && (
                 <button
@@ -1897,7 +1901,7 @@ export const App: React.FC = () => {
                   aria-label="Copy live share link"
                   title="Copy Live Share Link"
                 >
-                  <Share2 size={16} />
+                  <Share2 size={17} strokeWidth={2.25} />
                 </button>
               )}
               <button
@@ -1907,7 +1911,7 @@ export const App: React.FC = () => {
                 aria-label="Settings and account"
                 title="Settings & Account"
               >
-                <Settings size={16} />
+                <Settings size={17} strokeWidth={2.25} />
               </button>
             </div>
           </div>
@@ -1978,7 +1982,7 @@ export const App: React.FC = () => {
                   aria-label="Settings and account"
                   onClick={() => setSettingsModal({ open: true })}
                 >
-                  <Settings size={18} />
+                  <Settings size={17} strokeWidth={2.25} />
                   {syncAlertDotColor && (
                     <span
                       className="mobile-settings-dot"
@@ -2244,7 +2248,7 @@ export const App: React.FC = () => {
                         aria-label="Trip passes and documents"
                         onClick={() => setTripDocsOpen(true)}
                       >
-                        <Paperclip size={16} strokeWidth={2} />
+                        <Paperclip size={17} strokeWidth={2.25} />
                         {activeTrip.documents &&
                           activeTrip.documents.length > 0 && (
                             <span
@@ -2261,7 +2265,7 @@ export const App: React.FC = () => {
                         aria-label="Search itinerary"
                         onClick={() => setSearchOpen(true)}
                       >
-                        <Search size={16} strokeWidth={2} />
+                        <Search size={17} strokeWidth={2.25} />
                       </button>
                     )}
                     <button
@@ -2270,7 +2274,7 @@ export const App: React.FC = () => {
                       aria-label="Settings and account"
                       onClick={() => setSettingsModal({ open: true })}
                     >
-                      <Settings size={16} strokeWidth={2} />
+                      <Settings size={17} strokeWidth={2.25} />
                       {syncAlertDotColor && (
                         <span
                           className="mobile-settings-dot"
@@ -2426,7 +2430,7 @@ export const App: React.FC = () => {
               setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' })
             }
           >
-            <Plus size={20} strokeWidth={2.1} />
+            <Plus size={20} strokeWidth={2.5} />
           </button>
         )}
 
@@ -2449,7 +2453,7 @@ export const App: React.FC = () => {
               aria-expanded={mobileDrawerOpen}
               onClick={() => setMobileDrawerOpen((v) => !v)}
             >
-              <Luggage size={18} strokeWidth={mobileDrawerOpen ? 2.2 : 1.9} />
+              <Luggage size={18} strokeWidth={mobileDrawerOpen ? 2.35 : 2.05} />
               <span>Trips</span>
             </button>
 
@@ -2463,7 +2467,7 @@ export const App: React.FC = () => {
             >
               <CalendarDays
                 size={18}
-                strokeWidth={!mobileDrawerOpen && viewMode === 'agenda' ? 2.2 : 1.9}
+                strokeWidth={!mobileDrawerOpen && viewMode === 'agenda' ? 2.35 : 2.05}
               />
               <span>Agenda</span>
             </button>
@@ -2483,7 +2487,7 @@ export const App: React.FC = () => {
             >
               <Clock
                 size={18}
-                strokeWidth={!mobileDrawerOpen && viewMode === 'hours' ? 2.2 : 1.9}
+                strokeWidth={!mobileDrawerOpen && viewMode === 'hours' ? 2.35 : 2.05}
               />
               <span>Hours</span>
             </button>
@@ -2498,7 +2502,7 @@ export const App: React.FC = () => {
             >
               <MapIcon
                 size={18}
-                strokeWidth={!mobileDrawerOpen && viewMode === 'map' ? 2.2 : 1.9}
+                strokeWidth={!mobileDrawerOpen && viewMode === 'map' ? 2.35 : 2.05}
               />
               <span>Map</span>
             </button>
@@ -2514,7 +2518,7 @@ export const App: React.FC = () => {
                 setCreatingItemDefaults({ date: defaultAddDate, startTime: '10:00' });
               }}
             >
-              <Plus size={20} strokeWidth={2.1} />
+              <Plus size={20} strokeWidth={2.5} />
             </button>
           )}
         </div>

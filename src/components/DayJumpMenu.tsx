@@ -87,7 +87,7 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
               }
             }}
           >
-            <ChevronLeft size={15} />
+            <ChevronLeft size={15} strokeWidth={2.25} />
           </button>
 
           <button
@@ -100,6 +100,7 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
             <span className="tabular">{triggerLabel}</span>
             <ChevronDown
               size={14}
+              strokeWidth={2.25}
               style={{
                 transform: open ? 'rotate(180deg)' : 'none',
                 transition: 'transform 160ms ease',
@@ -121,7 +122,7 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
               }
             }}
           >
-            <ChevronRight size={15} />
+            <ChevronRight size={15} strokeWidth={2.25} />
           </button>
 
           {allowAll && (
@@ -135,7 +136,7 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
                 onSelectDay('all');
               }}
             >
-              <X size={13} />
+              <X size={14} strokeWidth={2.25} />
             </button>
           )}
         </div>
@@ -151,6 +152,7 @@ export const DayJumpMenu: React.FC<DayJumpMenuProps> = ({
           <span className="tabular">{triggerLabel}</span>
           <ChevronDown
             size={14}
+            strokeWidth={2.25}
             style={{
               transform: open ? 'rotate(180deg)' : 'none',
               transition: 'transform 160ms ease',
