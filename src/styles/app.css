@@ -3002,6 +3002,34 @@ a {
   transform: scale(0.97);
 }
 
+/* Contextual Liquid Glass Overview button (bottom-left beside zoom controls on Desktop, above sheet on Mobile) */
+.map-overview-btn {
+  position: absolute;
+  left: 56px;
+  bottom: 24px;
+  z-index: 12;
+  height: 36px;
+  padding: 0 13px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity 180ms ease,
+    transform 200ms var(--ease-out),
+    background 140ms ease,
+    bottom 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.map-overview-btn.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.map-overview-btn.visible:active {
+  transform: scale(0.97);
+}
+
 .map-body {
   flex: 1;
   display: block;
@@ -4093,6 +4121,16 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   /* Native iOS maps use pinch-to-zoom; hide desktop +/- zoom capsule on mobile for a clean canvas */
   .map-canvas .maplibregl-ctrl-bottom-left {
     display: none;
+  }
+
+  .map-overview-btn {
+    left: 14px;
+    bottom: calc(var(--map-sheet-h, 304px) + 12px);
+  }
+
+  .map-body.detent-full .map-overview-btn {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .map-canvas .maplibregl-ctrl-bottom-right {

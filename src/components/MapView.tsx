@@ -4,7 +4,7 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, Loader2, Settings, X } from 'lucide-react';
+import { ArrowUpRight, Compass, Loader2, Scan, Settings, X } from 'lucide-react';
 import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
 import {
   formatDayHeading,
@@ -329,6 +329,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const sheetDraggedRef = useRef(false);
   const appliedThemeRef = useRef<'light' | 'dark' | null>(null);
   const lastFittedSignatureRef = useRef<string>('');
+  const isFittingOverviewRef = useRef(false);
+  const overviewZoomRef = useRef<number | null>(null);
   const onEditItemRef = useRef(onEditItem);
   onEditItemRef.current = onEditItem;
   const selectedIdRef = useRef<string | null>(null);
@@ -336,6 +338,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   selectedIdRef.current = selectedId;
   const [sheetDetent, setSheetDetent] = useState<'peek' | 'half' | 'full'>('half');
+  const [showOverview, setShowOverview] = useState(false);
 
   const scrollStopIntoView = (pinKey: string) => {
     const scrollNow = () => {
@@ -1017,15 +1020,60 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     };
 
+    const evaluateOverviewVisibility = () => {
+      const itemsMeta = markerMetaRef.current;
+      if (itemsMeta.length === 0) {
+        setShowOverview(false);
+        return;
+      }
+      if (isFittingOverviewRef.current) {
+        isFittingOverviewRef.current = false;
+        overviewZoomRef.current = map.getZoom();
+        setShowOverview(false);
+        return;
+      }
+
+      const container = map.getContainer();
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const pad = getMapPadding();
+      const margin = 22;
+
+      let anyOutside = false;
+      for (const m of itemsMeta) {
+        const pt = map.project([m.lng, m.lat]);
+        if (
+          pt.x < pad.left - margin ||
+          pt.x > width - pad.right + margin ||
+          pt.y < pad.top - margin ||
+          pt.y > height - pad.bottom + margin
+        ) {
+          anyOutside = true;
+          break;
+        }
+      }
+
+      const zoomChanged =
+        overviewZoomRef.current !== null &&
+        Math.abs(map.getZoom() - overviewZoomRef.current) > 1.1;
+
+      setShowOverview(anyOutside || zoomChanged);
+    };
+
+    const handleMoveEnd = () => {
+      scheduleOverlapLayout();
+      evaluateOverviewVisibility();
+    };
+
     applyOverlapLayout();
     map.on('zoom', scheduleOverlapLayout);
-    map.on('moveend', scheduleOverlapLayout);
+    map.on('moveend', handleMoveEnd);
     map.on('resize', scheduleOverlapLayout);
 
     return () => {
       rebuilding = true;
       map.off('zoom', scheduleOverlapLayout);
-      map.off('moveend', scheduleOverlapLayout);
+      map.off('moveend', handleMoveEnd);
       map.off('resize', scheduleOverlapLayout);
       if (layoutRafRef.current !== null) {
         window.cancelAnimationFrame(layoutRafRef.current);
@@ -1054,19 +1102,18 @@ export const MapView: React.FC<MapViewProps> = ({
     return ms;
   };
 
-  // Fit map bounds ONLY when the set of mapped coordinates actually changes (trip/day switch or new pin),
-  // never overwriting a user's focused zoom on style reload, cloud sync, or panel toggle.
-  useEffect(() => {
+  const fitOverview = (targetDetent: 'peek' | 'half' | 'full' = 'half') => {
     const map = mapRef.current;
-    if (!map || !boundsSignature) return;
-    if (lastFittedSignatureRef.current === boundsSignature) return;
-    lastFittedSignatureRef.current = boundsSignature;
+    if (!map || mappedPins.length === 0) return;
 
     const coords: [number, number][] = mappedPins.map((p) => [
       p.point.lng!,
       p.point.lat!,
     ]);
-    const fitPadding = getMapPadding('half');
+    const fitPadding = getMapPadding(targetDetent);
+
+    isFittingOverviewRef.current = true;
+    setShowOverview(false);
 
     if (coords.length === 1) {
       map.easeTo({
@@ -1075,7 +1122,7 @@ export const MapView: React.FC<MapViewProps> = ({
         padding: fitPadding,
         duration: getMotionDuration(450),
       });
-    } else if (coords.length > 1) {
+    } else {
       const bounds = coords.reduce(
         (b, c) => b.extend(c),
         new maplibregl.LngLatBounds(coords[0], coords[0])
@@ -1083,11 +1130,61 @@ export const MapView: React.FC<MapViewProps> = ({
       map.fitBounds(bounds, {
         padding: fitPadding,
         maxZoom: 15,
-        duration: getMotionDuration(500),
+        duration: getMotionDuration(480),
       });
     }
+  };
+
+  const handleResetOverview = () => {
+    markersRef.current.forEach((m) => {
+      if (m.getPopup()?.isOpen()) m.togglePopup();
+    });
+    setSelectedId(null);
+
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 900;
+    const nextDetent = isMobile && sheetDetent === 'full' ? 'half' : sheetDetent;
+    if (nextDetent !== sheetDetent) {
+      setSheetDetent(nextDetent);
+    }
+    fitOverview(nextDetent);
+  };
+
+  // Fit map bounds ONLY when the set of mapped coordinates actually changes (trip/day switch or new pin),
+  // never overwriting a user's focused zoom on style reload, cloud sync, or panel toggle.
+  useEffect(() => {
+    if (!mapRef.current || !boundsSignature) {
+      setShowOverview(false);
+      return;
+    }
+    if (lastFittedSignatureRef.current === boundsSignature) return;
+    lastFittedSignatureRef.current = boundsSignature;
+    fitOverview('half');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsSignature]);
+
+  // Desktop keyboard shortcut: press "0" to smoothly return to map Overview
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '0' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('.sheet-backdrop')) return;
+      if (!showOverview) return;
+      e.preventDefault();
+      handleResetOverview();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showOverview, mappedPins, sheetDetent, panelOpen]);
 
   const handleFocusStop = (pin: MappedPin) => {
     const map = mapRef.current;
@@ -1237,6 +1334,21 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
             )}
           </div>
+
+          {/* Contextual Liquid Glass Overview button — hidden at rest, appears when zoomed or panned away */}
+          <button
+            type="button"
+            className={`floating-pill-btn map-overview-btn ${
+              showOverview ? 'visible' : ''
+            }`}
+            onClick={handleResetOverview}
+            aria-hidden={!showOverview}
+            tabIndex={showOverview ? 0 : -1}
+            title="Zoom back out to Overview (0)"
+          >
+            <Scan size={14} strokeWidth={2} />
+            <span>Overview</span>
+          </button>
         </div>
 
         <aside
