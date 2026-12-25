@@ -55,6 +55,7 @@ interface SettingsModalProps {
   settings: AppSettings;
   isStandalone: boolean;
   canPromptInstall: boolean;
+  isInstalledOnDevice?: boolean;
   focusInstall?: boolean;
   onPromptInstall: () => void;
   onSyncNow: () => void;
@@ -76,6 +77,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   isStandalone,
   canPromptInstall,
+  isInstalledOnDevice = false,
   focusInstall = false,
   onPromptInstall,
   onSyncNow,
@@ -768,12 +770,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <strong>On Desktop (Chrome or Edge):</strong> Click the{' '}
-                        <strong>Install / App</strong> icon at the right end of the
-                        address bar (or open the browser menu →{' '}
-                        <strong>Apps → Install this site as an app</strong>). If you
-                        already installed Itinerant, the address bar will show{' '}
-                        <strong>Open in app</strong> instead.
+                        {isInstalledOnDevice ? (
+                          <>
+                            <strong>Itinerant is already installed on this computer.</strong>{' '}
+                            Click <strong>Open in app</strong> in your browser’s address
+                            bar, or open{' '}
+                            <code>
+                              {typeof navigator !== 'undefined' &&
+                              /Edg\//i.test(navigator.userAgent)
+                                ? 'edge://apps'
+                                : 'chrome://apps'}
+                            </code>{' '}
+                            to uninstall and reinstall the desktop shortcut.
+                          </>
+                        ) : (
+                          <>
+                            <strong>On Desktop (Chrome or Edge):</strong> Click the{' '}
+                            <strong>Install / App</strong> icon at the right end of the
+                            address bar. If Itinerant is already installed, the address
+                            bar will show <strong>Open in app</strong>—uninstall from{' '}
+                            <code>
+                              {typeof navigator !== 'undefined' &&
+                              /Edg\//i.test(navigator.userAgent)
+                                ? 'edge://apps'
+                                : 'chrome://apps'}
+                            </code>{' '}
+                            to recreate the desktop shortcut.
+                          </>
+                        )}
                       </>
                     )}
                   </p>

@@ -290,34 +290,88 @@ export const App: React.FC = () => {
       return early ?? null;
     }
   );
+  const [isInstalledOnDevice, setIsInstalledOnDevice] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('itinerant:v1:pwa-installed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [installInfoOpen, setInstallInfoOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return (
+    const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
-      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
-    );
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+    if (standalone) {
+      try {
+        localStorage.setItem('itinerant:v1:pwa-installed', '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return standalone;
   });
 
   const resolvedTheme = useResolvedTheme(settings.theme);
 
   // Listen for PWA install prompt (Chrome / Edge desktop & Android), plus pick up any event
-  // captured synchronously in index.html before React mounted
+  // captured synchronously in index.html before React mounted and check OS-level installation
   useEffect(() => {
     const win = window as unknown as {
       __itinerantInstallPrompt?: BeforeInstallPromptEvent;
     };
     if (win.__itinerantInstallPrompt) {
       setInstallPrompt(win.__itinerantInstallPrompt);
+      setIsInstalledOnDevice(false);
+      try {
+        localStorage.removeItem('itinerant:v1:pwa-installed');
+      } catch {
+        // Ignore
+      }
     }
+
+    // Check Chromium's getInstalledRelatedApps() to detect an already-installed desktop/Android PWA
+    const nav = navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ platform?: string; url?: string }>>;
+    };
+    if (typeof nav.getInstalledRelatedApps === 'function') {
+      nav
+        .getInstalledRelatedApps()
+        .then((related) => {
+          if (Array.isArray(related) && related.length > 0) {
+            setIsInstalledOnDevice(true);
+            try {
+              localStorage.setItem('itinerant:v1:pwa-installed', '1');
+            } catch {
+              // Ignore
+            }
+          }
+        })
+        .catch(() => undefined);
+    }
+
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       win.__itinerantInstallPrompt = e as BeforeInstallPromptEvent;
       setInstallPrompt(e as BeforeInstallPromptEvent);
+      setIsInstalledOnDevice(false);
+      try {
+        localStorage.removeItem('itinerant:v1:pwa-installed');
+      } catch {
+        // Ignore
+      }
     };
     const onInstalled = () => {
       delete win.__itinerantInstallPrompt;
       setInstallPrompt(null);
       setIsStandalone(true);
+      setIsInstalledOnDevice(true);
+      try {
+        localStorage.setItem('itinerant:v1:pwa-installed', '1');
+      } catch {
+        // Ignore
+      }
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
@@ -340,6 +394,12 @@ export const App: React.FC = () => {
         setInstallPrompt(null);
         if (choice.outcome === 'accepted') {
           setIsStandalone(true);
+          setIsInstalledOnDevice(true);
+          try {
+            localStorage.setItem('itinerant:v1:pwa-installed', '1');
+          } catch {
+            // Ignore
+          }
           showToast('Itinerant installed');
         }
         return;
@@ -348,9 +408,9 @@ export const App: React.FC = () => {
         setInstallPrompt(null);
       }
     }
-    // Fallback when browser doesn't expose a native prompt (iOS Safari, Firefox, or already installed)
-    setSettingsModal({ open: true, focusInstall: true });
+    // No native prompt available: show a focused prompt (already installed on PC, or manual browser steps)
     setMobileDrawerOpen(false);
+    setInstallInfoOpen(true);
   };
 
   // Persist trips & settings
@@ -1376,7 +1436,7 @@ export const App: React.FC = () => {
 
   // Lock background scroll & keyboard interaction while any modal or mobile Trips sheet is open
   useEffect(() => {
-    if (!anyModalOpen && !mobileDrawerOpen) return;
+    if (!anyModalOpen && !mobileDrawerOpen && !installInfoOpen) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
     document.documentElement.style.overflow = 'hidden';
@@ -1388,6 +1448,8 @@ export const App: React.FC = () => {
       // (ItemModal, TripModal, ImportModal & DocumentLightbox handle their own Escape with dirty guards)
       if (quickPreviewAttachments) {
         setQuickPreviewAttachments(null);
+      } else if (installInfoOpen) {
+        setInstallInfoOpen(false);
       } else if (incomingSharedTrip) {
         setIncomingSharedTrip(null);
       } else if (settingsModal.open) {
@@ -1408,6 +1470,7 @@ export const App: React.FC = () => {
   }, [
     anyModalOpen,
     mobileDrawerOpen,
+    installInfoOpen,
     quickPreviewAttachments,
     incomingSharedTrip,
     settingsModal.open,
@@ -1744,7 +1807,9 @@ export const App: React.FC = () => {
               onClick={handlePromptInstall}
             >
               <Smartphone size={16} />
-              <span>Install App</span>
+              <span>
+                {!installPrompt && isInstalledOnDevice ? 'App Installed' : 'Install App'}
+              </span>
             </button>
           )}
 
@@ -2681,6 +2746,7 @@ export const App: React.FC = () => {
           settings={settings}
           isStandalone={isStandalone}
           canPromptInstall={Boolean(installPrompt)}
+          isInstalledOnDevice={isInstalledOnDevice}
           focusInstall={Boolean(settingsModal.focusInstall)}
           onPromptInstall={handlePromptInstall}
           onSyncNow={() => {
@@ -2820,6 +2886,125 @@ export const App: React.FC = () => {
             </button>
           </div>
         )}
+
+      {installInfoOpen && (() => {
+        const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+        const isIOS = /iPhone|iPad|iPod/i.test(ua);
+        const isEdge = /Edg\//i.test(ua);
+        const isChromium = /Chrome|Chromium|Edg\//i.test(ua) && !isIOS;
+        const appsUrl = isEdge ? 'edge://apps' : 'chrome://apps';
+        const showAlreadyInstalled = !isIOS && (isInstalledOnDevice || isChromium);
+
+        return (
+          <div
+            className="sheet-backdrop"
+            onClick={() => setInstallInfoOpen(false)}
+          >
+            <div
+              className="sheet-panel"
+              style={{ maxWidth: 420 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="install-info-title"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sheet-grabber" aria-hidden="true" />
+              <div className="sheet-header">
+                <h2 id="install-info-title" className="sheet-title">
+                  {showAlreadyInstalled ? 'Already Installed' : 'Install Itinerant'}
+                </h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setInstallInfoOpen(false)}
+                  aria-label="Close"
+                >
+                  <X size={16} strokeWidth={2} />
+                </button>
+              </div>
+              <div
+                className="sheet-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+              >
+                {isIOS ? (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 'var(--type-body)',
+                      color: 'var(--ink-secondary)',
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    Tap Safari’s <strong>Share</strong> button at the bottom of your
+                    screen, scroll down, and tap <strong>Add to Home Screen</strong> to
+                    install the full-screen app.
+                  </p>
+                ) : showAlreadyInstalled ? (
+                  <>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 'var(--type-body)',
+                        color: 'var(--ink-primary)',
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      This app is already installed on this computer.
+                    </p>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 'var(--type-subhead)',
+                        color: 'var(--ink-secondary)',
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      Click the <strong>Open in app</strong> icon on the right side of
+                      your browser’s address bar to launch it. If you deleted the
+                      desktop shortcut and want to reinstall it, open{' '}
+                      <code>{appsUrl}</code>, uninstall Itinerant, and refresh this page.
+                    </p>
+                  </>
+                ) : (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 'var(--type-body)',
+                      color: 'var(--ink-secondary)',
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    To install Itinerant as a desktop app, open this site in{' '}
+                    <strong>Chrome</strong>, <strong>Edge</strong>, or{' '}
+                    <strong>Safari</strong> (File → Add to Dock).
+                  </p>
+                )}
+              </div>
+              <div className="sheet-footer" style={{ justifyContent: 'flex-end' }}>
+                {showAlreadyInstalled && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(appsUrl).catch(() => undefined);
+                      showToast(`Copied ${appsUrl} — paste into address bar`);
+                    }}
+                  >
+                    Copy {appsUrl}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setInstallInfoOpen(false)}
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

@@ -10,6 +10,13 @@
   "background_color": "#FFFFFF",
   "theme_color": "#FFFFFF",
   "categories": ["travel", "productivity", "navigation"],
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://itinerant.brettdunnam.app/manifest.webmanifest"
+    }
+  ],
   "icons": [
     {
       "src": "/icon-192.png",
