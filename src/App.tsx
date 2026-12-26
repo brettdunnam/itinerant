@@ -2654,7 +2654,7 @@ export const App: React.FC = () => {
           </button>
         )}
 
-        {/* Native iOS 26 Liquid Glass Minimal Bottom Controls: Trips + Map/List Toggle + "+" FAB (Mobile < 900px) */}
+        {/* Native iOS 26 Liquid Glass Minimal Bottom Controls: Trips + Map/Agenda Action Pill + "+" FAB (Mobile < 900px) */}
         <div
           key={`dock-${activeTrip?.id || 'none'}-${activeTrip?.accent || 'neutral'}-${isMobileColorTrip ? 'color' : 'flat'}`}
           className={`mobile-floating-dock-wrap ${
@@ -2667,24 +2667,22 @@ export const App: React.FC = () => {
           }
         >
           <nav
-            className="mobile-floating-dock mobile-floating-dock-compact"
+            className="mobile-floating-dock"
             aria-label="Mobile view navigation"
           >
             <button
               type="button"
-              className={`mobile-dock-btn ${mobileDrawerOpen ? 'active' : ''}`}
+              className="mobile-dock-btn"
               aria-expanded={mobileDrawerOpen}
               onClick={() => setMobileDrawerOpen((v) => !v)}
             >
-              <Luggage size={18} strokeWidth={mobileDrawerOpen ? 2.35 : 2.05} />
+              <Luggage size={18} strokeWidth={2.2} />
               <span>Trips</span>
             </button>
 
             <button
               type="button"
-              className={`mobile-dock-btn ${
-                !mobileDrawerOpen && mobileDetent !== 'full' ? 'active' : ''
-              }`}
+              className="mobile-dock-btn"
               onClick={() => {
                 setMobileDrawerOpen(false);
                 setMapReady(true);
@@ -2693,13 +2691,13 @@ export const App: React.FC = () => {
             >
               {mobileDetent === 'full' ? (
                 <>
-                  <MapIcon size={18} strokeWidth={2.15} />
+                  <MapIcon size={18} strokeWidth={2.2} />
                   <span>Map</span>
                 </>
               ) : (
                 <>
-                  <List size={18} strokeWidth={2.35} />
-                  <span>List</span>
+                  <CalendarDays size={18} strokeWidth={2.2} />
+                  <span>Agenda</span>
                 </>
               )}
             </button>

@@ -4353,7 +4353,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
       0 10px 28px rgba(0, 0, 0, 0.28);
   }
 
-  /* iOS 26 Liquid Glass Minimal Floating Bottom Controls (Trips · Map/List) + Circular "+" Button */
+  /* iOS 26 Liquid Glass Minimal Floating Bottom Controls (Trips · Map/Agenda) + Circular "+" Button */
   .mobile-floating-dock-wrap {
     display: flex;
     align-items: center;
@@ -4393,14 +4393,13 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     border-radius: var(--radius-pill);
     font-size: var(--type-caption);
     font-weight: 600;
-    color: var(--ink-secondary);
-    transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+    color: var(--ink-primary);
+    transition: background 140ms ease, transform 120ms ease;
   }
 
-  .mobile-dock-btn.active {
+  .mobile-dock-btn:active {
     background: var(--glass-active-pill);
-    box-shadow: var(--glass-active-highlight);
-    color: var(--ink-primary);
+    transform: scale(0.96);
   }
 
   .mobile-fab {
