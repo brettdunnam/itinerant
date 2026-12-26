@@ -84,28 +84,82 @@ function getNativeRouteBetweenUrl(
   return `maps://?${params.toString()}`;
 }
 
-function launchNativeWithFallback(nativeUrl: string, webUrl: string): void {
-  const startedAt = Date.now();
-  window.location.href = nativeUrl;
-  window.setTimeout(() => {
-    if (document.visibilityState === 'visible' && Date.now() - startedAt < 1800) {
-      window.open(webUrl, '_blank', 'noopener,noreferrer');
+function launchNativeIOSMaps(
+  nativeUrl: string,
+  appleFallbackUrl: string | null
+): void {
+  // Never call window.open(..., '_blank') inside an iOS standalone PWA — that leaves an
+  // empty white SFSafariViewController ("Search or enter website name" + X) sitting over
+  // Itinerant when the user switches back from Maps.
+  if (!appleFallbackUrl || nativeUrl === appleFallbackUrl) {
+    window.location.href = nativeUrl;
+    return;
+  }
+
+  let leftApp = false;
+  let timerId: number | null = null;
+
+  const cleanup = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
     }
-  }, 700);
+    document.removeEventListener('visibilitychange', markLeft);
+    window.removeEventListener('pagehide', markLeft);
+    window.removeEventListener('blur', markLeft);
+  };
+
+  const markLeft = () => {
+    leftApp = true;
+    cleanup();
+  };
+
+  document.addEventListener('visibilitychange', markLeft);
+  window.addEventListener('pagehide', markLeft);
+  window.addEventListener('blur', markLeft);
+
+  window.location.href = nativeUrl;
+
+  // Only if Google Maps is NOT installed on this iPhone (user stayed focused inside Itinerant
+  // for 1.5s without leaving), fall back natively to Apple Maps (maps://) — still zero white sheet.
+  timerId = window.setTimeout(() => {
+    const stillHere =
+      !leftApp &&
+      document.visibilityState === 'visible' &&
+      (typeof document.hasFocus !== 'function' || document.hasFocus());
+    cleanup();
+    if (stillHere) {
+      window.location.href = appleFallbackUrl;
+    }
+  }, 1500);
 }
 
 export function openDirections(
   point: LocationPoint,
   pref: MapsProvider = 'google',
-  event?: { preventDefault: () => void; stopPropagation: () => void }
+  event?: {
+    preventDefault: () => void;
+    stopPropagation: () => void;
+    currentTarget?: unknown;
+  }
 ): void {
   event?.stopPropagation();
   const provider = resolveMapsProvider(pref);
   const nativeUrl = getNativeDirectionsUrl(point, provider);
   if (nativeUrl) {
     event?.preventDefault();
-    const webUrl = getDirectionsUrl(point, pref);
-    launchNativeWithFallback(nativeUrl, webUrl);
+    const appleFallback =
+      provider === 'google' ? getNativeDirectionsUrl(point, 'apple') : null;
+    launchNativeIOSMaps(nativeUrl, appleFallback);
+    return;
+  }
+  // If triggered from a <button> (not an <a target="_blank">), open web maps explicitly
+  const isAnchor =
+    typeof HTMLAnchorElement !== 'undefined' &&
+    event?.currentTarget instanceof HTMLAnchorElement;
+  if (!isAnchor) {
+    event?.preventDefault();
+    window.open(getDirectionsUrl(point, pref), '_blank', 'noopener,noreferrer');
   }
 }
 
@@ -114,15 +168,34 @@ export function openRouteBetween(
   to: LocationPoint,
   mode: 'drive' | 'walk' | 'transit' = 'drive',
   pref: MapsProvider = 'google',
-  event?: { preventDefault: () => void; stopPropagation: () => void }
+  event?: {
+    preventDefault: () => void;
+    stopPropagation: () => void;
+    currentTarget?: unknown;
+  }
 ): void {
   event?.stopPropagation();
   const provider = resolveMapsProvider(pref);
   const nativeUrl = getNativeRouteBetweenUrl(from, to, mode, provider);
   if (nativeUrl) {
     event?.preventDefault();
-    const webUrl = getRouteBetweenUrl(from, to, mode, pref);
-    launchNativeWithFallback(nativeUrl, webUrl);
+    const appleFallback =
+      provider === 'google'
+        ? getNativeRouteBetweenUrl(from, to, mode, 'apple')
+        : null;
+    launchNativeIOSMaps(nativeUrl, appleFallback);
+    return;
+  }
+  const isAnchor =
+    typeof HTMLAnchorElement !== 'undefined' &&
+    event?.currentTarget instanceof HTMLAnchorElement;
+  if (!isAnchor) {
+    event?.preventDefault();
+    window.open(
+      getRouteBetweenUrl(from, to, mode, pref),
+      '_blank',
+      'noopener,noreferrer'
+    );
   }
 }
 
