@@ -65,7 +65,7 @@ interface AgendaViewProps {
   onReorderItem?: (itemId: string, targetDate: string, targetIndex: number) => void;
   onDeleteItem?: (itemId: string) => void;
   highlightedItemId?: string | null;
-  onHoverItem?: (itemId: string | null) => void;
+  enablePinHover?: boolean;
   onCopyCode?: (code: string) => void;
   onToast?: (msg: string) => void;
   onQuickPreviewAttachment?: (item: ItineraryItem) => void;
@@ -397,7 +397,7 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   onReorderItem,
   onDeleteItem,
   highlightedItemId,
-  onHoverItem,
+  enablePinHover = false,
   onCopyCode,
   onToast,
   onQuickPreviewAttachment,
@@ -1298,10 +1298,24 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
                         isBeingDragged ? 'is-dragging-source' : ''
                       } ${isHighlighted ? 'is-pin-highlighted' : ''}`.trim()}
                       onMouseEnter={
-                        onHoverItem ? () => onHoverItem(item.id) : undefined
+                        enablePinHover
+                          ? () =>
+                              window.dispatchEvent(
+                                new CustomEvent('itinerant-pin-hover', {
+                                  detail: item.id,
+                                })
+                              )
+                          : undefined
                       }
                       onMouseLeave={
-                        onHoverItem ? () => onHoverItem(null) : undefined
+                        enablePinHover
+                          ? () =>
+                              window.dispatchEvent(
+                                new CustomEvent('itinerant-pin-hover', {
+                                  detail: null,
+                                })
+                              )
+                          : undefined
                       }
                     >
                       {hasNext && (

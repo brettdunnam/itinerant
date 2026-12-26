@@ -34,13 +34,8 @@
   --accent-terracotta: #8a4526;
   --toast-action: #f27a6f;
 
-  /* Subtle surface washes for hourly timeline blocks */
-  --wash-vermilion: rgba(214, 59, 47, 0.08);
-  --wash-cobalt: rgba(31, 78, 140, 0.08);
-  --wash-ochre: rgba(184, 125, 20, 0.09);
-  --wash-pine: rgba(38, 97, 74, 0.08);
-  --wash-terracotta: rgba(138, 75, 46, 0.08);
-  --wash-neutral: rgba(18, 18, 17, 0.055);
+  /* Subtle danger hover wash */
+  --wash-danger: rgba(200, 50, 38, 0.08);
 
   --brand-bg: #141413;
   --brand-fg: #fafaf7;
@@ -100,9 +95,12 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  /* Strict 5-Token Concentric Radius System (+ Pill) */
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-sheet: 28px;
   --radius-pill: 999px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -138,12 +136,7 @@ html[data-theme='dark'] {
   --accent-terracotta: #d88f6d;
   --toast-action: #b8291e;
 
-  --wash-vermilion: rgba(226, 91, 79, 0.14);
-  --wash-cobalt: rgba(98, 147, 214, 0.14);
-  --wash-ochre: rgba(216, 160, 60, 0.14);
-  --wash-pine: rgba(83, 162, 129, 0.14);
-  --wash-terracotta: rgba(200, 127, 93, 0.14);
-  --wash-neutral: rgba(243, 242, 236, 0.08);
+  --wash-danger: rgba(236, 107, 95, 0.14);
 
   --brand-bg: #f3f2ec;
   --brand-fg: #131312;
@@ -274,11 +267,8 @@ a {
 
 .app-shell.modal-open .workspace-scroll,
 .app-shell.modal-open .sidebar-trips,
-.app-shell.modal-open .map-stops-panel,
-.app-shell.modal-open .day-strip-wrap,
 .app-shell.modal-open .map-canvas-wrap,
 .app-shell.trips-sheet-open .workspace-scroll,
-.app-shell.trips-sheet-open .map-stops-panel,
 .app-shell.trips-sheet-open .map-canvas-wrap {
   overflow: hidden !important;
   touch-action: none !important;
@@ -326,19 +316,6 @@ a {
   letter-spacing: -0.03em;
   line-height: 1.1;
   color: var(--ink-primary);
-}
-
-.sidebar-section {
-  padding: 8px 14px;
-}
-
-.sidebar-section-label {
-  font-size: var(--type-caption);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-  padding: 8px 10px 6px;
 }
 
 .sidebar-trips {
@@ -760,6 +737,14 @@ a {
   .agenda-sheet-pane.trip-themed .mobile-settings-dot {
     box-shadow: 0 0 0 1.5px var(--trip-bg);
   }
+
+  .agenda-sheet-pane.trip-themed .up-next-card {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .agenda-sheet-pane.trip-themed .up-next-card:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
 }
 
 .topbar {
@@ -775,10 +760,6 @@ a {
   background: transparent;
   pointer-events: none;
   z-index: 30;
-}
-
-.main-area.has-banner .topbar {
-  top: 42px;
 }
 
 .topbar-left {
@@ -867,10 +848,6 @@ a {
   pointer-events: none;
 }
 
-.app-shell.full-bleed-trip .toolbar-icon-dot {
-  background: #ffffff;
-}
-
 .topbar-glass-btn:hover {
   background: var(--glass-active-pill);
 }
@@ -882,19 +859,6 @@ a {
 .topbar-glass-btn:disabled {
   opacity: 0.35;
   pointer-events: none;
-}
-
-.hours-label-short {
-  display: none;
-}
-
-@media (max-width: 1180px) {
-  .hours-label-long {
-    display: none;
-  }
-  .hours-label-short {
-    display: inline;
-  }
 }
 
 .icon-btn {
@@ -935,21 +899,11 @@ a {
   color: var(--ink-primary);
 }
 
-.icon-btn-outlined {
-  border: 1px solid var(--rule-structural);
-  background: transparent;
-}
-
-/* Mobile-only quiet iOS top back-link & scroll-linked floating title pill */
-.mobile-top-nav {
-  display: none;
-}
-
+/* Mobile-only scroll-linked floating title pill */
 .mobile-floating-title {
   display: none;
 }
 
-.mobile-only-flex,
 .mobile-only-bar,
 .mobile-only-inline {
   display: none !important;
@@ -1016,12 +970,6 @@ a {
   color: var(--ink-primary);
 }
 
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1082,27 +1030,13 @@ a {
   transform: scale(0.985);
 }
 
-.btn-ghost {
-  background: transparent;
-  color: var(--ink-secondary);
-}
-
-.btn-ghost:hover {
-  background: var(--bg-hover);
-  color: var(--ink-primary);
-}
-
-.btn-ghost:active {
-  background: var(--bg-active);
-}
-
 .btn-danger {
   background: transparent;
   color: var(--accent-vermilion);
 }
 
 .btn-danger:hover {
-  background: var(--wash-vermilion);
+  background: var(--wash-danger);
 }
 
 .btn-danger:active {
@@ -1136,6 +1070,7 @@ a {
 }
 
 .agenda-sheet-pane {
+  position: relative;
   order: 1;
   display: flex;
   flex-direction: column;
@@ -1143,6 +1078,26 @@ a {
   min-width: 0;
   background: var(--bg-canvas);
   z-index: 2;
+}
+
+@media (min-width: 900px) {
+  /* Soft top scroll edge fade so scrolling agenda items melt cleanly behind floating Liquid Glass pills */
+  .agenda-sheet-pane::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 68px;
+    background: linear-gradient(
+      to bottom,
+      var(--bg-canvas) 0%,
+      var(--bg-canvas) 22%,
+      transparent 100%
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
 }
 
 .unified-map-pane {
@@ -1194,14 +1149,6 @@ a {
 
 .mobile-sheet-drag-zone {
   display: none;
-}
-
-.workspace-map-shell {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
 }
 
 .trip-hero {
@@ -1375,14 +1322,14 @@ a {
   flex-shrink: 0;
 }
 
-/* Flighty-Inspired Active Trip "Up Next" Glance Card — unified 12px borderless surface */
+/* Flighty-Inspired Active Trip "Up Next" Glance Card — unified borderless surface */
 .up-next-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 14px 16px;
   margin-bottom: 28px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg-subtle);
   cursor: pointer;
   transition: background 140ms ease;
@@ -1449,21 +1396,13 @@ a {
   padding-left: 26px;
 }
 
-.app-shell.full-bleed-trip .up-next-card {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.app-shell.full-bleed-trip .up-next-card:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
 /* Shift Trip Dates checkbox row in TripModal */
 .trip-shift-toggle {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg-subtle);
   font-size: var(--type-subhead);
   color: var(--ink-primary);
@@ -1550,7 +1489,7 @@ a {
   gap: 12px;
   width: 100%;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   text-align: left;
   transition: background 120ms ease;
 }
@@ -1730,7 +1669,7 @@ a {
   backdrop-filter: var(--glass-popover-backdrop);
   -webkit-backdrop-filter: var(--glass-popover-backdrop);
   border: none;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--glass-shadow);
   padding: 6px;
   z-index: 40;
@@ -1744,7 +1683,7 @@ a {
   justify-content: space-between;
   gap: 10px;
   padding: 9px 11px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   text-align: left;
   font-size: var(--type-subhead);
   color: var(--ink-primary);
@@ -1804,28 +1743,6 @@ a {
   scroll-margin-top: 24px;
 }
 
-.agenda-attachment-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--type-caption);
-  font-weight: 600;
-  color: var(--ink-muted);
-}
-
-.agenda-arrival-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--type-caption);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-}
-
 .agenda-stay-banners {
   display: flex;
   flex-direction: column;
@@ -1839,7 +1756,7 @@ a {
   gap: 10px;
   width: 100%;
   padding: 10px 13px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg-subtle);
   color: var(--ink-primary);
   font-size: var(--type-body);
@@ -1872,7 +1789,7 @@ a {
   font-weight: 400;
   color: var(--ink-secondary);
   background: var(--bg-subtle);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 8px 12px;
   margin-top: -4px;
 }
@@ -2045,7 +1962,7 @@ a {
   left: -34px;
   width: 24px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2101,7 +2018,7 @@ body.is-dragging-agenda * {
 
 .agenda-day-block.is-drop-day .empty-day-prompt {
   border: 1.5px dashed var(--ink-primary);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 12px 14px;
   background: var(--bg-subtle);
   transition: background 140ms ease, border-color 140ms ease;
@@ -2110,7 +2027,7 @@ body.is-dragging-agenda * {
 .agenda-drop-indicator {
   position: fixed;
   height: 2.5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ink-primary);
   pointer-events: none;
   z-index: 1400;
@@ -2137,7 +2054,7 @@ body.is-dragging-agenda * {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: var(--glass-popover-bg);
   backdrop-filter: var(--glass-popover-backdrop);
   -webkit-backdrop-filter: var(--glass-popover-backdrop);
@@ -2238,7 +2155,7 @@ body.is-dragging-agenda * {
   right: 0;
   min-width: 184px;
   padding: 6px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--glass-popover-bg);
   backdrop-filter: var(--glass-popover-backdrop);
   -webkit-backdrop-filter: var(--glass-popover-backdrop);
@@ -2256,7 +2173,7 @@ body.is-dragging-agenda * {
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   font-size: var(--type-subhead);
   font-weight: 500;
   color: var(--ink-primary);
@@ -2273,7 +2190,7 @@ body.is-dragging-agenda * {
 }
 
 .row-action-item.danger:hover {
-  background: rgba(214, 59, 47, 0.08);
+  background: var(--wash-danger);
 }
 
 .row-action-divider {
@@ -2336,7 +2253,7 @@ body.is-dragging-agenda * {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   color: #ffffff;
   font-size: var(--type-caption);
   font-weight: 600;
@@ -2700,15 +2617,6 @@ body.is-dragging-agenda * {
   background: var(--ink-inverse);
 }
 
-.map-stop-body {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-
 .detail-header-stack {
   display: flex;
   flex-direction: column;
@@ -2887,7 +2795,7 @@ body.is-dragging-agenda * {
   align-items: center;
   justify-content: center;
   padding: 26px 18px;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   border: 1.5px dashed var(--rule-structural);
   background: var(--bg-canvas);
   transition: border-color 140ms ease, background 140ms ease;
@@ -2924,14 +2832,14 @@ body.is-dragging-agenda * {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--bg-subtle);
 }
 
 .import-trip-target {
   background: var(--bg-subtle);
   padding: 12px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
 }
 
 .import-review-days {
@@ -2957,7 +2865,7 @@ body.is-dragging-agenda * {
 
 .import-review-row {
   border: 1px solid var(--rule-structural);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   padding: 10px 12px;
   transition: opacity 140ms ease, background 140ms ease;
 }
@@ -3029,166 +2937,14 @@ body.is-dragging-agenda * {
 }
 
 /* ==========================================================================
-   Hour-by-Hour Schedule View (Swiss Vertical Time Grid)
-   ========================================================================== */
-
-.hourly-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
-  gap: 12px;
-}
-
-.hourly-grid-container {
-  position: relative;
-  display: grid;
-  grid-template-columns: 86px 1fr;
-  user-select: none;
-}
-
-.hourly-gutter {
-  position: relative;
-}
-
-.hourly-label {
-  position: absolute;
-  left: 0;
-  width: 74px;
-  transform: translateY(-50%);
-  font-size: var(--type-caption);
-  font-weight: 600;
-  color: var(--ink-muted);
-  text-align: right;
-  padding-right: 12px;
-  white-space: nowrap;
-}
-
-.hourly-canvas {
-  position: relative;
-}
-
-.hourly-slot {
-  height: 96px;
-  border-top: 1px solid var(--rule-faint);
-  position: relative;
-  transition: background 120ms ease;
-  cursor: pointer;
-}
-
-.hourly-slot:hover {
-  background: var(--bg-hover);
-}
-
-.hourly-slot-add-hint {
-  position: absolute;
-  right: 12px;
-  top: 8px;
-  font-size: var(--type-caption);
-  font-weight: 600;
-  color: var(--ink-muted);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.hourly-slot:hover .hourly-slot-add-hint {
-  opacity: 1;
-}
-
-.hourly-event {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  box-sizing: border-box;
-  border-radius: var(--radius-sm);
-  padding: 7px 12px;
-  border-left: 3.5px solid var(--ink-primary);
-  background: var(--wash-neutral);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  overflow: hidden;
-  cursor: pointer;
-  transition: transform 140ms ease, filter 140ms ease;
-  z-index: 5;
-}
-
-.hourly-event.compact {
-  padding: 2px 10px;
-  justify-content: center;
-}
-
-.hourly-event.compact .hourly-event-title {
-  font-size: var(--type-subhead);
-  line-height: 1.2;
-}
-
-.hourly-event.compact .hourly-event-time {
-  font-size: var(--type-caption);
-}
-
-.hourly-event.micro {
-  padding: 0 8px;
-  justify-content: center;
-  border-radius: 4px;
-}
-
-.hourly-event.micro .hourly-event-title {
-  font-size: var(--type-caption);
-  line-height: 1;
-}
-
-.hourly-event.micro .hourly-event-time {
-  font-size: var(--type-caption);
-  line-height: 1;
-}
-
-.hourly-event:hover {
-  filter: brightness(0.97);
-}
-
-.hourly-event-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.hourly-event-title {
-  font-size: var(--type-subhead);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hourly-event-time {
-  font-size: var(--type-subhead);
-  font-weight: 500;
-  color: var(--ink-secondary);
-  flex-shrink: 0;
-}
-
-.hourly-event-sub {
-  font-size: var(--type-subhead);
-  color: var(--ink-secondary);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ==========================================================================
-   Map View (Edge-to-Edge Flighty-Style Floating Capsules + Editorial Pin Drawer)
+   Map View (Edge-to-Edge Flighty-Style Floating Capsules)
    ========================================================================== */
 
 .map-floating-controls {
   position: absolute;
   top: calc(62px + var(--safe-top));
   left: 16px;
-  right: 356px;
+  right: 16px;
   z-index: 12;
   display: flex;
   align-items: center;
@@ -3309,13 +3065,6 @@ body.is-dragging-agenda * {
   height: 36px;
 }
 
-.map-body {
-  flex: 1;
-  display: block;
-  min-height: 0;
-  position: relative;
-}
-
 .map-canvas-wrap {
   position: relative;
   width: 100%;
@@ -3420,7 +3169,7 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
   backdrop-filter: var(--glass-popover-backdrop);
   -webkit-backdrop-filter: var(--glass-popover-backdrop);
   color: var(--ink-primary);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   border: none;
   box-shadow: var(--glass-shadow);
   padding: 12px 14px;
@@ -3475,85 +3224,6 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 
 .map-callout-addr {
   max-width: 100%;
-}
-
-.map-stops-panel {
-  position: absolute;
-  top: calc(64px + var(--safe-top));
-  right: 16px;
-  bottom: 34px;
-  width: 324px;
-  border-radius: 22px;
-  border: none;
-  background: var(--glass-popover-bg);
-  backdrop-filter: var(--glass-popover-backdrop);
-  -webkit-backdrop-filter: var(--glass-popover-backdrop);
-  box-shadow: var(--glass-shadow);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  z-index: 15;
-  transition: opacity 220ms ease, transform 240ms var(--ease-out);
-}
-
-.map-stops-panel.desktop-hidden {
-  opacity: 0;
-  transform: translateX(24px);
-  pointer-events: none;
-}
-
-.map-sheet-handle {
-  padding: 14px 16px 8px;
-  flex-shrink: 0;
-}
-
-.map-sheet-grabber {
-  display: none;
-}
-
-.map-stops-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.map-stops-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  padding: 0 16px 20px;
-}
-
-.map-stop-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 10px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: background 140ms ease;
-}
-
-.map-stop-row:hover,
-.map-stop-row.selected {
-  background: var(--bg-hover);
-}
-
-.map-pin-badge {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--type-caption);
-  font-weight: 700;
-  color: #ffffff;
-  flex-shrink: 0;
-  margin-top: 1px;
 }
 
 /* Custom MapLibre Circular Pins (Individual Stop + Concentric Dashed-Ring Group) */
@@ -3679,7 +3349,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   max-height: min(88dvh, 780px);
   background: var(--bg-sheet);
   border: 1px solid var(--rule-structural);
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3787,7 +3457,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   min-width: 0;
   max-width: 100%;
   padding: 11px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   border: 1.5px solid transparent;
   background: var(--bg-subtle);
   color: var(--ink-primary);
@@ -3960,46 +3630,6 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   box-shadow: 0 0 0 2.5px var(--bg-sheet), 0 0 0 4.5px var(--ink-primary);
 }
 
-/* Importer Preview List */
-.import-samples {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.sample-btn {
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  border: 1px solid var(--rule-structural);
-  font-size: var(--type-subhead);
-  font-weight: 600;
-  color: var(--ink-primary);
-  transition: background 140ms ease, transform 120ms ease;
-}
-
-.sample-btn:hover {
-  background: var(--bg-hover);
-}
-
-.sample-btn:active {
-  background: var(--bg-active);
-  transform: scale(0.985);
-}
-
-.parsed-item-row {
-  padding: 14px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.parsed-item-row + .parsed-item-row {
-  border-top: 1px solid var(--rule-faint);
-}
-
 /* Floating Smoked Liquid Glass Pills — App Updates, Live Read-Only Share & Toasts */
 .floating-banner {
   position: fixed;
@@ -4135,11 +3765,6 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     right 240ms var(--ease-out);
 }
 
-.desktop-fab.in-map-with-panel {
-  right: 358px;
-  bottom: 34px;
-}
-
 .desktop-fab.in-map {
   right: 24px;
   bottom: 34px;
@@ -4179,7 +3804,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     background: var(--bg-surface);
     border-right: none;
     border-top: 1px solid var(--rule-structural);
-    border-radius: 28px 28px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding-top: 0;
     padding-bottom: calc(10px + var(--safe-bottom));
     transform: translateY(104%);
@@ -4264,6 +3889,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     right: 14px;
     z-index: 14;
     display: inline-flex;
+    transition: opacity 200ms ease, background 140ms ease, transform 120ms ease;
   }
 
   .icon-btn.sidebar-mobile-close {
@@ -4287,7 +3913,6 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     display: none !important;
   }
 
-  .mobile-only-flex,
   .mobile-only-inline {
     display: inline-flex !important;
   }
@@ -4381,16 +4006,6 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     gap: 10px;
   }
 
-  .hourly-grid-container {
-    grid-template-columns: 72px 1fr;
-  }
-
-  .hourly-label {
-    width: 64px;
-    font-size: var(--type-caption);
-    padding-right: 8px;
-  }
-
   /* Unified Map-Behind-Agenda 4-Detent Sheet on Mobile (< 900px) */
   .unified-stage {
     display: block;
@@ -4438,7 +4053,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
 
   .agenda-sheet-pane.is-dragging {
     transition: none !important;
-    border-radius: 26px 26px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.28);
   }
 
@@ -4450,7 +4065,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
 
   .agenda-sheet-pane.detent-peek {
     transform: translate3d(0, 30dvh, 0);
-    border-radius: 26px 26px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow:
       0 -10px 36px rgba(0, 0, 0, 0.26),
       inset 0 1px 0 rgba(255, 255, 255, 0.22);
@@ -4458,7 +4073,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
 
   .agenda-sheet-pane.detent-half {
     transform: translate3d(0, 52dvh, 0);
-    border-radius: 26px 26px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow:
       0 -10px 36px rgba(0, 0, 0, 0.26),
       inset 0 1px 0 rgba(255, 255, 255, 0.22);
@@ -4466,10 +4081,29 @@ html[data-theme='dark'] .rand-map-group-pin::after {
 
   .agenda-sheet-pane.detent-map {
     transform: translate3d(0, calc(100dvh - 154px - var(--safe-bottom)), 0);
-    border-radius: 26px 26px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow:
       0 -12px 36px rgba(0, 0, 0, 0.30),
       inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+
+  /* Crisp 0.5px top hairline on light/dark non-themed mobile Agenda sheets over pale map tiles */
+  .agenda-sheet-pane:not(.trip-themed).detent-peek,
+  .agenda-sheet-pane:not(.trip-themed).detent-half,
+  .agenda-sheet-pane:not(.trip-themed).detent-map,
+  .agenda-sheet-pane:not(.trip-themed).is-dragging {
+    box-shadow:
+      0 -10px 32px rgba(0, 0, 0, 0.14),
+      inset 0 0.5px 0 rgba(0, 0, 0, 0.12);
+  }
+
+  html[data-theme='dark'] .agenda-sheet-pane:not(.trip-themed).detent-peek,
+  html[data-theme='dark'] .agenda-sheet-pane:not(.trip-themed).detent-half,
+  html[data-theme='dark'] .agenda-sheet-pane:not(.trip-themed).detent-map,
+  html[data-theme='dark'] .agenda-sheet-pane:not(.trip-themed).is-dragging {
+    box-shadow:
+      0 -12px 36px rgba(0, 0, 0, 0.45),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
   }
 
   .mobile-sheet-drag-zone {
@@ -4576,9 +4210,16 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   }
 
   .unified-stage.detent-full .map-floating-controls,
-  .unified-stage.detent-full .mobile-map-settings-btn,
   .unified-stage.detent-full .map-camera-controls,
   .unified-stage.detent-full .maplibregl-ctrl-bottom-right {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Show map-layer Settings gear ONLY when Trip Hero is tucked away in full Map detent */
+  .unified-stage.detent-full .mobile-map-settings-btn,
+  .unified-stage.detent-peek .mobile-map-settings-btn,
+  .unified-stage.detent-half .mobile-map-settings-btn {
     opacity: 0;
     pointer-events: none;
   }
@@ -4710,7 +4351,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     width: 100%;
     max-width: 100%;
     max-height: 92dvh;
-    border-radius: 28px 28px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     border-left: none;
     border-right: none;
     border-bottom: none;
@@ -4951,7 +4592,6 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   }
 
   .sidebar,
-  .map-stops-panel,
   .btn,
   .icon-btn,
   .floating-pill-btn,
@@ -5006,18 +4646,6 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   animation: spin 750ms linear infinite;
 }
 
-.ptr-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  overflow: hidden;
-  font-size: var(--type-subhead);
-  font-weight: 500;
-  color: var(--ink-secondary);
-  transition: height 180ms var(--ease-out), opacity 180ms ease;
-}
-
 /* ==========================================================================
    Clean Swiss Print / Save-as-PDF Itinerary Stylesheet
    ========================================================================== */
@@ -5048,13 +4676,14 @@ html[data-theme='dark'] .rand-map-group-pin::after {
 
   .sidebar,
   .sidebar-backdrop,
-  .desktop-topbar,
-  .mobile-topbar,
+  .topbar,
+  .mobile-floating-title,
   .mobile-floating-dock-wrap,
+  .mobile-hero-actions,
+  .mobile-map-settings-btn,
   .desktop-fab,
   .floating-banner,
   .toast,
-  .ptr-indicator,
   .agenda-day-hover-add,
   .agenda-day-chevron,
   .agenda-drag-handle,
@@ -5065,7 +4694,11 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   .mobile-sheet-drag-zone,
   .trip-edit-btn,
   .up-next-card,
-  .day-controls-row {
+  .day-controls-bar {
+    display: none !important;
+  }
+
+  .agenda-sheet-pane::before {
     display: none !important;
   }
 

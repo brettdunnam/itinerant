@@ -56,7 +56,6 @@ interface SettingsModalProps {
   isStandalone: boolean;
   canPromptInstall: boolean;
   isInstalledOnDevice?: boolean;
-  focusInstall?: boolean;
   onPromptInstall: () => void;
   onSyncNow: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
@@ -78,7 +77,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isStandalone,
   canPromptInstall,
   isInstalledOnDevice = false,
-  focusInstall = false,
   onPromptInstall,
   onSyncNow,
   onUpdateSettings,
@@ -87,15 +85,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const installSectionRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!focusInstall) return;
-    const t = window.setTimeout(() => {
-      installSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 80);
-    return () => window.clearTimeout(t);
-  }, [focusInstall]);
   const [mode, setMode] = useState<'signin' | 'signup'>(initialAuthMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -735,11 +724,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* 4. Install as App (only shown inside browser tabs) */}
             {!isStandalone && (
-              <section
-                ref={installSectionRef}
-                className="form-stack"
-                style={{ gap: 12 }}
-              >
+              <section className="form-stack" style={{ gap: 12 }}>
                 <span className="field-label">Install App</span>
                 {canPromptInstall ? (
                   <div>

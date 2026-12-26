@@ -61,7 +61,7 @@ export function getSharedForwardingAddress(): string {
 
 let lastLocalWriteAt = 0;
 
-export function markLocalCloudWrite(): void {
+function markLocalCloudWrite(): void {
   lastLocalWriteAt = Date.now();
 }
 
@@ -144,7 +144,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile | null>
   return (inserted as UserProfile) || null;
 }
 
-export async function fetchCloudTrips(userId: string): Promise<Trip[] | null> {
+async function fetchCloudTrips(userId: string): Promise<Trip[] | null> {
   const { data, error } = await supabase
     .from('trips')
     .select('*')

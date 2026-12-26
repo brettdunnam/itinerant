@@ -214,7 +214,7 @@ export function formatTime(hhmm: string | undefined, format: TimeFormat): string
   return `${h12}:${m} ${suffix}`;
 }
 
-export function formatDuration(startTime?: string, endTime?: string): string | null {
+function formatDuration(startTime?: string, endTime?: string): string | null {
   if (!startTime || !endTime) return null;
   let diff = timeToMinutes(endTime) - timeToMinutes(startTime);
   if (diff <= 0) diff += 24 * 60;

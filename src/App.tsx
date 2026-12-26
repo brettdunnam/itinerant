@@ -11,7 +11,6 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
-  Clock,
   Cloud,
   Columns2,
   FileInput,
@@ -25,7 +24,6 @@ import {
   Moon,
   PanelLeft,
   Paperclip,
-  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -62,7 +60,6 @@ import {
   formatDestinationLocalTime,
   getDaySpan,
   getTripDates,
-  getTripStatus,
   sortDayItems,
   toIsoDate,
 } from './lib/dates';
@@ -101,9 +98,16 @@ import { BrandMark, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { DayJumpMenu } from './components/DayJumpMenu';
 import { SidebarTripRow } from './components/SidebarTripRow';
+import { TripHero } from './components/TripHero';
+import { InstallInfoModal } from './components/InstallInfoModal';
 
-// Lazy-load secondary views & modals so iPhone cold-start JS stays lean and instant
-const MapView = lazy(() => import('./components/MapView'));
+// Lazy-load secondary views & modals so iPhone cold-start JS stays lean and instant.
+// On Desktop (>= 900px), Split View renders the map immediately so kick off chunk preload early.
+const loadMapView = () => import('./components/MapView');
+if (typeof window !== 'undefined' && window.innerWidth >= 900) {
+  void loadMapView();
+}
+const MapView = lazy(loadMapView);
 const DocumentLightbox = lazy(() =>
   import('./components/DocumentLightbox').then((m) => ({
     default: m.DocumentLightbox,
@@ -205,11 +209,9 @@ export const App: React.FC = () => {
   });
   const [desktopLayout, setDesktopLayout] = useState<DesktopLayout>('split');
   const [mobileDetent, setMobileDetent] = useState<MobileSheetDetent>('full');
-  const [sheetDragY, setSheetDragY] = useState<number | null>(null);
   const [mapReady, setMapReady] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 900 : true
   );
-  const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
   const [selectedPinItemId, setSelectedPinItemId] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
   const [upcomingCollapsed, setUpcomingCollapsed] = useState(false);
@@ -234,7 +236,6 @@ export const App: React.FC = () => {
   const [settingsModal, setSettingsModal] = useState<{
     open: boolean;
     authMode?: 'signin' | 'signup';
-    focusInstall?: boolean;
   }>({ open: false });
   const [tripDocsOpen, setTripDocsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -256,6 +257,8 @@ export const App: React.FC = () => {
   const [offlineDismissed, setOfflineDismissed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
+  const agendaSheetRef = useRef<HTMLElement | null>(null);
+  const sheetDragYRef = useRef<number | null>(null);
   const sheetDragRef = useRef<{
     startY: number;
     startX: number;
@@ -663,6 +666,19 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const applySheetDragDom = useCallback((y: number | null) => {
+    sheetDragYRef.current = y;
+    const el = agendaSheetRef.current;
+    if (!el) return;
+    if (y === null) {
+      el.classList.remove('is-dragging');
+      el.style.transform = '';
+    } else {
+      el.classList.add('is-dragging');
+      el.style.transform = `translate3d(0, ${y}px, 0)`;
+    }
+  }, []);
+
   const handleSheetTouchStart = (
     e: React.TouchEvent<HTMLElement>,
     source: 'handle' | 'body'
@@ -692,7 +708,7 @@ export const App: React.FC = () => {
     if (!st || !isMobileViewport || e.touches.length !== 1) return;
     if (document.body.classList.contains('is-dragging-agenda')) {
       sheetDragRef.current = null;
-      setSheetDragY(null);
+      applySheetDragDom(null);
       return;
     }
     const t = e.touches[0];
@@ -714,17 +730,13 @@ export const App: React.FC = () => {
           sheetDragRef.current = null;
           return;
         }
-        if ((mobileDetent === 'peek' || mobileDetent === 'half') && dy < 0 && !atTop) {
-          sheetDragRef.current = null;
-          return;
-        }
-        if ((mobileDetent === 'peek' || mobileDetent === 'half') && dy > 0 && !atTop) {
+        if ((mobileDetent === 'peek' || mobileDetent === 'half') && !atTop) {
           sheetDragRef.current = null;
           return;
         }
       }
       st.engaged = true;
-      setMapReady(true);
+      setMapReady((ready) => ready || true);
     }
 
     const now = performance.now();
@@ -741,20 +753,20 @@ export const App: React.FC = () => {
         : rawY > maxY
           ? maxY + (rawY - maxY) * 0.25
           : rawY;
-    setSheetDragY(clampedY);
+    applySheetDragDom(clampedY);
   };
 
   const handleSheetTouchEnd = () => {
     const st = sheetDragRef.current;
     sheetDragRef.current = null;
     if (!st || !st.engaged) {
-      setSheetDragY(null);
+      applySheetDragDom(null);
       return;
     }
 
     const order: MobileSheetDetent[] = ['full', 'peek', 'half', 'map'];
     const currentIdx = order.indexOf(mobileDetent);
-    const currentY = sheetDragY ?? st.baseY;
+    const currentY = sheetDragYRef.current ?? st.baseY;
     const vy = st.vy;
 
     let nextDetent: MobileSheetDetent = mobileDetent;
@@ -779,7 +791,7 @@ export const App: React.FC = () => {
       nextDetent = bestDetent;
     }
 
-    setSheetDragY(null);
+    applySheetDragDom(null);
     setMobileDetent(nextDetent);
   };
 
@@ -952,7 +964,7 @@ export const App: React.FC = () => {
     isMobileViewport && settings.fullBleedColor && activeTrip && activePalette
   );
   // Full-bleed jewel status bar ONLY when mobile Agenda sheet reaches the very top ('full')
-  const isFullBleedActive = Boolean(isMobileColorTrip && mobileDetent === 'full' && sheetDragY === null);
+  const isFullBleedActive = Boolean(isMobileColorTrip && mobileDetent === 'full');
 
   // Apply theme to document, html/body overscroll bg & dynamic iOS status bar theme-color
   useEffect(() => {
@@ -2240,7 +2252,7 @@ export const App: React.FC = () => {
         </header>
 
         {/* Mobile-only Scroll-Linked Floating Trip Title Capsule (only when at Full Agenda detent) */}
-        {activeTrip && mobileDetent === 'full' && sheetDragY === null && (() => {
+        {activeTrip && mobileDetent === 'full' && (() => {
           const floatingDayNum =
             selectedDay !== 'all'
               ? Math.max(1, tripDates.indexOf(selectedDay) + 1)
@@ -2441,9 +2453,7 @@ export const App: React.FC = () => {
           </main>
         ) : (
           <div
-            className={`unified-stage layout-${desktopLayout} detent-${mobileDetent} ${
-              sheetDragY !== null ? 'is-sheet-dragging' : ''
-            }`.trim()}
+            className={`unified-stage layout-${desktopLayout} detent-${mobileDetent}`}
           >
             {/* Always-Behind Live Map (Mobile backdrop / Desktop Split right pane / Full Map) */}
             <div className="unified-map-pane">
@@ -2475,7 +2485,7 @@ export const App: React.FC = () => {
                     settings={settings}
                     desktopLayout={desktopLayout}
                     mobileDetent={mobileDetent}
-                    highlightedItemId={hoveredItemId || selectedPinItemId}
+                    highlightedItemId={selectedPinItemId}
                     onSelectPinItem={handleSelectPinFromMap}
                     onOpenItemDetail={setViewingItem}
                     onOpenSettings={() => setSettingsModal({ open: true })}
@@ -2488,21 +2498,17 @@ export const App: React.FC = () => {
 
             {/* Draggable Flighty Agenda Sheet (Mobile) / Left Editorial Column (Desktop) */}
             <section
+              ref={agendaSheetRef}
               className={`agenda-sheet-pane detent-${mobileDetent} ${
                 isMobileColorTrip ? 'trip-themed' : ''
-              } ${sheetDragY !== null ? 'is-dragging' : ''}`.trim()}
+              }`.trim()}
               style={
-                {
-                  ...(isMobileColorTrip && activePalette
-                    ? {
-                        '--trip-bg': activePalette.bg,
-                        '--trip-bg-deep': activePalette.bgDeep,
-                      }
-                    : {}),
-                  ...(isMobileViewport && sheetDragY !== null
-                    ? { transform: `translate3d(0, ${sheetDragY}px, 0)` }
-                    : {}),
-                } as React.CSSProperties
+                isMobileColorTrip && activePalette
+                  ? ({
+                      '--trip-bg': activePalette.bg,
+                      '--trip-bg-deep': activePalette.bgDeep,
+                    } as React.CSSProperties)
+                  : undefined
               }
             >
               {/* Mobile-only top grabber & tucked Trip Footer (when at 'map' detent) */}
@@ -2559,149 +2565,21 @@ export const App: React.FC = () => {
                     } as React.CSSProperties
                   }
                 >
-                  {/* Clean Swiss Trip Header: Title (accent) + quiet Edit → Location → Dates → Status */}
-                  <header className="trip-hero">
-                    <div className="trip-title-row">
-                      <div className="trip-title-with-edit">
-                        <h1
-                          className="trip-title"
-                          style={{
-                            color: isMobileColorTrip
-                              ? '#FFFFFF'
-                              : getAccentCssVar(activeTrip.accent),
-                          }}
-                        >
-                          {activeTrip.title}
-                        </h1>
-                        {!isReadOnlyShare && (
-                          <button
-                            type="button"
-                            className="icon-btn trip-edit-btn"
-                            aria-label="Edit trip"
-                            title="Edit trip"
-                            onClick={() =>
-                              setTripModalState({ open: true, trip: activeTrip })
-                            }
-                          >
-                            <Pencil size={15} />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Mobile-only uniform top-right utility row: Passes + Search (6+ stops) + Settings */}
-                      <div className="mobile-hero-actions">
-                        {(!isReadOnlyShare ||
-                          (activeTrip.documents &&
-                            activeTrip.documents.length > 0)) && (
-                          <button
-                            type="button"
-                            className="mobile-settings-btn"
-                            aria-label="Trip passes and documents"
-                            onClick={() => setTripDocsOpen(true)}
-                          >
-                            <Paperclip size={17} strokeWidth={2.25} />
-                            {activeTrip.documents &&
-                              activeTrip.documents.length > 0 && (
-                                <span
-                                  className="toolbar-icon-dot"
-                                  aria-hidden="true"
-                                />
-                              )}
-                          </button>
-                        )}
-                        {activeTrip.items.length >= 6 && (
-                          <button
-                            type="button"
-                            className="mobile-settings-btn"
-                            aria-label="Search itinerary"
-                            onClick={() => setSearchOpen(true)}
-                          >
-                            <Search size={17} strokeWidth={2.25} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="mobile-settings-btn"
-                          aria-label="Settings and account"
-                          onClick={() => setSettingsModal({ open: true })}
-                        >
-                          <Settings size={17} strokeWidth={2.25} />
-                          {syncAlertDotColor && (
-                            <span
-                              className="mobile-settings-dot"
-                              style={{ background: syncAlertDotColor }}
-                            />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="trip-meta-stack">
-                      {activeTrip.destination &&
-                        activeTrip.destination.toLowerCase() !==
-                          activeTrip.title.toLowerCase() && (
-                          <div className="trip-destination">
-                            {activeTrip.destination}
-                          </div>
-                        )}
-
-                      <div className="trip-dates-line tabular">
-                        {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
-                      </div>
-
-                      {(() => {
-                        const status = getTripStatus(
-                          activeTrip.startDate,
-                          activeTrip.endDate,
-                          tripDates.length,
-                          todayIso
-                        );
-                        return (
-                          <div className="trip-status-row tabular">
-                            {status.progress !== undefined && (
-                              <span
-                                className="trip-progress-track"
-                                aria-hidden="true"
-                              >
-                                <span
-                                  className="trip-progress-fill"
-                                  style={{
-                                    width: `${Math.round(status.progress * 100)}%`,
-                                  }}
-                                />
-                              </span>
-                            )}
-                            <span>{status.label}</span>
-                            {destinationLocalTime && (
-                              <>
-                                <span
-                                  className="trip-localtime-dot"
-                                  aria-hidden="true"
-                                >
-                                  ·
-                                </span>
-                                <span
-                                  className="trip-localtime-glance tabular"
-                                  title={`Current local time in ${destinationLocalTime.placeLabel}`}
-                                >
-                                  <Clock size={12} strokeWidth={2} />
-                                  <span>
-                                    {destinationLocalTime.placeLabel}{' '}
-                                    {destinationLocalTime.timeText} (
-                                    {destinationLocalTime.diffLabel})
-                                  </span>
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </div>
-
-                    {activeTrip.notes && (
-                      <p className="trip-notes-line">{activeTrip.notes}</p>
-                    )}
-                  </header>
+                  <TripHero
+                    trip={activeTrip}
+                    totalDays={tripDates.length}
+                    todayIso={todayIso}
+                    isReadOnlyShare={isReadOnlyShare}
+                    isMobileColorTrip={isMobileColorTrip}
+                    syncAlertDotColor={syncAlertDotColor}
+                    destinationLocalTime={destinationLocalTime}
+                    onEditTrip={() =>
+                      setTripModalState({ open: true, trip: activeTrip })
+                    }
+                    onOpenDocs={() => setTripDocsOpen(true)}
+                    onOpenSearch={() => setSearchOpen(true)}
+                    onOpenSettings={() => setSettingsModal({ open: true })}
+                  />
 
                   {/* Mobile-only Day Pill inside Agenda (when at full detent; on map detents, floating Day pill sits over the map) */}
                   {tripDates.length > 1 && mobileDetent === 'full' && (
@@ -2726,11 +2604,7 @@ export const App: React.FC = () => {
                     settings={settings}
                     readOnly={isReadOnlyShare}
                     highlightedItemId={selectedPinItemId}
-                    onHoverItem={
-                      !isMobileViewport && desktopLayout === 'split'
-                        ? setHoveredItemId
-                        : undefined
-                    }
+                    enablePinHover={!isMobileViewport && desktopLayout === 'split'}
                     onSelectDay={handleSelectDay}
                     onSelectItem={setViewingItem}
                     onEditItem={isReadOnlyShare ? undefined : setEditingItem}
@@ -2970,7 +2844,6 @@ export const App: React.FC = () => {
           isStandalone={isStandalone}
           canPromptInstall={Boolean(installPrompt)}
           isInstalledOnDevice={isInstalledOnDevice}
-          focusInstall={Boolean(settingsModal.focusInstall)}
           onPromptInstall={handlePromptInstall}
           onSyncNow={() => {
             if (user) void pullCloudTrips(user.id);
@@ -3110,124 +2983,16 @@ export const App: React.FC = () => {
           </div>
         )}
 
-      {installInfoOpen && (() => {
-        const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-        const isIOS = /iPhone|iPad|iPod/i.test(ua);
-        const isEdge = /Edg\//i.test(ua);
-        const isChromium = /Chrome|Chromium|Edg\//i.test(ua) && !isIOS;
-        const appsUrl = isEdge ? 'edge://apps' : 'chrome://apps';
-        const showAlreadyInstalled = !isIOS && (isInstalledOnDevice || isChromium);
-
-        return (
-          <div
-            className="sheet-backdrop"
-            onClick={() => setInstallInfoOpen(false)}
-          >
-            <div
-              className="sheet-panel"
-              style={{ maxWidth: 420 }}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="install-info-title"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="sheet-grabber" aria-hidden="true" />
-              <div className="sheet-header">
-                <h2 id="install-info-title" className="sheet-title">
-                  {showAlreadyInstalled ? 'Already Installed' : 'Install Itinerant'}
-                </h2>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setInstallInfoOpen(false)}
-                  aria-label="Close"
-                >
-                  <X size={16} strokeWidth={2} />
-                </button>
-              </div>
-              <div
-                className="sheet-body"
-                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-              >
-                {isIOS ? (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: 'var(--type-body)',
-                      color: 'var(--ink-secondary)',
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    Tap Safari’s <strong>Share</strong> button at the bottom of your
-                    screen, scroll down, and tap <strong>Add to Home Screen</strong> to
-                    install the full-screen app.
-                  </p>
-                ) : showAlreadyInstalled ? (
-                  <>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: 'var(--type-body)',
-                        color: 'var(--ink-primary)',
-                        lineHeight: 1.55,
-                      }}
-                    >
-                      This app is already installed on this computer.
-                    </p>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: 'var(--type-subhead)',
-                        color: 'var(--ink-secondary)',
-                        lineHeight: 1.55,
-                      }}
-                    >
-                      Click the <strong>Open in app</strong> icon on the right side of
-                      your browser’s address bar to launch it. If you deleted the
-                      desktop shortcut and want to reinstall it, open{' '}
-                      <code>{appsUrl}</code>, uninstall Itinerant, and refresh this page.
-                    </p>
-                  </>
-                ) : (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: 'var(--type-body)',
-                      color: 'var(--ink-secondary)',
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    To install Itinerant as a desktop app, open this site in{' '}
-                    <strong>Chrome</strong>, <strong>Edge</strong>, or{' '}
-                    <strong>Safari</strong> (File → Add to Dock).
-                  </p>
-                )}
-              </div>
-              <div className="sheet-footer" style={{ justifyContent: 'flex-end' }}>
-                {showAlreadyInstalled && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(appsUrl).catch(() => undefined);
-                      showToast(`Copied ${appsUrl} — paste into address bar`);
-                    }}
-                  >
-                    Copy {appsUrl}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setInstallInfoOpen(false)}
-                >
-                  Got it
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {installInfoOpen && (
+        <InstallInfoModal
+          isInstalledOnDevice={isInstalledOnDevice}
+          onCopyUrl={(url) => {
+            navigator.clipboard?.writeText(url).catch(() => undefined);
+            showToast(`Copied ${url} — paste into address bar`);
+          }}
+          onClose={() => setInstallInfoOpen(false)}
+        />
+      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

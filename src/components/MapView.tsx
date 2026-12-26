@@ -334,6 +334,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const onSelectPinRef = useRef(onSelectPinItem);
   onSelectPinRef.current = onSelectPinItem;
   const selectedIdRef = useRef<string | null>(null);
+  const hoveredItemIdRef = useRef<string | null>(null);
+  const highlightedItemIdRef = useRef<string | null>(highlightedItemId ?? null);
+  highlightedItemIdRef.current = highlightedItemId ?? null;
   const mobileDetentRef = useRef<MobileSheetDetent>(mobileDetent);
   mobileDetentRef.current = mobileDetent;
 
@@ -1078,15 +1081,33 @@ export const MapView: React.FC<MapViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat]);
 
-  // Keep selected / hovered ring highlight synced without rebuilding markers
-  useEffect(() => {
+  // Keep selected / hovered ring highlight synced without rebuilding markers or re-rendering
+  const syncMarkerHighlights = () => {
+    const activeHover = hoveredItemIdRef.current;
+    const activeHighlight = highlightedItemIdRef.current;
+    const activePinKey = selectedIdRef.current;
     markerMetaRef.current.forEach(({ pin, innerEl }) => {
       const isActive =
-        pin.pinKey === selectedId ||
-        (Boolean(highlightedItemId) && pin.item.id === highlightedItemId);
+        pin.pinKey === activePinKey ||
+        (Boolean(activeHighlight) && pin.item.id === activeHighlight) ||
+        (Boolean(activeHover) && pin.item.id === activeHover);
       innerEl.classList.toggle('is-selected', isActive);
     });
+  };
+
+  useEffect(() => {
+    syncMarkerHighlights();
   }, [selectedId, highlightedItemId]);
+
+  useEffect(() => {
+    const onPinHover = (ev: Event) => {
+      hoveredItemIdRef.current =
+        (ev as CustomEvent<string | null>).detail ?? null;
+      syncMarkerHighlights();
+    };
+    window.addEventListener('itinerant-pin-hover', onPinHover);
+    return () => window.removeEventListener('itinerant-pin-hover', onPinHover);
+  }, []);
 
   const fitOverview = (targetDetent: MobileSheetDetent = mobileDetentRef.current) => {
     const map = mapRef.current;

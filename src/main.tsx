@@ -54,14 +54,22 @@ class AppErrorBoundary extends React.Component<
             color: 'var(--ink-primary, #111111)',
           }}
         >
-          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 'var(--type-title, 22px)',
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+            }}
+          >
             Something went wrong
           </h1>
           <p
             style={{
               margin: 0,
               maxWidth: '40ch',
-              fontSize: 14,
+              fontSize: 'var(--type-subhead, 14px)',
+              lineHeight: 1.5,
               color: 'var(--ink-secondary, #555555)',
             }}
           >
@@ -74,11 +82,11 @@ class AppErrorBoundary extends React.Component<
             style={{
               marginTop: 8,
               padding: '10px 20px',
-              borderRadius: 999,
+              borderRadius: 'var(--radius-pill, 999px)',
               border: 'none',
-              background: '#111111',
-              color: '#ffffff',
-              fontSize: 14,
+              background: 'var(--btn-primary-bg, #111111)',
+              color: 'var(--ink-inverse, #ffffff)',
+              fontSize: 'var(--type-subhead, 14px)',
               fontWeight: 600,
               cursor: 'pointer',
             }}
