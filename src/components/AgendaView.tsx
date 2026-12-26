@@ -64,6 +64,8 @@ interface AgendaViewProps {
   onMoveItemToDay?: (itemId: string, targetDate: string) => void;
   onReorderItem?: (itemId: string, targetDate: string, targetIndex: number) => void;
   onDeleteItem?: (itemId: string) => void;
+  highlightedItemId?: string | null;
+  onHoverItem?: (itemId: string | null) => void;
   onCopyCode?: (code: string) => void;
   onToast?: (msg: string) => void;
   onQuickPreviewAttachment?: (item: ItineraryItem) => void;
@@ -394,6 +396,8 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
   onMoveItemToDay,
   onReorderItem,
   onDeleteItem,
+  highlightedItemId,
+  onHoverItem,
   onCopyCode,
   onToast,
   onQuickPreviewAttachment,
@@ -1282,13 +1286,23 @@ export const AgendaView: React.FC<AgendaViewProps> = React.memo(({
                       kind === 'primary' &&
                       activeDrag.item.id === item.id
                   );
+                  const isHighlighted = Boolean(
+                    highlightedItemId && highlightedItemId === item.id && kind === 'primary'
+                  );
 
                   return (
                     <div
                       key={entry.key}
+                      data-agenda-item-id={kind === 'primary' ? item.id : undefined}
                       className={`agenda-step ${menuOpen ? 'menu-open' : ''} ${
                         isBeingDragged ? 'is-dragging-source' : ''
-                      }`.trim()}
+                      } ${isHighlighted ? 'is-pin-highlighted' : ''}`.trim()}
+                      onMouseEnter={
+                        onHoverItem ? () => onHoverItem(item.id) : undefined
+                      }
+                      onMouseLeave={
+                        onHoverItem ? () => onHoverItem(null) : undefined
+                      }
                     >
                       {hasNext && (
                         <span className="agenda-step-spine" aria-hidden="true" />

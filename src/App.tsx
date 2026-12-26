@@ -10,8 +10,10 @@ import React, {
 import {
   CalendarDays,
   ChevronDown,
+  ChevronUp,
   Clock,
   Cloud,
+  Columns2,
   FileInput,
   List,
   Loader2,
@@ -40,11 +42,12 @@ import {
   TRIP_ACCENTS,
   getTripAccentSpec,
   type AppSettings,
+  type DesktopLayout,
   type ItemAttachment,
   type ItineraryItem,
+  type MobileSheetDetent,
   type ThemePreference,
   type Trip,
-  type ViewMode,
 } from './types';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -101,9 +104,6 @@ import { SidebarTripRow } from './components/SidebarTripRow';
 
 // Lazy-load secondary views & modals so iPhone cold-start JS stays lean and instant
 const MapView = lazy(() => import('./components/MapView'));
-const HourlyView = lazy(() =>
-  import('./components/HourlyView').then((m) => ({ default: m.HourlyView }))
-);
 const DocumentLightbox = lazy(() =>
   import('./components/DocumentLightbox').then((m) => ({
     default: m.DocumentLightbox,
@@ -203,7 +203,14 @@ export const App: React.FC = () => {
     const grouped = groupTripsByStatus(loadTrips(), toIsoDate(new Date()));
     return grouped.ordered[0]?.id || '';
   });
-  const [viewMode, setViewMode] = useState<ViewMode>('agenda');
+  const [desktopLayout, setDesktopLayout] = useState<DesktopLayout>('split');
+  const [mobileDetent, setMobileDetent] = useState<MobileSheetDetent>('full');
+  const [sheetDragY, setSheetDragY] = useState<number | null>(null);
+  const [mapReady, setMapReady] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
+  );
+  const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
+  const [selectedPinItemId, setSelectedPinItemId] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
   const [upcomingCollapsed, setUpcomingCollapsed] = useState(false);
   const [pastCollapsed, setPastCollapsed] = useState(true);
@@ -211,7 +218,6 @@ export const App: React.FC = () => {
   // Desktop collapsible sidebar vs Mobile bottom-up Trips sheet
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [mapPanelOpen, setMapPanelOpen] = useState(true);
 
   // Modals
   const [viewingItem, setViewingItem] = useState<ItineraryItem | null>(null);
@@ -250,8 +256,16 @@ export const App: React.FC = () => {
   const [offlineDismissed, setOfflineDismissed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
-  const [pullDistance, setPullDistance] = useState(0);
-  const pullStartYRef = useRef<number | null>(null);
+  const sheetDragRef = useRef<{
+    startY: number;
+    startX: number;
+    baseY: number;
+    lastY: number;
+    lastTime: number;
+    vy: number;
+    source: 'handle' | 'body';
+    engaged: boolean;
+  } | null>(null);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const tripsRef = useRef<Trip[]>(trips);
@@ -635,38 +649,138 @@ export const App: React.FC = () => {
     }
   }, [refreshing, user, pullCloudTrips, liveShareToken]);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    const el = scrollContainerRef.current;
-    if (!el || el.scrollTop > 0) {
-      pullStartYRef.current = null;
+  const getDetentY = useCallback((detent: MobileSheetDetent): number => {
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    switch (detent) {
+      case 'full':
+        return 0;
+      case 'peek':
+        return Math.round(vh * 0.30);
+      case 'half':
+        return Math.round(vh * 0.52);
+      case 'map':
+        return Math.max(220, vh - 154);
+    }
+  }, []);
+
+  const handleSheetTouchStart = (
+    e: React.TouchEvent<HTMLElement>,
+    source: 'handle' | 'body'
+  ) => {
+    if (!isMobileViewport || e.touches.length !== 1) return;
+    if (document.body.classList.contains('is-dragging-agenda')) return;
+    const t = e.touches[0];
+    const scrollEl = scrollContainerRef.current;
+    if (source === 'body' && scrollEl && scrollEl.scrollTop > 2 && mobileDetent !== 'map') {
+      sheetDragRef.current = null;
       return;
     }
-    pullStartYRef.current = e.touches[0].clientY;
+    sheetDragRef.current = {
+      startY: t.clientY,
+      startX: t.clientX,
+      baseY: getDetentY(mobileDetent),
+      lastY: t.clientY,
+      lastTime: performance.now(),
+      vy: 0,
+      source,
+      engaged: false,
+    };
   };
 
-  const handleTouchMove = (e: React.TouchEvent<HTMLElement>) => {
-    if (pullStartYRef.current === null) return;
-    const el = scrollContainerRef.current;
-    if (!el || el.scrollTop > 0) {
-      pullStartYRef.current = null;
-      setPullDistance(0);
+  const handleSheetTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const st = sheetDragRef.current;
+    if (!st || !isMobileViewport || e.touches.length !== 1) return;
+    if (document.body.classList.contains('is-dragging-agenda')) {
+      sheetDragRef.current = null;
+      setSheetDragY(null);
       return;
     }
-    const delta = e.touches[0].clientY - pullStartYRef.current;
-    if (delta > 6) {
-      const damped = Math.min(76, Math.round((delta - 6) * 0.48));
-      setPullDistance(damped);
+    const t = e.touches[0];
+    const dy = t.clientY - st.startY;
+    const dx = t.clientX - st.startX;
+
+    if (!st.engaged) {
+      if (Math.hypot(dx, dy) < 8) return;
+      // Ignore horizontal swipes (row swipe actions)
+      if (Math.abs(dx) > Math.abs(dy) * 0.9) {
+        sheetDragRef.current = null;
+        return;
+      }
+      if (st.source === 'body') {
+        const scrollEl = scrollContainerRef.current;
+        const atTop = !scrollEl || scrollEl.scrollTop <= 2;
+        if (mobileDetent === 'full' && (dy <= 0 || !atTop)) {
+          // Normal downward scroll through the Agenda
+          sheetDragRef.current = null;
+          return;
+        }
+        if ((mobileDetent === 'peek' || mobileDetent === 'half') && dy < 0 && !atTop) {
+          sheetDragRef.current = null;
+          return;
+        }
+        if ((mobileDetent === 'peek' || mobileDetent === 'half') && dy > 0 && !atTop) {
+          sheetDragRef.current = null;
+          return;
+        }
+      }
+      st.engaged = true;
+      setMapReady(true);
+    }
+
+    const now = performance.now();
+    const dt = Math.max(1, now - st.lastTime);
+    st.vy = (t.clientY - st.lastY) / dt;
+    st.lastY = t.clientY;
+    st.lastTime = now;
+
+    const maxY = getDetentY('map');
+    const rawY = st.baseY + dy;
+    const clampedY =
+      rawY < 0
+        ? 0
+        : rawY > maxY
+          ? maxY + (rawY - maxY) * 0.25
+          : rawY;
+    setSheetDragY(clampedY);
+  };
+
+  const handleSheetTouchEnd = () => {
+    const st = sheetDragRef.current;
+    sheetDragRef.current = null;
+    if (!st || !st.engaged) {
+      setSheetDragY(null);
+      return;
+    }
+
+    const order: MobileSheetDetent[] = ['full', 'peek', 'half', 'map'];
+    const currentIdx = order.indexOf(mobileDetent);
+    const currentY = sheetDragY ?? st.baseY;
+    const vy = st.vy;
+
+    let nextDetent: MobileSheetDetent = mobileDetent;
+
+    if (vy > 0.35) {
+      const step = vy > 0.95 ? 2 : 1;
+      nextDetent = order[Math.min(order.length - 1, currentIdx + step)];
+    } else if (vy < -0.35) {
+      const step = vy < -0.95 ? 2 : 1;
+      nextDetent = order[Math.max(0, currentIdx - step)];
     } else {
-      setPullDistance(0);
+      // Snap to closest detent
+      let bestDetent = order[0];
+      let bestDist = Infinity;
+      for (const d of order) {
+        const dist = Math.abs(currentY - getDetentY(d));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDetent = d;
+        }
+      }
+      nextDetent = bestDetent;
     }
-  };
 
-  const handleTouchEnd = () => {
-    if (pullDistance >= 52) {
-      void handleManualRefresh();
-    }
-    pullStartYRef.current = null;
-    setPullDistance(0);
+    setSheetDragY(null);
+    setMobileDetent(nextDetent);
   };
 
   useEffect(() => {
@@ -822,11 +936,23 @@ export const App: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Quietly warm up MapLibre on mobile shortly after initial paint so first pull-down is instant
+  useEffect(() => {
+    if (mapReady || !activeTrip) return;
+    if (!isMobileViewport || mobileDetent !== 'full') {
+      setMapReady(true);
+      return;
+    }
+    const t = window.setTimeout(() => setMapReady(true), 850);
+    return () => window.clearTimeout(t);
+  }, [mapReady, activeTrip, isMobileViewport, mobileDetent]);
+
   const activePalette = activeTrip ? getTripAccentSpec(activeTrip.accent) : null;
   const isMobileColorTrip = Boolean(
     isMobileViewport && settings.fullBleedColor && activeTrip && activePalette
   );
-  const isFullBleedActive = Boolean(isMobileColorTrip && viewMode !== 'map');
+  // Full-bleed jewel status bar ONLY when mobile Agenda sheet reaches the very top ('full')
+  const isFullBleedActive = Boolean(isMobileColorTrip && mobileDetent === 'full' && sheetDragY === null);
 
   // Apply theme to document, html/body overscroll bg & dynamic iOS status bar theme-color
   useEffect(() => {
@@ -858,12 +984,13 @@ export const App: React.FC = () => {
       : 'Itinerant';
   }, [activeTrip]);
 
-  // Reset scroll-linked mobile topbar title & day context when switching trips or views
+  // Reset scroll-linked mobile topbar title & day context when switching trips or days
   useEffect(() => {
-    setHeroTitleHidden(viewMode === 'map');
+    setHeroTitleHidden(false);
     setScrolledDayNum(null);
     setScrolledDayIso(null);
-  }, [activeTripId, viewMode, selectedDay, liveShareToken]);
+    setSelectedPinItemId(null);
+  }, [activeTripId, selectedDay, liveShareToken]);
 
   const handleWorkspaceScroll = (e: React.UIEvent<HTMLElement>) => {
     const container = e.currentTarget;
@@ -873,7 +1000,7 @@ export const App: React.FC = () => {
       const hidden = container.scrollTop > 56;
       setHeroTitleHidden((prev) => (prev === hidden ? prev : hidden));
 
-      if (viewMode === 'agenda' && selectedDay === 'all' && tripDates.length > 1) {
+      if (selectedDay === 'all' && tripDates.length > 1) {
         const sections = container.querySelectorAll<HTMLElement>('[data-day-num]');
         let currentDay: number | null = null;
         let currentIso: string | null = null;
@@ -905,11 +1032,33 @@ export const App: React.FC = () => {
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const hourlyDate = useMemo(() => {
-    if (selectedDay !== 'all' && tripDates.includes(selectedDay)) return selectedDay;
-    if (tripDates.includes(todayIso)) return todayIso;
-    return tripDates[0] || activeTrip?.startDate || '';
-  }, [selectedDay, tripDates, todayIso, activeTrip]);
+  const handleSelectPinFromMap = useCallback(
+    (item: ItineraryItem) => {
+      setSelectedPinItemId(item.id);
+      if (isMobileViewport && mobileDetent === 'map') {
+        setMobileDetent('half');
+      }
+      window.setTimeout(() => {
+        const container = scrollContainerRef.current;
+        if (!container) return;
+        const rowEl = container.querySelector<HTMLElement>(
+          `[data-agenda-item-id="${CSS.escape(item.id)}"]`
+        );
+        if (!rowEl) return;
+        const cRect = container.getBoundingClientRect();
+        const rRect = rowEl.getBoundingClientRect();
+        const targetTop =
+          container.scrollTop +
+          (rRect.top - cRect.top) -
+          Math.max(24, (container.clientHeight - rowEl.offsetHeight) / 3);
+        container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }, isMobileViewport && mobileDetent === 'map' ? 280 : 20);
+      window.setTimeout(() => {
+        setSelectedPinItemId((curr) => (curr === item.id ? null : curr));
+      }, 2200);
+    },
+    [isMobileViewport, mobileDetent]
+  );
 
   const handleToggleSidebar = () => {
     if (window.innerWidth < 900) {
@@ -1588,18 +1737,13 @@ export const App: React.FC = () => {
         setCreatingItemDefaults({ date: defaultAddDate });
       } else if (key === '1') {
         e.preventDefault();
-        setViewMode('agenda');
+        setDesktopLayout('agenda');
       } else if (key === '2') {
         e.preventDefault();
-        if (selectedDay === 'all') {
-          setSelectedDay(
-            tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
-          );
-        }
-        setViewMode('hours');
+        setDesktopLayout('split');
       } else if (key === '3') {
         e.preventDefault();
-        setViewMode('map');
+        setDesktopLayout('map');
       } else if (key === 't' && tripDates.includes(todayIso)) {
         e.preventDefault();
         handleSelectDay(todayIso);
@@ -1953,28 +2097,44 @@ export const App: React.FC = () => {
               <PanelLeft size={18} strokeWidth={2.25} />
             </button>
 
+            {activeTrip && desktopLayout === 'map' && (
+              <button
+                type="button"
+                className="floating-pill-btn desktop-map-trip-pill"
+                onClick={() => setDesktopLayout('split')}
+                title="Show itinerary beside map"
+              >
+                <span
+                  className="trip-dot"
+                  style={{ background: getAccentCssVar(activeTrip.accent) }}
+                  aria-hidden="true"
+                />
+                <span>{activeTrip.title}</span>
+              </button>
+            )}
+
             {activeTrip && tripDates.length > 1 && (
               <DayJumpMenu
                 tripDates={tripDates}
-                selectedDay={viewMode === 'hours' ? hourlyDate : selectedDay}
+                selectedDay={selectedDay}
                 todayIso={todayIso}
                 items={activeTrip.items}
-                allowAll={viewMode !== 'hours'}
+                allowAll={true}
                 floating={true}
                 onSelectDay={handleSelectDay}
               />
             )}
           </div>
 
-          {/* Centered Liquid Glass View Switcher (macOS Calendar / Photos pattern) */}
+          {/* Centered Liquid Glass Spatial Switcher (Agenda · Split · Map) */}
           <div className="topbar-center">
             <div className="segmented-control topbar-desktop-nav" role="tablist">
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === 'agenda'}
-                className={viewMode === 'agenda' ? 'active' : ''}
-                onClick={() => setViewMode('agenda')}
+                aria-selected={desktopLayout === 'agenda'}
+                className={desktopLayout === 'agenda' ? 'active' : ''}
+                onClick={() => setDesktopLayout('agenda')}
               >
                 <CalendarDays size={15} strokeWidth={2.2} />
                 <span>Agenda</span>
@@ -1982,27 +2142,25 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === 'hours'}
-                className={viewMode === 'hours' ? 'active' : ''}
+                aria-selected={desktopLayout === 'split'}
+                className={desktopLayout === 'split' ? 'active' : ''}
                 onClick={() => {
-                  if (selectedDay === 'all') {
-                    setSelectedDay(
-                      tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
-                    );
-                  }
-                  setViewMode('hours');
+                  setMapReady(true);
+                  setDesktopLayout('split');
                 }}
               >
-                <Clock size={15} strokeWidth={2.2} />
-                <span className="hours-label-long">Hour by Hour</span>
-                <span className="hours-label-short">Hours</span>
+                <Columns2 size={15} strokeWidth={2.2} />
+                <span>Split</span>
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === 'map'}
-                className={viewMode === 'map' ? 'active' : ''}
-                onClick={() => setViewMode('map')}
+                aria-selected={desktopLayout === 'map'}
+                className={desktopLayout === 'map' ? 'active' : ''}
+                onClick={() => {
+                  setMapReady(true);
+                  setDesktopLayout('map');
+                }}
               >
                 <MapIcon size={15} strokeWidth={2.2} />
                 <span>Map</span>
@@ -2011,19 +2169,6 @@ export const App: React.FC = () => {
           </div>
 
           <div className="topbar-right topbar-desktop-only">
-            {viewMode === 'map' && activeTrip && !mapPanelOpen && (
-              <button
-                type="button"
-                className="floating-pill-btn"
-                onClick={() => setMapPanelOpen(true)}
-                aria-label="Show mapped locations"
-                title="Show mapped locations"
-              >
-                <List size={15} strokeWidth={2.25} />
-                <span>Locations</span>
-              </button>
-            )}
-
             <div className="topbar-glass-group">
               {activeTrip &&
                 (!isReadOnlyShare ||
@@ -2094,14 +2239,12 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule with Scroll-Aware Day Context */}
-        {activeTrip && viewMode !== 'map' && (() => {
+        {/* Mobile-only Scroll-Linked Floating Trip Title Capsule (only when at Full Agenda detent) */}
+        {activeTrip && mobileDetent === 'full' && sheetDragY === null && (() => {
           const floatingDayNum =
-            viewMode === 'hours'
-              ? Math.max(1, tripDates.indexOf(hourlyDate) + 1)
-              : selectedDay !== 'all'
-                ? Math.max(1, tripDates.indexOf(selectedDay) + 1)
-                : scrolledDayNum;
+            selectedDay !== 'all'
+              ? Math.max(1, tripDates.indexOf(selectedDay) + 1)
+              : scrolledDayNum;
           return (
             <button
               type="button"
@@ -2128,29 +2271,7 @@ export const App: React.FC = () => {
 
         {/* Workspace Content */}
         {!activeTrip ? (
-          <main
-            ref={scrollContainerRef}
-            className="workspace-scroll"
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-          >
-            <div
-              className="ptr-indicator"
-              style={{
-                height: refreshing ? 44 : pullDistance,
-                opacity: refreshing || pullDistance > 8 ? 1 : 0,
-              }}
-            >
-              <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
-              <span>
-                {refreshing
-                  ? 'Refreshing…'
-                  : pullDistance >= 52
-                    ? 'Release to refresh'
-                    : 'Pull to refresh'}
-              </span>
-            </div>
+          <main ref={scrollContainerRef} className="workspace-scroll">
             <div className="workspace-inner" style={{ paddingTop: 28 }}>
               <div className="mobile-empty-settings-row">
                 <button
@@ -2318,277 +2439,327 @@ export const App: React.FC = () => {
               )}
             </div>
           </main>
-        ) : viewMode === 'map' ? (
-          <Suspense
-            fallback={
-              <main
-                className="workspace-map-shell"
-                style={{
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <div className="loading-inline-state">
-                  <Loader2 size={18} strokeWidth={2} className="spin" />
-                  <span>Loading map…</span>
-                </div>
-              </main>
-            }
-          >
-            <MapView
-              tripDates={tripDates}
-              selectedDay={selectedDay}
-              todayIso={todayIso}
-              onSelectDay={handleSelectDay}
-              items={activeTrip.items}
-              resolvedTheme={resolvedTheme}
-              settings={settings}
-              panelOpen={mapPanelOpen}
-              onTogglePanel={() => setMapPanelOpen((v) => !v)}
-              onOpenSettings={() => setSettingsModal({ open: true })}
-              syncDotColor={syncAlertDotColor}
-              tripThemeBg={isMobileColorTrip && activePalette ? activePalette.bg : undefined}
-              onEditItem={setViewingItem}
-              onUpdateItemCoords={handleUpdateItemCoords}
-            />
-          </Suspense>
         ) : (
-          <main
-            ref={scrollContainerRef}
-            className="workspace-scroll"
-            onScroll={handleWorkspaceScroll}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
+          <div
+            className={`unified-stage layout-${desktopLayout} detent-${mobileDetent} ${
+              sheetDragY !== null ? 'is-sheet-dragging' : ''
+            }`.trim()}
           >
-            <div
-              className="ptr-indicator"
-              style={{
-                height: refreshing ? 44 : pullDistance,
-                opacity: refreshing || pullDistance > 8 ? 1 : 0,
-              }}
-            >
-              <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
-              <span>
-                {refreshing
-                  ? 'Refreshing…'
-                  : pullDistance >= 52
-                    ? 'Release to refresh'
-                    : 'Pull to refresh'}
-              </span>
-            </div>
-            <div
-              className="workspace-inner"
-              style={
-                {
-                  '--trip-accent': getAccentCssVar(activeTrip.accent),
-                } as React.CSSProperties
-              }
-            >
-              {/* Clean Swiss Trip Header: Title (accent) + quiet Edit → Location → Dates → Status */}
-              <header className="trip-hero">
-                <div className="trip-title-row">
-                  <div className="trip-title-with-edit">
-                    <h1
-                      className="trip-title"
+            {/* Always-Behind Live Map (Mobile backdrop / Desktop Split right pane / Full Map) */}
+            <div className="unified-map-pane">
+              {mapReady && (isMobileViewport || desktopLayout !== 'agenda') ? (
+                <Suspense
+                  fallback={
+                    <div
+                      className="map-canvas-wrap"
                       style={{
-                        color: isFullBleedActive
-                          ? '#FFFFFF'
-                          : getAccentCssVar(activeTrip.accent),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
                     >
-                      {activeTrip.title}
-                    </h1>
-                    {!isReadOnlyShare && (
-                      <button
-                        type="button"
-                        className="icon-btn trip-edit-btn"
-                        aria-label="Edit trip"
-                        title="Edit trip"
-                        onClick={() =>
-                          setTripModalState({ open: true, trip: activeTrip })
-                        }
-                      >
-                        <Pencil size={15} />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Mobile-only uniform top-right utility row: Passes + Search (6+ stops) + Settings */}
-                  <div className="mobile-hero-actions">
-                    {(!isReadOnlyShare ||
-                      (activeTrip.documents &&
-                        activeTrip.documents.length > 0)) && (
-                      <button
-                        type="button"
-                        className="mobile-settings-btn"
-                        aria-label="Trip passes and documents"
-                        onClick={() => setTripDocsOpen(true)}
-                      >
-                        <Paperclip size={17} strokeWidth={2.25} />
-                        {activeTrip.documents &&
-                          activeTrip.documents.length > 0 && (
-                            <span
-                              className="toolbar-icon-dot"
-                              aria-hidden="true"
-                            />
-                          )}
-                      </button>
-                    )}
-                    {activeTrip.items.length >= 6 && (
-                      <button
-                        type="button"
-                        className="mobile-settings-btn"
-                        aria-label="Search itinerary"
-                        onClick={() => setSearchOpen(true)}
-                      >
-                        <Search size={17} strokeWidth={2.25} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="mobile-settings-btn"
-                      aria-label="Settings and account"
-                      onClick={() => setSettingsModal({ open: true })}
-                    >
-                      <Settings size={17} strokeWidth={2.25} />
-                      {syncAlertDotColor && (
-                        <span
-                          className="mobile-settings-dot"
-                          style={{ background: syncAlertDotColor }}
-                        />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="trip-meta-stack">
-                  {activeTrip.destination &&
-                    activeTrip.destination.toLowerCase() !==
-                      activeTrip.title.toLowerCase() && (
-                      <div className="trip-destination">{activeTrip.destination}</div>
-                    )}
-
-                  <div className="trip-dates-line tabular">
-                    {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
-                  </div>
-
-                  {(() => {
-                    const status = getTripStatus(
-                      activeTrip.startDate,
-                      activeTrip.endDate,
-                      tripDates.length,
-                      todayIso
-                    );
-                    return (
-                      <div className="trip-status-row tabular">
-                        {status.progress !== undefined && (
-                          <span className="trip-progress-track" aria-hidden="true">
-                            <span
-                              className="trip-progress-fill"
-                              style={{ width: `${Math.round(status.progress * 100)}%` }}
-                            />
-                          </span>
-                        )}
-                        <span>{status.label}</span>
-                        {destinationLocalTime && (
-                          <>
-                            <span className="trip-localtime-dot" aria-hidden="true">
-                              ·
-                            </span>
-                            <span
-                              className="trip-localtime-glance tabular"
-                              title={`Current local time in ${destinationLocalTime.placeLabel}`}
-                            >
-                              <Clock size={12} strokeWidth={2} />
-                              <span>
-                                {destinationLocalTime.placeLabel}{' '}
-                                {destinationLocalTime.timeText} (
-                                {destinationLocalTime.diffLabel})
-                              </span>
-                            </span>
-                          </>
-                        )}
+                      <div className="loading-inline-state">
+                        <Loader2 size={18} strokeWidth={2} className="spin" />
+                        <span>Loading map…</span>
                       </div>
-                    );
-                  })()}
-                </div>
-
-                {activeTrip.notes && (
-                  <p className="trip-notes-line">{activeTrip.notes}</p>
-                )}
-              </header>
-
-              {/* Mobile-only Day Pill for Agenda (on Desktop, Day Pill lives in the single top toolbar) */}
-              {viewMode === 'agenda' && tripDates.length > 1 && (
-                <div className="day-controls-bar mobile-only-bar">
-                  <DayJumpMenu
+                    </div>
+                  }
+                >
+                  <MapView
                     tripDates={tripDates}
                     selectedDay={selectedDay}
                     todayIso={todayIso}
-                    items={activeTrip.items}
-                    allowAll={true}
                     onSelectDay={handleSelectDay}
+                    items={activeTrip.items}
+                    resolvedTheme={resolvedTheme}
+                    settings={settings}
+                    desktopLayout={desktopLayout}
+                    mobileDetent={mobileDetent}
+                    highlightedItemId={hoveredItemId || selectedPinItemId}
+                    onSelectPinItem={handleSelectPinFromMap}
+                    onOpenItemDetail={setViewingItem}
+                    onOpenSettings={() => setSettingsModal({ open: true })}
+                    syncDotColor={syncAlertDotColor}
+                    onUpdateItemCoords={handleUpdateItemCoords}
                   />
-                </div>
-              )}
+                </Suspense>
+              ) : null}
+            </div>
 
-              {viewMode === 'agenda' ? (
-                <AgendaView
-                  tripDates={tripDates}
-                  selectedDay={selectedDay}
-                  todayIso={todayIso}
-                  nowTick={nowTick}
-                  items={activeTrip.items}
-                  settings={settings}
-                  readOnly={isReadOnlyShare}
-                  onSelectDay={handleSelectDay}
-                  onSelectItem={setViewingItem}
-                  onEditItem={isReadOnlyShare ? undefined : setEditingItem}
-                  onDuplicateItem={
-                    isReadOnlyShare ? undefined : handleDuplicateItem
+            {/* Draggable Flighty Agenda Sheet (Mobile) / Left Editorial Column (Desktop) */}
+            <section
+              className={`agenda-sheet-pane detent-${mobileDetent} ${
+                isMobileColorTrip ? 'trip-themed' : ''
+              } ${sheetDragY !== null ? 'is-dragging' : ''}`.trim()}
+              style={
+                {
+                  ...(isMobileColorTrip && activePalette
+                    ? {
+                        '--trip-bg': activePalette.bg,
+                        '--trip-bg-deep': activePalette.bgDeep,
+                      }
+                    : {}),
+                  ...(isMobileViewport && sheetDragY !== null
+                    ? { transform: `translate3d(0, ${sheetDragY}px, 0)` }
+                    : {}),
+                } as React.CSSProperties
+              }
+            >
+              {/* Mobile-only top grabber & tucked Trip Footer (when at 'map' detent) */}
+              <div
+                className="mobile-sheet-drag-zone"
+                onTouchStart={(e) => handleSheetTouchStart(e, 'handle')}
+                onTouchMove={handleSheetTouchMove}
+                onTouchEnd={handleSheetTouchEnd}
+                onTouchCancel={handleSheetTouchEnd}
+                onClick={() => {
+                  if (!isMobileViewport) return;
+                  if (mobileDetent === 'map') {
+                    setMobileDetent('half');
+                  } else if (mobileDetent === 'full') {
+                    setMapReady(true);
+                    setMobileDetent('peek');
                   }
-                  onMoveItemToDay={
-                    isReadOnlyShare ? undefined : handleMoveItemToDay
+                }}
+              >
+                <div className="mobile-sheet-grabber" aria-hidden="true" />
+                {mobileDetent === 'map' && (
+                  <div className="mobile-tucked-trip-bar">
+                    <div className="mobile-tucked-trip-text">
+                      <span className="mobile-tucked-trip-title">
+                        {activeTrip.title}
+                      </span>
+                      <span className="mobile-tucked-trip-sub tabular">
+                        {selectedDay === 'all'
+                          ? `${formatDateRange(activeTrip.startDate, activeTrip.endDate)} · ${activeTrip.items.length} ${
+                              activeTrip.items.length === 1 ? 'stop' : 'stops'
+                            }`
+                          : `Day ${Math.max(1, tripDates.indexOf(selectedDay) + 1)} · ${formatDayHeading(selectedDay).compact}`}
+                      </span>
+                    </div>
+                    <ChevronUp size={18} strokeWidth={2.2} style={{ opacity: 0.72, flexShrink: 0 }} />
+                  </div>
+                )}
+              </div>
+
+              <main
+                ref={scrollContainerRef}
+                className="workspace-scroll"
+                onScroll={handleWorkspaceScroll}
+                onTouchStart={(e) => handleSheetTouchStart(e, 'body')}
+                onTouchMove={handleSheetTouchMove}
+                onTouchEnd={handleSheetTouchEnd}
+                onTouchCancel={handleSheetTouchEnd}
+              >
+                <div
+                  className="workspace-inner"
+                  style={
+                    {
+                      '--trip-accent': getAccentCssVar(activeTrip.accent),
+                    } as React.CSSProperties
                   }
-                  onReorderItem={
-                    isReadOnlyShare ? undefined : handleReorderItem
-                  }
-                  onDeleteItem={isReadOnlyShare ? undefined : handleDeleteItem}
-                  onCopyCode={handleCopyCode}
-                  onToast={showToast}
-                  tripTitle={activeTrip.title}
-                  onQuickPreviewAttachment={(item) => {
-                    if (item.attachments && item.attachments.length > 0) {
-                      setQuickPreviewAttachments(item.attachments);
-                    }
-                  }}
-                  onAddForDay={(date) => setCreatingItemDefaults({ date })}
-                />
-              ) : (
-                <Suspense fallback={null}>
-                  <HourlyView
-                    date={hourlyDate}
+                >
+                  {/* Clean Swiss Trip Header: Title (accent) + quiet Edit → Location → Dates → Status */}
+                  <header className="trip-hero">
+                    <div className="trip-title-row">
+                      <div className="trip-title-with-edit">
+                        <h1
+                          className="trip-title"
+                          style={{
+                            color: isMobileColorTrip
+                              ? '#FFFFFF'
+                              : getAccentCssVar(activeTrip.accent),
+                          }}
+                        >
+                          {activeTrip.title}
+                        </h1>
+                        {!isReadOnlyShare && (
+                          <button
+                            type="button"
+                            className="icon-btn trip-edit-btn"
+                            aria-label="Edit trip"
+                            title="Edit trip"
+                            onClick={() =>
+                              setTripModalState({ open: true, trip: activeTrip })
+                            }
+                          >
+                            <Pencil size={15} />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Mobile-only uniform top-right utility row: Passes + Search (6+ stops) + Settings */}
+                      <div className="mobile-hero-actions">
+                        {(!isReadOnlyShare ||
+                          (activeTrip.documents &&
+                            activeTrip.documents.length > 0)) && (
+                          <button
+                            type="button"
+                            className="mobile-settings-btn"
+                            aria-label="Trip passes and documents"
+                            onClick={() => setTripDocsOpen(true)}
+                          >
+                            <Paperclip size={17} strokeWidth={2.25} />
+                            {activeTrip.documents &&
+                              activeTrip.documents.length > 0 && (
+                                <span
+                                  className="toolbar-icon-dot"
+                                  aria-hidden="true"
+                                />
+                              )}
+                          </button>
+                        )}
+                        {activeTrip.items.length >= 6 && (
+                          <button
+                            type="button"
+                            className="mobile-settings-btn"
+                            aria-label="Search itinerary"
+                            onClick={() => setSearchOpen(true)}
+                          >
+                            <Search size={17} strokeWidth={2.25} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="mobile-settings-btn"
+                          aria-label="Settings and account"
+                          onClick={() => setSettingsModal({ open: true })}
+                        >
+                          <Settings size={17} strokeWidth={2.25} />
+                          {syncAlertDotColor && (
+                            <span
+                              className="mobile-settings-dot"
+                              style={{ background: syncAlertDotColor }}
+                            />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="trip-meta-stack">
+                      {activeTrip.destination &&
+                        activeTrip.destination.toLowerCase() !==
+                          activeTrip.title.toLowerCase() && (
+                          <div className="trip-destination">
+                            {activeTrip.destination}
+                          </div>
+                        )}
+
+                      <div className="trip-dates-line tabular">
+                        {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
+                      </div>
+
+                      {(() => {
+                        const status = getTripStatus(
+                          activeTrip.startDate,
+                          activeTrip.endDate,
+                          tripDates.length,
+                          todayIso
+                        );
+                        return (
+                          <div className="trip-status-row tabular">
+                            {status.progress !== undefined && (
+                              <span
+                                className="trip-progress-track"
+                                aria-hidden="true"
+                              >
+                                <span
+                                  className="trip-progress-fill"
+                                  style={{
+                                    width: `${Math.round(status.progress * 100)}%`,
+                                  }}
+                                />
+                              </span>
+                            )}
+                            <span>{status.label}</span>
+                            {destinationLocalTime && (
+                              <>
+                                <span
+                                  className="trip-localtime-dot"
+                                  aria-hidden="true"
+                                >
+                                  ·
+                                </span>
+                                <span
+                                  className="trip-localtime-glance tabular"
+                                  title={`Current local time in ${destinationLocalTime.placeLabel}`}
+                                >
+                                  <Clock size={12} strokeWidth={2} />
+                                  <span>
+                                    {destinationLocalTime.placeLabel}{' '}
+                                    {destinationLocalTime.timeText} (
+                                    {destinationLocalTime.diffLabel})
+                                  </span>
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    {activeTrip.notes && (
+                      <p className="trip-notes-line">{activeTrip.notes}</p>
+                    )}
+                  </header>
+
+                  {/* Mobile-only Day Pill inside Agenda (when at full detent; on map detents, floating Day pill sits over the map) */}
+                  {tripDates.length > 1 && mobileDetent === 'full' && (
+                    <div className="day-controls-bar mobile-only-bar">
+                      <DayJumpMenu
+                        tripDates={tripDates}
+                        selectedDay={selectedDay}
+                        todayIso={todayIso}
+                        items={activeTrip.items}
+                        allowAll={true}
+                        onSelectDay={handleSelectDay}
+                      />
+                    </div>
+                  )}
+
+                  <AgendaView
                     tripDates={tripDates}
+                    selectedDay={selectedDay}
                     todayIso={todayIso}
-                    dayNumber={Math.max(1, tripDates.indexOf(hourlyDate) + 1)}
-                    isToday={hourlyDate === todayIso}
+                    nowTick={nowTick}
                     items={activeTrip.items}
                     settings={settings}
                     readOnly={isReadOnlyShare}
-                    onSelectDay={handleSelectDay}
-                    onEditItem={setViewingItem}
-                    onAddAtHour={(date, hour) =>
-                      setCreatingItemDefaults({
-                        date,
-                        startTime: `${String(hour).padStart(2, '0')}:00`,
-                      })
+                    highlightedItemId={selectedPinItemId}
+                    onHoverItem={
+                      !isMobileViewport && desktopLayout === 'split'
+                        ? setHoveredItemId
+                        : undefined
                     }
+                    onSelectDay={handleSelectDay}
+                    onSelectItem={setViewingItem}
+                    onEditItem={isReadOnlyShare ? undefined : setEditingItem}
+                    onDuplicateItem={
+                      isReadOnlyShare ? undefined : handleDuplicateItem
+                    }
+                    onMoveItemToDay={
+                      isReadOnlyShare ? undefined : handleMoveItemToDay
+                    }
+                    onReorderItem={
+                      isReadOnlyShare ? undefined : handleReorderItem
+                    }
+                    onDeleteItem={
+                      isReadOnlyShare ? undefined : handleDeleteItem
+                    }
+                    onCopyCode={handleCopyCode}
+                    onToast={showToast}
+                    tripTitle={activeTrip.title}
+                    onQuickPreviewAttachment={(item) => {
+                      if (item.attachments && item.attachments.length > 0) {
+                        setQuickPreviewAttachments(item.attachments);
+                      }
+                    }}
+                    onAddForDay={(date) => setCreatingItemDefaults({ date })}
                   />
-                </Suspense>
-              )}
-            </div>
-          </main>
+                </div>
+              </main>
+            </section>
+          </div>
         )}
 
         {/* Desktop Floating Circular "+" Button (hidden in live read-only share mode) */}
@@ -2596,23 +2767,17 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`desktop-fab ${
-              viewMode === 'map'
-                ? mapPanelOpen
-                  ? 'in-map-with-panel'
-                  : 'in-map'
-                : ''
+              desktopLayout !== 'agenda' ? 'in-map' : ''
             }`.trim()}
             aria-label="Add to itinerary"
             title="Add to itinerary"
-            onClick={() =>
-              setCreatingItemDefaults({ date: defaultAddDate })
-            }
+            onClick={() => setCreatingItemDefaults({ date: defaultAddDate })}
           >
             <Plus size={20} strokeWidth={2.5} />
           </button>
         )}
 
-        {/* Native iOS 26 Liquid Glass Floating Capsule Bottom Dock + Circular "+" Button (Mobile < 900px) */}
+        {/* Native iOS 26 Liquid Glass Minimal Bottom Controls: Trips + Map/List Toggle + "+" FAB (Mobile < 900px) */}
         <div
           key={`dock-${activeTrip?.id || 'none'}-${activeTrip?.accent || 'neutral'}-${isMobileColorTrip ? 'color' : 'flat'}`}
           className={`mobile-floating-dock-wrap ${
@@ -2624,7 +2789,10 @@ export const App: React.FC = () => {
               : undefined
           }
         >
-          <nav className="mobile-floating-dock" aria-label="Mobile view navigation">
+          <nav
+            className="mobile-floating-dock mobile-floating-dock-compact"
+            aria-label="Mobile view navigation"
+          >
             <button
               type="button"
               className={`mobile-dock-btn ${mobileDrawerOpen ? 'active' : ''}`}
@@ -2637,52 +2805,26 @@ export const App: React.FC = () => {
 
             <button
               type="button"
-              className={`mobile-dock-btn ${!mobileDrawerOpen && viewMode === 'agenda' ? 'active' : ''}`}
+              className={`mobile-dock-btn ${
+                !mobileDrawerOpen && mobileDetent !== 'full' ? 'active' : ''
+              }`}
               onClick={() => {
                 setMobileDrawerOpen(false);
-                setViewMode('agenda');
+                setMapReady(true);
+                setMobileDetent((curr) => (curr === 'full' ? 'half' : 'full'));
               }}
             >
-              <CalendarDays
-                size={18}
-                strokeWidth={!mobileDrawerOpen && viewMode === 'agenda' ? 2.35 : 2.05}
-              />
-              <span>Agenda</span>
-            </button>
-
-            <button
-              type="button"
-              className={`mobile-dock-btn ${!mobileDrawerOpen && viewMode === 'hours' ? 'active' : ''}`}
-              onClick={() => {
-                setMobileDrawerOpen(false);
-                if (selectedDay === 'all') {
-                  setSelectedDay(
-                    tripDates.includes(todayIso) ? todayIso : tripDates[0] || 'all'
-                  );
-                }
-                setViewMode('hours');
-              }}
-            >
-              <Clock
-                size={18}
-                strokeWidth={!mobileDrawerOpen && viewMode === 'hours' ? 2.35 : 2.05}
-              />
-              <span>Hours</span>
-            </button>
-
-            <button
-              type="button"
-              className={`mobile-dock-btn ${!mobileDrawerOpen && viewMode === 'map' ? 'active' : ''}`}
-              onClick={() => {
-                setMobileDrawerOpen(false);
-                setViewMode('map');
-              }}
-            >
-              <MapIcon
-                size={18}
-                strokeWidth={!mobileDrawerOpen && viewMode === 'map' ? 2.35 : 2.05}
-              />
-              <span>Map</span>
+              {mobileDetent === 'full' ? (
+                <>
+                  <MapIcon size={18} strokeWidth={2.15} />
+                  <span>Map</span>
+                </>
+              ) : (
+                <>
+                  <List size={18} strokeWidth={2.35} />
+                  <span>List</span>
+                </>
+              )}
             </button>
           </nav>
 

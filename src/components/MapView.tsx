@@ -4,8 +4,15 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ArrowUpRight, Compass, Loader2, Minus, Plus, Scan, Settings, X } from 'lucide-react';
-import type { AppSettings, ItemCategory, ItineraryItem } from '../types';
+import { Compass, Loader2, Minus, Plus, Scan, Settings } from 'lucide-react';
+import type {
+  AppSettings,
+  DesktopLayout,
+  ItemCategory,
+  ItineraryItem,
+  LocationPoint,
+  MobileSheetDetent,
+} from '../types';
 import {
   formatDayHeading,
   formatTime,
@@ -21,9 +28,7 @@ import {
   findAirportByCode,
   resolveItemTransitTimezones,
 } from '../data/transitHubs';
-import { CategoryGlyph } from './GeometricMark';
 import { DayJumpMenu } from './DayJumpMenu';
-import type { LocationPoint } from '../types';
 
 interface MapViewProps {
   tripDates: string[];
@@ -33,12 +38,13 @@ interface MapViewProps {
   items: ItineraryItem[];
   resolvedTheme: 'light' | 'dark';
   settings: AppSettings;
-  panelOpen: boolean;
-  onTogglePanel: () => void;
+  desktopLayout: DesktopLayout;
+  mobileDetent: MobileSheetDetent;
+  highlightedItemId?: string | null;
+  onSelectPinItem?: (item: ItineraryItem) => void;
+  onOpenItemDetail: (item: ItineraryItem) => void;
   onOpenSettings: () => void;
   syncDotColor?: string;
-  tripThemeBg?: string;
-  onEditItem: (item: ItineraryItem) => void;
   onUpdateItemCoords: (itemId: string, lat: number, lng: number) => void;
 }
 
@@ -94,14 +100,12 @@ function parseColorToLightnessAndAlpha(
 
 /**
  * Strip cold blue saturation from Fiord colors and map into warm obsidian/graphite
- * (hue 45°, saturation 3–4%) matching Itinerant's #131312 dark theme.
+ * matching Itinerant's #131312 dark theme.
  */
 function toWarmGraphite(value: unknown, isText = false): unknown {
   if (typeof value === 'string') {
     const parsed = parseColorToLightnessAndAlpha(value);
     if (!parsed) return value;
-    // Deepen dark/midtone fills so land & roads sit in rich charcoal rather than bright slate;
-    // keep text labels crisp and legible in warm silver.
     const mappedL = isText
       ? Math.max(14, Math.min(84, parsed.l * 1.05))
       : Math.max(7, Math.min(58, parsed.l * 0.56));
@@ -127,7 +131,6 @@ function applyObsidianDarkLayer(
 
   if (!rawPaint) return layer;
 
-  // Desaturate all color properties across every layer first
   for (const key of Object.keys(rawPaint)) {
     if (key.includes('color')) {
       const isText = key === 'text-color';
@@ -135,7 +138,6 @@ function applyObsidianDarkLayer(
     }
   }
 
-  // Hand-tune key cartographic anchor layers for high-contrast architectural obsidian/graphite
   if (id === 'background') {
     rawPaint['background-color'] = '#1b1b19';
   } else if (id === 'water') {
@@ -196,7 +198,6 @@ async function loadEnglishStyle(
   const style = (await res.json()) as StyleSpecification;
 
   const layers = (style.layers || [])
-    // Remove dashed ferry lines in oceans for clean water presentation
     .filter((layer) => !layer.id.toLowerCase().includes('ferry'))
     .map((layer) => {
       let nextLayer = layer;
@@ -299,12 +300,13 @@ export const MapView: React.FC<MapViewProps> = ({
   items,
   resolvedTheme,
   settings,
-  panelOpen,
-  onTogglePanel,
+  desktopLayout,
+  mobileDetent,
+  highlightedItemId,
+  onSelectPinItem,
+  onOpenItemDetail,
   onOpenSettings,
   syncDotColor,
-  tripThemeBg,
-  onEditItem,
   onUpdateItemCoords,
 }) => {
   const mapElRef = useRef<HTMLDivElement | null>(null);
@@ -323,45 +325,21 @@ export const MapView: React.FC<MapViewProps> = ({
   >([]);
   const clusterMarkersRef = useRef<maplibregl.Marker[]>([]);
   const layoutRafRef = useRef<number | null>(null);
-  const stopsPanelRef = useRef<HTMLDivElement | null>(null);
-  const stopRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const sheetDragStartYRef = useRef<number | null>(null);
-  const sheetDraggedRef = useRef(false);
   const appliedThemeRef = useRef<'light' | 'dark' | null>(null);
   const lastFittedSignatureRef = useRef<string>('');
   const isFittingOverviewRef = useRef(false);
   const overviewZoomRef = useRef<number | null>(null);
-  const onEditItemRef = useRef(onEditItem);
-  onEditItemRef.current = onEditItem;
+  const onOpenDetailRef = useRef(onOpenItemDetail);
+  onOpenDetailRef.current = onOpenItemDetail;
+  const onSelectPinRef = useRef(onSelectPinItem);
+  onSelectPinRef.current = onSelectPinItem;
   const selectedIdRef = useRef<string | null>(null);
+  const mobileDetentRef = useRef<MobileSheetDetent>(mobileDetent);
+  mobileDetentRef.current = mobileDetent;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   selectedIdRef.current = selectedId;
-  const [sheetDetent, setSheetDetent] = useState<'peek' | 'half' | 'full'>('half');
   const [showOverview, setShowOverview] = useState(false);
-
-  const scrollStopIntoView = (pinKey: string) => {
-    const scrollNow = () => {
-      const panel = stopsPanelRef.current;
-      const rowEl = stopRowRefs.current.get(pinKey);
-      if (!panel || !rowEl) return;
-      const panelRect = panel.getBoundingClientRect();
-      const rowRect = rowEl.getBoundingClientRect();
-      const targetTop =
-        panel.scrollTop +
-        (rowRect.top - panelRect.top) -
-        Math.max(12, (panel.clientHeight - rowEl.offsetHeight) / 2);
-      panel.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
-    };
-    setSheetDetent((curr) => {
-      if (curr === 'peek') {
-        window.setTimeout(scrollNow, 260);
-        return 'half';
-      }
-      scrollNow();
-      return curr;
-    });
-  };
   const [geocoding, setGeocoding] = useState(false);
 
   const filteredItems = useMemo(() => {
@@ -415,8 +393,6 @@ export const MapView: React.FC<MapViewProps> = ({
       }
     }
 
-    // When isolated to a single day, also pin arrivals of overnight flights/transit,
-    // ongoing multi-night stays, and returning rental cars on that day
     if (selectedDay !== 'all') {
       for (const item of items) {
         if (item.date === selectedDay) continue;
@@ -507,27 +483,54 @@ export const MapView: React.FC<MapViewProps> = ({
     [mappedPins]
   );
 
-  const getMapPadding = (targetDetent: 'peek' | 'half' | 'full' = sheetDetent) => {
+  const getMapPadding = (targetDetent: MobileSheetDetent = mobileDetentRef.current) => {
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
     if (isDesktop) {
       return {
         top: 84,
         bottom: 56,
-        left: 64,
-        right: panelOpen ? 364 : 64,
+        left: 72,
+        right: 64,
       };
     }
-    const bottomPad =
-      targetDetent === 'peek' ? 160 : targetDetent === 'full' ? 360 : 336;
+    const vh =
+      (mapElRef.current?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 760));
+    if (targetDetent === 'peek') {
+      return {
+        top: 68,
+        bottom: Math.min(vh - 120, Math.round(vh * 0.68) + 18),
+        left: 34,
+        right: 34,
+      };
+    }
+    if (targetDetent === 'map') {
+      return {
+        top: 84,
+        bottom: 164,
+        left: 36,
+        right: 36,
+      };
+    }
+    // 'half' or 'full' (ready state)
     return {
-      top: 92,
-      bottom: bottomPad,
+      top: 82,
+      bottom: Math.min(vh - 150, Math.round(vh * 0.48) + 22),
       left: 36,
       right: 36,
     };
   };
 
-  // Initialize MapLibre GL map once (style is loaded cleanly by the theme effect below)
+  const getMotionDuration = (ms: number) => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 0;
+    }
+    return ms;
+  };
+
+  // Initialize MapLibre GL map once + observe container resizes (split <-> map <-> sidebar toggle)
   useEffect(() => {
     if (!mapElRef.current || mapRef.current) return;
 
@@ -547,10 +550,19 @@ export const MapView: React.FC<MapViewProps> = ({
     appliedThemeRef.current = null;
     lastFittedSignatureRef.current = '';
 
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.resize();
+          })
+        : null;
+    if (ro && mapElRef.current) ro.observe(mapElRef.current);
+
     const timer = window.setTimeout(() => map.resize(), 120);
 
     return () => {
       window.clearTimeout(timer);
+      ro?.disconnect();
       if (layoutRafRef.current !== null) {
         window.cancelAnimationFrame(layoutRafRef.current);
         layoutRafRef.current = null;
@@ -589,11 +601,7 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [resolvedTheme]);
 
-  // Render individual color-coded numbered pins + zoom-driven charcoal/off-white "+" clusters:
-  // - Zoomed out (< 14.0): any 2+ colliding pins within 52px collapse completely into ONE
-  //   concentric dashed-ring "+" circle (100% hiding absorbed pins underneath).
-  // - Zoomed in (>= 14.0): "+" circles dissolve completely into actual color-coded numbered pins;
-  //   co-located / nearby stops (< 34px) fan out cleanly around their address with zero overlap.
+  // Render individual color-coded numbered pins + zoom-driven charcoal/off-white "+" clusters
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -667,7 +675,7 @@ export const MapView: React.FC<MapViewProps> = ({
         const target = ev.target as HTMLElement | null;
         if (target?.closest('a[data-maps-route="1"]')) return;
         ev.stopPropagation();
-        onEditItemRef.current(pin.item);
+        onOpenDetailRef.current(pin.item);
       });
       const routeLink = popupEl.querySelector('a[data-maps-route="1"]');
       routeLink?.addEventListener('click', (ev) => {
@@ -693,7 +701,7 @@ export const MapView: React.FC<MapViewProps> = ({
           const otherPopup = m.getPopup();
           if (id !== pin.pinKey && otherPopup?.isOpen()) m.togglePopup();
         });
-        scrollStopIntoView(pin.pinKey);
+        onSelectPinRef.current?.(pin.item);
       });
 
       const marker = new maplibregl.Marker({ element: anchorEl })
@@ -728,15 +736,11 @@ export const MapView: React.FC<MapViewProps> = ({
       const projected = itemsMeta.map((m) => map.project([m.lng, m.lat]));
       const clusteredIndices = new Set<number>();
 
-      // Never hide a pin whose callout popup is open
       const openPopupIndices = new Set<number>();
       itemsMeta.forEach((m, idx) => {
         if (m.marker.getPopup()?.isOpen()) openPopupIndices.add(idx);
       });
 
-      // 1. Below neighborhood zoom (< 14.0), collapse ANY 2+ colliding pins within 52px
-      // into one charcoal/off-white "+" dashed-ring circle, hard-hiding all pins underneath.
-      // At >= 14.0, every "+" disappears and gives way to the actual color-coded numbered pins.
       if (zoom < 14.0 && itemsMeta.length >= 2) {
         const CLUSTER_RADIUS = 52;
         const SWEEP_RADIUS = 50;
@@ -786,7 +790,6 @@ export const MapView: React.FC<MapViewProps> = ({
           }
         }
 
-        // Sweep stray pins & adjacent cluster centroids so zero circles ever peek underneath
         let changed = true;
         while (changed && buckets.length > 0) {
           changed = false;
@@ -855,7 +858,6 @@ export const MapView: React.FC<MapViewProps> = ({
           const cLat = sumLat / bucket.members.length;
           const cLng = sumLng / bucket.members.length;
 
-          // Measure geographic span to decide between fitBounds (regional) vs direct unpack zoom (same building)
           let maxMeters = 0;
           for (let a = 0; a < bucket.members.length; a++) {
             for (let b = a + 1; b < bucket.members.length; b++) {
@@ -881,7 +883,6 @@ export const MapView: React.FC<MapViewProps> = ({
           clusterBtn.addEventListener('click', (ev) => {
             ev.stopPropagation();
             if (maxMeters <= 80) {
-              // All stops share one address/station: zoom straight past 14.0 to fan out colored pins
               map.easeTo({
                 center: [cLng, cLat],
                 zoom: Math.max(map.getZoom() + 1.5, 15.2),
@@ -906,7 +907,6 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
 
-      // 2. Hard-hide absorbed pins (display: none); fan out & separate visible pins cleanly
       const visibleIndices: number[] = [];
       for (let i = 0; i < itemsMeta.length; i++) {
         if (clusteredIndices.has(i)) {
@@ -919,8 +919,6 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
 
-      // First, give exact co-located stops (< 6px apart) a crisp symmetric geometric fan
-      // (side-by-side for 2, triangle for 3, ring for 4+) so they never stack on top of each other.
       const offsets = visibleIndices.map(() => ({ dx: 0, dy: 0 }));
       const fanned = new Set<number>();
 
@@ -955,7 +953,6 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
 
-      // Second, gentle collision repulsion for any remaining nearby buildings (< 34px)
       const MIN_DIST = 34;
       for (let iter = 0; iter < 6; iter++) {
         for (let a = 0; a < visibleIndices.length; a++) {
@@ -1081,24 +1078,17 @@ export const MapView: React.FC<MapViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mappedPins, resolvedTheme, settings.mapsProvider, settings.timeFormat]);
 
-  // Keep selected ring highlight synced without rebuilding markers
+  // Keep selected / hovered ring highlight synced without rebuilding markers
   useEffect(() => {
     markerMetaRef.current.forEach(({ pin, innerEl }) => {
-      innerEl.classList.toggle('is-selected', pin.pinKey === selectedId);
+      const isActive =
+        pin.pinKey === selectedId ||
+        (Boolean(highlightedItemId) && pin.item.id === highlightedItemId);
+      innerEl.classList.toggle('is-selected', isActive);
     });
-  }, [selectedId]);
+  }, [selectedId, highlightedItemId]);
 
-  const getMotionDuration = (ms: number) => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return 0;
-    }
-    return ms;
-  };
-
-  const fitOverview = (targetDetent: 'peek' | 'half' | 'full' = 'half') => {
+  const fitOverview = (targetDetent: MobileSheetDetent = mobileDetentRef.current) => {
     const map = mapRef.current;
     if (!map || mappedPins.length === 0) return;
 
@@ -1116,7 +1106,7 @@ export const MapView: React.FC<MapViewProps> = ({
         center: coords[0],
         zoom: 14,
         padding: fitPadding,
-        duration: getMotionDuration(450),
+        duration: getMotionDuration(420),
       });
     } else {
       const bounds = coords.reduce(
@@ -1126,7 +1116,7 @@ export const MapView: React.FC<MapViewProps> = ({
       map.fitBounds(bounds, {
         padding: fitPadding,
         maxZoom: 15,
-        duration: getMotionDuration(480),
+        duration: getMotionDuration(460),
       });
     }
   };
@@ -1136,17 +1126,10 @@ export const MapView: React.FC<MapViewProps> = ({
       if (m.getPopup()?.isOpen()) m.togglePopup();
     });
     setSelectedId(null);
-
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 900;
-    const nextDetent = isMobile && sheetDetent === 'full' ? 'half' : sheetDetent;
-    if (nextDetent !== sheetDetent) {
-      setSheetDetent(nextDetent);
-    }
-    fitOverview(nextDetent);
+    fitOverview(mobileDetentRef.current);
   };
 
-  // Fit map bounds ONLY when the set of mapped coordinates actually changes (trip/day switch or new pin),
-  // never overwriting a user's focused zoom on style reload, cloud sync, or panel toggle.
+  // Fit map bounds ONLY when the set of mapped coordinates changes (trip/day switch or new pin)
   useEffect(() => {
     if (!mapRef.current || !boundsSignature) {
       setShowOverview(false);
@@ -1154,9 +1137,35 @@ export const MapView: React.FC<MapViewProps> = ({
     }
     if (lastFittedSignatureRef.current === boundsSignature) return;
     lastFittedSignatureRef.current = boundsSignature;
-    fitOverview('half');
+    fitOverview(mobileDetentRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsSignature]);
+
+  // When mobile detent changes (peek / half / map) while at overview, re-frame pins cleanly into the visible window
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 900) return;
+    if (mobileDetent === 'full' || !mapRef.current || mappedPins.length === 0) return;
+    if (showOverview) return;
+    const t = window.setTimeout(() => {
+      fitOverview(mobileDetent);
+    }, 60);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mobileDetent]);
+
+  // Refit cleanly when desktop switches between split <-> full map while at overview
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth < 900) return;
+    if (desktopLayout === 'agenda' || !mapRef.current) return;
+    const t = window.setTimeout(() => {
+      mapRef.current?.resize();
+      if (!showOverview && mappedPins.length > 0) {
+        fitOverview('half');
+      }
+    }, 240);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desktopLayout]);
 
   // Desktop keyboard shortcut: press "0" to smoothly return to map Overview
   useEffect(() => {
@@ -1180,45 +1189,7 @@ export const MapView: React.FC<MapViewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showOverview, mappedPins, sheetDetent, panelOpen]);
-
-  const handleFocusStop = (pin: MappedPin) => {
-    const map = mapRef.current;
-    const marker = markersRef.current.get(pin.pinKey);
-    const isPopupAlreadyOpen = Boolean(marker?.getPopup()?.isOpen());
-
-    // Second tap on an already-focused stop row (whose callout is open) opens its full Detail Sheet
-    if (selectedId === pin.pinKey && isPopupAlreadyOpen) {
-      onEditItem(pin.item);
-      return;
-    }
-
-    // If mobile bottom sheet is expanded full-screen, settle back to half so the map & callout are visible
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 900;
-    const nextDetent = isMobile && sheetDetent === 'full' ? 'half' : sheetDetent;
-    if (nextDetent !== sheetDetent) {
-      setSheetDetent(nextDetent);
-    }
-
-    setSelectedId(pin.pinKey);
-
-    if (map && pin.point.lat != null && pin.point.lng != null) {
-      const targetZoom = Math.min(16, Math.max(map.getZoom(), 15.0));
-      map.easeTo({
-        center: [pin.point.lng, pin.point.lat],
-        zoom: targetZoom,
-        padding: getMapPadding(nextDetent),
-        duration: getMotionDuration(500),
-      });
-      markersRef.current.forEach((m, id) => {
-        const popup = m.getPopup();
-        if (id !== pin.pinKey && popup?.isOpen()) m.togglePopup();
-      });
-      if (marker && !isPopupAlreadyOpen) {
-        marker.togglePopup();
-      }
-    }
-  };
+  }, [showOverview, mappedPins]);
 
   const handleLocateMissing = async () => {
     if (geocoding || unmappedItems.length === 0) return;
@@ -1238,277 +1209,109 @@ export const MapView: React.FC<MapViewProps> = ({
     setGeocoding(false);
   };
 
-  const handleSheetHandleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    sheetDragStartYRef.current = e.touches[0].clientY;
-    sheetDraggedRef.current = false;
-  };
-
-  const handleSheetHandleTouchEnd = (e: React.TouchEvent) => {
-    const startY = sheetDragStartYRef.current;
-    sheetDragStartYRef.current = null;
-    if (startY === null || e.changedTouches.length !== 1) return;
-    const dy = e.changedTouches[0].clientY - startY;
-    if (Math.abs(dy) >= 32) {
-      sheetDraggedRef.current = true;
-      if (dy < 0) {
-        // Swiped up → expand
-        setSheetDetent((d) => (d === 'peek' ? 'half' : 'full'));
-      } else {
-        // Swiped down → collapse
-        setSheetDetent((d) => (d === 'full' ? 'half' : 'peek'));
-      }
-    }
-  };
-
-  const handleSheetHandleClick = () => {
-    if (typeof window !== 'undefined' && window.innerWidth >= 900) return;
-    if (sheetDraggedRef.current) {
-      sheetDraggedRef.current = false;
-      return;
-    }
-    setSheetDetent((d) => (d === 'peek' ? 'half' : d === 'half' ? 'full' : 'half'));
-  };
-
   return (
-    <main className="workspace-map-shell">
-      <div className={`map-body detent-${sheetDetent}`}>
-        <div className="map-canvas-wrap">
-          <div ref={mapElRef} className="map-canvas" />
+    <div className="map-canvas-wrap">
+      <div ref={mapElRef} className="map-canvas" />
 
-          {/* Mobile-only Liquid Glass Settings button at top-right of Map */}
+      {/* Mobile-only Liquid Glass Settings button at top-right of exposed Map */}
+      <button
+        type="button"
+        className="glass-icon-btn mobile-map-settings-btn"
+        aria-label="Settings and account"
+        onClick={onOpenSettings}
+      >
+        <Settings size={17} strokeWidth={2.25} />
+        {syncDotColor && (
+          <span
+            className="mobile-settings-dot"
+            style={{ background: syncDotColor }}
+          />
+        )}
+      </button>
+
+      {/* Mobile floating Day Pill + Locate Missing */}
+      <div className="map-floating-controls">
+        {tripDates.length > 1 && (
+          <div className="mobile-only-inline">
+            <DayJumpMenu
+              tripDates={tripDates}
+              selectedDay={selectedDay}
+              todayIso={todayIso}
+              items={items}
+              allowAll={true}
+              floating={true}
+              onSelectDay={onSelectDay}
+            />
+          </div>
+        )}
+
+        {unmappedItems.length > 0 && (
           <button
             type="button"
-            className="glass-icon-btn mobile-map-settings-btn"
-            aria-label="Settings and account"
-            onClick={onOpenSettings}
+            className="floating-pill-btn"
+            onClick={handleLocateMissing}
+            disabled={geocoding}
           >
-            <Settings size={17} strokeWidth={2.25} />
-            {syncDotColor && (
-              <span
-                className="mobile-settings-dot"
-                style={{ background: syncDotColor }}
-              />
+            {geocoding ? (
+              <Loader2 size={15} strokeWidth={2.25} className="spin" />
+            ) : (
+              <Compass size={15} strokeWidth={2.25} />
             )}
+            <span>
+              {geocoding
+                ? 'Locating…'
+                : `Pin ${unmappedItems.length} ${
+                    unmappedItems.length === 1 ? 'address' : 'addresses'
+                  }`}
+            </span>
           </button>
+        )}
+      </div>
 
-          {/* Mobile floating Day Pill (on Desktop, Day Pill lives in the single top toolbar) + Locate Missing */}
-          <div className="map-floating-controls">
-            {tripDates.length > 1 && (
-              <div className="mobile-only-inline">
-                <DayJumpMenu
-                  tripDates={tripDates}
-                  selectedDay={selectedDay}
-                  todayIso={todayIso}
-                  items={items}
-                  allowAll={true}
-                  floating={true}
-                  onSelectDay={onSelectDay}
-                />
-              </div>
-            )}
-
-            {unmappedItems.length > 0 && (
-              <button
-                type="button"
-                className="floating-pill-btn"
-                onClick={handleLocateMissing}
-                disabled={geocoding}
-              >
-                {geocoding ? (
-                  <Loader2 size={15} strokeWidth={2.25} className="spin" />
-                ) : (
-                  <Compass size={15} strokeWidth={2.25} />
-                )}
-                <span>
-                  {geocoding
-                    ? 'Locating…'
-                    : `Pin ${unmappedItems.length} ${
-                        unmappedItems.length === 1 ? 'address' : 'addresses'
-                      }`}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* Bottom-left Liquid Glass camera stack: +/− zoom pill with contextual circular Overview button below */}
-          <div className="map-camera-controls">
-            <div className="map-zoom-pill" role="group" aria-label="Map zoom">
-              <button
-                type="button"
-                className="map-zoom-btn"
-                onClick={() =>
-                  mapRef.current?.zoomIn({ duration: getMotionDuration(220) })
-                }
-                aria-label="Zoom in"
-                title="Zoom in"
-              >
-                <Plus size={17} strokeWidth={2.5} />
-              </button>
-              <span className="map-zoom-divider" aria-hidden="true" />
-              <button
-                type="button"
-                className="map-zoom-btn"
-                onClick={() =>
-                  mapRef.current?.zoomOut({ duration: getMotionDuration(220) })
-                }
-                aria-label="Zoom out"
-                title="Zoom out"
-              >
-                <Minus size={17} strokeWidth={2.5} />
-              </button>
-            </div>
-
-            <div className={`map-overview-slot ${showOverview ? 'visible' : ''}`}>
-              <button
-                type="button"
-                className="glass-icon-btn map-overview-circle"
-                onClick={handleResetOverview}
-                aria-label="Zoom back out to overview"
-                aria-hidden={!showOverview}
-                tabIndex={showOverview ? 0 : -1}
-                title="Overview (0)"
-              >
-                <Scan size={17} strokeWidth={2.35} />
-              </button>
-            </div>
-          </div>
+      {/* Bottom-left Liquid Glass camera stack: +/− zoom pill with circular Overview button tucked underneath */}
+      <div className="map-camera-controls">
+        <div className="map-zoom-pill" role="group" aria-label="Map zoom">
+          <button
+            type="button"
+            className="map-zoom-btn"
+            onClick={() =>
+              mapRef.current?.zoomIn({ duration: getMotionDuration(220) })
+            }
+            aria-label="Zoom in"
+            title="Zoom in"
+          >
+            <Plus size={17} strokeWidth={2.5} />
+          </button>
+          <span className="map-zoom-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="map-zoom-btn"
+            onClick={() =>
+              mapRef.current?.zoomOut({ duration: getMotionDuration(220) })
+            }
+            aria-label="Zoom out"
+            title="Zoom out"
+          >
+            <Minus size={17} strokeWidth={2.5} />
+          </button>
         </div>
 
-        <aside
-          className={`map-stops-panel detent-${sheetDetent} ${
-            !panelOpen ? 'desktop-hidden' : ''
-          } ${tripThemeBg ? 'map-sheet-themed' : ''}`.trim()}
-          style={
-            tripThemeBg
-              ? ({ '--trip-bg': tripThemeBg } as React.CSSProperties)
-              : undefined
-          }
-        >
-          <div
-            className="map-sheet-handle"
-            onTouchStart={handleSheetHandleTouchStart}
-            onTouchEnd={handleSheetHandleTouchEnd}
-            onClick={handleSheetHandleClick}
+        <div className={`map-overview-slot ${showOverview ? 'visible' : ''}`}>
+          <button
+            type="button"
+            className="glass-icon-btn map-overview-circle"
+            onClick={handleResetOverview}
+            aria-label="Zoom back out to overview"
+            aria-hidden={!showOverview}
+            tabIndex={showOverview ? 0 : -1}
+            title="Overview (0)"
           >
-            <div className="map-sheet-grabber" aria-hidden="true" />
-            <div className="map-stops-panel-header">
-              <div
-                style={{
-                  fontSize: 'var(--type-caption)',
-                  fontWeight: 600,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  color: 'var(--ink-muted)',
-                }}
-              >
-                {mappedPins.length} Mapped{' '}
-                {mappedPins.length === 1 ? 'Location' : 'Locations'}
-              </div>
-              <button
-                type="button"
-                className="icon-btn map-panel-close-btn"
-                style={{ width: 28, height: 28 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTogglePanel();
-                }}
-                aria-label="Hide locations list"
-                title="Hide locations list"
-              >
-                <X size={16} strokeWidth={2} />
-              </button>
-            </div>
-          </div>
-
-          <div className="map-stops-scroll" ref={stopsPanelRef}>
-            {mappedPins.length === 0 ? (
-              <p style={{ color: 'var(--ink-secondary)', fontSize: 'var(--type-subhead)', margin: '4px 0 0' }}>
-                No pinned locations for this selection yet. Add an address or airport to
-                any stop and it will appear here automatically.
-              </p>
-            ) : (
-              mappedPins.map((pin, idx) => {
-                const color = getPinHex(pin.item.category, resolvedTheme === 'dark');
-                return (
-                  <div
-                    key={pin.pinKey}
-                    ref={(el) => {
-                      if (el) stopRowRefs.current.set(pin.pinKey, el);
-                      else stopRowRefs.current.delete(pin.pinKey);
-                    }}
-                    className={`map-stop-row ${selectedId === pin.pinKey ? 'selected' : ''}`}
-                    onClick={() => handleFocusStop(pin)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleFocusStop(pin);
-                      }
-                    }}
-                  >
-                    <span
-                      className="map-pin-badge tabular"
-                      style={{ background: color }}
-                    >
-                      {idx + 1}
-                    </span>
-                    <div className="map-stop-body">
-                      <div
-                        style={{
-                          fontSize: 'var(--type-headline)',
-                          fontWeight: 600,
-                          lineHeight: 1.3,
-                          letterSpacing: '-0.015em',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <CategoryGlyph category={pin.item.category} size={16} />
-                        <span>{pin.label}</span>
-                      </div>
-                      <div
-                        className="tabular"
-                        style={{
-                          fontSize: 'var(--type-subhead)',
-                          lineHeight: 1.4,
-                          color: 'var(--ink-secondary)',
-                        }}
-                      >
-                        {pin.roleTag ? `${pin.roleTag} · ` : ''}
-                        {formatDayHeading(pin.displayDate || pin.item.date).compact} ·{' '}
-                        {formatTime(
-                          pin.roleTag === 'Arrival' && pin.item.endTime
-                            ? pin.item.endTime
-                            : pin.item.startTime,
-                          settings.timeFormat
-                        ) || 'Anytime'}
-                      </div>
-                      {pin.point.address && (
-                        <a
-                          href={getDirectionsUrl(pin.point, settings.mapsProvider)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="address-link"
-                          onClick={(e) => openDirections(pin.point, settings.mapsProvider, e)}
-                        >
-                          <span className="address-text">{pin.point.address}</span>
-                          <ArrowUpRight size={13} strokeWidth={1.75} style={{ flexShrink: 0 }} />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </aside>
+            <Scan size={17} strokeWidth={2.35} />
+          </button>
+        </div>
       </div>
-    </main>
+    </div>
   );
 };
 
 export default MapView;
-

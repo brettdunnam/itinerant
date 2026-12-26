@@ -672,7 +672,8 @@ a {
 
 /* Full-Bleed Jewel-Tone Trip Canvas (Mobile only — seamless bottom-up depth gradient, zero top seam, WCAG AAA white ink) */
 @media (max-width: 899px) {
-  .main-area.trip-themed {
+  .main-area.trip-themed,
+  .agenda-sheet-pane.trip-themed {
     background:
       linear-gradient(
         to top,
@@ -709,14 +710,6 @@ a {
     --accent-pine: #bcefd8;
     --accent-terracotta: #ffd4b0;
 
-    /* Clean translucent white washes for Hourly timeline blocks */
-    --wash-vermilion: rgba(255, 255, 255, 0.13);
-    --wash-cobalt: rgba(255, 255, 255, 0.13);
-    --wash-ochre: rgba(255, 255, 255, 0.13);
-    --wash-pine: rgba(255, 255, 255, 0.13);
-    --wash-terracotta: rgba(255, 255, 255, 0.13);
-    --wash-neutral: rgba(255, 255, 255, 0.11);
-
     /* Luminous Liquid Glass tailored for rich dark jewel backgrounds */
     --glass-bg: linear-gradient(
       180deg,
@@ -743,28 +736,28 @@ a {
       0 10px 28px rgba(0, 0, 0, 0.28);
   }
 
-  .main-area.trip-themed .workspace-scroll {
+  .agenda-sheet-pane.trip-themed .workspace-scroll {
     background: transparent;
     overscroll-behavior-y: contain;
   }
 
-  .main-area.trip-themed .trip-progress-fill {
+  .agenda-sheet-pane.trip-themed .trip-progress-fill {
     background: #ffffff;
   }
 
-  .main-area.trip-themed .agenda-today-label {
+  .agenda-sheet-pane.trip-themed .agenda-today-label {
     color: #ffffff;
   }
 
-  .main-area.trip-themed .address-link {
+  .agenda-sheet-pane.trip-themed .address-link {
     text-decoration-color: rgba(255, 255, 255, 0.34);
   }
 
-  .main-area.trip-themed .address-link:hover {
+  .agenda-sheet-pane.trip-themed .address-link:hover {
     text-decoration-color: rgba(255, 255, 255, 0.85);
   }
 
-  .main-area.trip-themed .mobile-settings-dot {
+  .agenda-sheet-pane.trip-themed .mobile-settings-dot {
     box-shadow: 0 0 0 1.5px var(--trip-bg);
   }
 }
@@ -1131,6 +1124,76 @@ a {
   max-width: 920px;
   margin: 0 auto;
   padding: 76px 40px 88px;
+}
+
+/* Unified Spatial Stage — Desktop Live Split (Agenda + Map) & Mobile Map-Behind-Agenda Sheet */
+.unified-stage {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.agenda-sheet-pane {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-canvas);
+  z-index: 2;
+}
+
+.unified-map-pane {
+  order: 2;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.unified-stage.layout-split .agenda-sheet-pane {
+  width: clamp(416px, 42%, 536px);
+  flex-shrink: 0;
+  border-right: 1px solid var(--rule-faint);
+}
+
+.unified-stage.layout-split .agenda-sheet-pane .workspace-inner {
+  max-width: 100%;
+  padding: 76px 28px 96px 40px;
+}
+
+.unified-stage.layout-agenda .unified-map-pane {
+  display: none;
+}
+
+.unified-stage.layout-agenda .agenda-sheet-pane {
+  flex: 1;
+  width: 100%;
+}
+
+.unified-stage.layout-map .agenda-sheet-pane {
+  display: none;
+}
+
+.unified-stage.layout-map .unified-map-pane {
+  flex: 1;
+  width: 100%;
+}
+
+.desktop-map-trip-pill {
+  max-width: 240px;
+}
+
+.desktop-map-trip-pill span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-sheet-drag-zone {
+  display: none;
 }
 
 .workspace-map-shell {
@@ -2116,16 +2179,21 @@ body.is-dragging-agenda * {
   flex-shrink: 0;
 }
 
-.main-area.trip-theme-full .agenda-drag-ghost {
-  background: rgba(18, 18, 17, 0.82);
+.agenda-step.is-pin-highlighted .agenda-row {
+  background: var(--bg-active);
+  border-radius: var(--radius-md);
+}
+
+.trip-themed .agenda-drag-ghost {
+  background: rgba(18, 18, 17, 0.84);
   color: #ffffff;
   --ink-primary: #ffffff;
   --ink-secondary: rgba(255, 255, 255, 0.78);
   --ink-inverse: #141413;
 }
 
-.main-area.trip-theme-full .agenda-drop-indicator,
-.main-area.trip-theme-full .agenda-drop-indicator::before {
+.trip-themed .agenda-drop-indicator,
+.trip-themed .agenda-drop-indicator::before {
   background: #ffffff;
 }
 
@@ -3305,8 +3373,8 @@ body.is-dragging-agenda * {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  width: 324px;
-  text-align: center;
+  width: auto;
+  text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4323,53 +4391,214 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     padding-right: 8px;
   }
 
+  /* Unified Map-Behind-Agenda 4-Detent Sheet on Mobile (< 900px) */
+  .unified-stage {
+    display: block;
+    position: relative;
+    --sheet-exposed-h: 100dvh;
+  }
+
+  .unified-stage.detent-peek {
+    --sheet-exposed-h: 70dvh;
+  }
+
+  .unified-stage.detent-half {
+    --sheet-exposed-h: 48dvh;
+  }
+
+  .unified-stage.detent-map {
+    --sheet-exposed-h: calc(154px + var(--safe-bottom));
+  }
+
+  .unified-stage.layout-agenda .unified-map-pane,
+  .unified-stage.layout-map .agenda-sheet-pane {
+    display: flex !important;
+  }
+
+  .unified-map-pane {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100%;
+    z-index: 1;
+  }
+
+  .agenda-sheet-pane {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    border-right: none !important;
+    z-index: 20;
+    will-change: transform;
+    transition:
+      transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
+      border-radius 240ms ease,
+      box-shadow 240ms ease;
+  }
+
+  .agenda-sheet-pane.is-dragging {
+    transition: none !important;
+    border-radius: 26px 26px 0 0;
+    box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.28);
+  }
+
+  .agenda-sheet-pane.detent-full {
+    transform: translate3d(0, 0, 0);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .agenda-sheet-pane.detent-peek {
+    transform: translate3d(0, 30dvh, 0);
+    border-radius: 26px 26px 0 0;
+    box-shadow:
+      0 -10px 36px rgba(0, 0, 0, 0.26),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .agenda-sheet-pane.detent-half {
+    transform: translate3d(0, 52dvh, 0);
+    border-radius: 26px 26px 0 0;
+    box-shadow:
+      0 -10px 36px rgba(0, 0, 0, 0.26),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .agenda-sheet-pane.detent-map {
+    transform: translate3d(0, calc(100dvh - 154px - var(--safe-bottom)), 0);
+    border-radius: 26px 26px 0 0;
+    box-shadow:
+      0 -12px 36px rgba(0, 0, 0, 0.30),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+
+  .mobile-sheet-drag-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+  }
+
+  .agenda-sheet-pane.detent-full .mobile-sheet-drag-zone {
+    padding: calc(8px + var(--safe-top)) 18px 2px;
+  }
+
+  .agenda-sheet-pane.detent-peek .mobile-sheet-drag-zone,
+  .agenda-sheet-pane.detent-half .mobile-sheet-drag-zone,
+  .agenda-sheet-pane.detent-map .mobile-sheet-drag-zone,
+  .agenda-sheet-pane.is-dragging .mobile-sheet-drag-zone {
+    padding: 9px 18px 6px;
+  }
+
+  .mobile-sheet-grabber {
+    width: 38px;
+    height: 4.5px;
+    border-radius: var(--radius-pill);
+    background: var(--rule-structural);
+    opacity: 0.72;
+  }
+
+  .agenda-sheet-pane.detent-full .mobile-sheet-grabber {
+    opacity: 0.38;
+  }
+
+  .agenda-sheet-pane.trip-themed .mobile-sheet-grabber {
+    background: rgba(255, 255, 255, 0.42);
+  }
+
+  .mobile-tucked-trip-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 2px 4px;
+  }
+
+  .mobile-tucked-trip-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .mobile-tucked-trip-title {
+    font-size: var(--type-title);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-tucked-trip-sub {
+    font-size: var(--type-subhead);
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .agenda-sheet-pane.detent-full .workspace-inner {
+    padding: 8px 18px calc(94px + var(--safe-bottom)) !important;
+  }
+
+  .agenda-sheet-pane.detent-peek .workspace-inner {
+    padding: 8px 18px calc(30dvh + 96px + var(--safe-bottom)) !important;
+  }
+
+  .agenda-sheet-pane.detent-half .workspace-inner {
+    padding: 8px 18px calc(52dvh + 96px + var(--safe-bottom)) !important;
+  }
+
+  .agenda-sheet-pane.detent-map .workspace-scroll {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
   .map-floating-controls {
     top: calc(14px + var(--safe-top));
     left: 14px;
     right: 60px;
+    transition: opacity 200ms ease;
   }
 
   .map-camera-controls {
     left: 14px;
-    bottom: calc(var(--map-sheet-h, 304px) + 12px);
+    bottom: calc(var(--sheet-exposed-h) + 12px);
   }
 
-  .map-body.detent-full .map-camera-controls {
+  .unified-stage.detent-full .map-floating-controls,
+  .unified-stage.detent-full .mobile-map-settings-btn,
+  .unified-stage.detent-full .map-camera-controls,
+  .unified-stage.detent-full .maplibregl-ctrl-bottom-right {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .unified-stage.detent-peek .map-camera-controls {
     opacity: 0;
     pointer-events: none;
   }
 
   .map-canvas .maplibregl-ctrl-bottom-right {
     right: 12px;
-    bottom: calc(var(--map-sheet-h, 304px) + 8px);
+    bottom: calc(var(--sheet-exposed-h) + 8px);
     max-width: calc(100vw - 72px);
-    transition: bottom 300ms cubic-bezier(0.32, 0.72, 0, 1);
+    transition: bottom 300ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease;
   }
 
   .map-canvas .maplibregl-ctrl-attrib {
     width: auto;
     text-align: right;
     font-size: 9.5px;
-  }
-
-  .map-panel-reopen-btn,
-  .map-panel-close-btn {
-    display: none !important;
-  }
-
-  .map-body {
-    display: block;
-    position: relative;
-    padding-bottom: 0;
-    --map-sheet-h: calc(304px + var(--safe-bottom));
-  }
-
-  .map-body.detent-peek {
-    --map-sheet-h: calc(134px + var(--safe-bottom));
-  }
-
-  .map-body.detent-full {
-    --map-sheet-h: 76%;
   }
 
   .map-canvas-wrap {
@@ -4379,99 +4608,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     -webkit-transform: translate3d(0, 0, 0);
   }
 
-  .map-stops-panel {
-    position: absolute;
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100%;
-    height: var(--map-sheet-h);
-    border-radius: 26px 26px 0 0;
-    background-color: var(--bg-sheet);
-    background-image: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    box-shadow:
-      0 -10px 32px rgba(0, 0, 0, 0.22),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
-    border: none;
-    padding: 0;
-    opacity: 1 !important;
-    transform: translate3d(0, 0, 0) !important;
-    -webkit-transform: translate3d(0, 0, 0) !important;
-    will-change: height, transform;
-    isolation: isolate;
-    pointer-events: auto !important;
-    z-index: 30;
-    transition: height 300ms cubic-bezier(0.32, 0.72, 0, 1);
-  }
-
-  .map-stops-panel.map-sheet-themed {
-    background-color: var(--trip-bg);
-    background-image: linear-gradient(
-      to top,
-      rgba(0, 0, 0, 0.34) 0%,
-      rgba(0, 0, 0, 0.16) 45%,
-      rgba(0, 0, 0, 0) 80%
-    );
-    color: #ffffff;
-    box-shadow:
-      0 -12px 36px rgba(0, 0, 0, 0.30),
-      inset 0 1px 0 rgba(255, 255, 255, 0.22);
-
-    --ink-primary: #ffffff;
-    --ink-secondary: rgba(255, 255, 255, 0.80);
-    --ink-muted: rgba(255, 255, 255, 0.68);
-    --rule-structural: rgba(255, 255, 255, 0.22);
-    --rule-faint: rgba(255, 255, 255, 0.12);
-    --bg-subtle: rgba(255, 255, 255, 0.12);
-    --bg-hover: rgba(255, 255, 255, 0.10);
-    --bg-active: rgba(255, 255, 255, 0.18);
-
-    --accent-vermilion: #ffd0c7;
-    --accent-cobalt: #c4e4ff;
-    --accent-ochre: #ffe6a8;
-    --accent-pine: #bcefd8;
-    --accent-terracotta: #ffd4b0;
-  }
-
-  .map-stops-panel.map-sheet-themed .map-pin-badge {
-    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.78);
-  }
-
-  .map-stops-panel.map-sheet-themed .map-sheet-grabber {
-    background: rgba(255, 255, 255, 0.38);
-  }
-
-  .map-sheet-handle {
-    padding: 8px 18px 10px;
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  .map-sheet-grabber {
-    display: block;
-    width: 38px;
-    height: 4.5px;
-    border-radius: var(--radius-pill);
-    background: var(--rule-structural);
-    margin: 0 auto 10px;
-  }
-
-  .map-stops-scroll {
-    padding: 0 14px calc(86px + var(--safe-bottom));
-  }
-
-  .map-stops-panel.detent-peek .map-stops-scroll {
-    overflow: hidden;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  /* Keep the Liquid Glass bottom dock & white "+" FAB identical across Agenda, Hours, and Map */
+  /* Keep the Liquid Glass bottom dock & white "+" FAB identical across Agenda and Map detents */
   .mobile-floating-dock-wrap.dock-on-jewel {
     --ink-primary: #ffffff;
     --ink-secondary: rgba(255, 255, 255, 0.80);
@@ -4493,7 +4630,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
       0 10px 28px rgba(0, 0, 0, 0.28);
   }
 
-  /* iOS 26 Liquid Glass Floating Capsule Dock + Thumb-Zone Circular "+" Button */
+  /* iOS 26 Liquid Glass Minimal Floating Bottom Controls (Trips · Map/List) + Circular "+" Button */
   .mobile-floating-dock-wrap {
     display: flex;
     align-items: center;
@@ -4510,10 +4647,10 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   .mobile-floating-dock {
     pointer-events: auto;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     align-items: center;
     flex: 1;
-    max-width: 344px;
+    max-width: 214px;
     padding: 4px;
     border-radius: var(--radius-pill);
     border: none;
@@ -4920,9 +5057,12 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   .ptr-indicator,
   .agenda-day-hover-add,
   .agenda-day-chevron,
+  .agenda-drag-handle,
   .agenda-row-menu-wrap,
   .agenda-swipe-tray,
   .agenda-ticket-chip,
+  .unified-map-pane,
+  .mobile-sheet-drag-zone,
   .trip-edit-btn,
   .up-next-card,
   .day-controls-row {
