@@ -12,7 +12,6 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
-  Columns2,
   FileInput,
   List,
   Loader2,
@@ -101,13 +100,8 @@ import { SidebarTripRow } from './components/SidebarTripRow';
 import { TripHero } from './components/TripHero';
 import { InstallInfoModal } from './components/InstallInfoModal';
 
-// Lazy-load secondary views & modals so iPhone cold-start JS stays lean and instant.
-// On Desktop (>= 900px), Split View renders the map immediately so kick off chunk preload early.
-const loadMapView = () => import('./components/MapView');
-if (typeof window !== 'undefined' && window.innerWidth >= 900) {
-  void loadMapView();
-}
-const MapView = lazy(loadMapView);
+// Lazy-load secondary views & modals so cold-start JS stays lean and instant.
+const MapView = lazy(() => import('./components/MapView'));
 const DocumentLightbox = lazy(() =>
   import('./components/DocumentLightbox').then((m) => ({
     default: m.DocumentLightbox,
@@ -207,11 +201,10 @@ export const App: React.FC = () => {
     const grouped = groupTripsByStatus(loadTrips(), toIsoDate(new Date()));
     return grouped.ordered[0]?.id || '';
   });
-  const [desktopLayout, setDesktopLayout] = useState<DesktopLayout>('split');
+  const [desktopLayout, setDesktopLayout] = useState<DesktopLayout>('agenda');
+  const [mapPanelOpen, setMapPanelOpen] = useState(true);
   const [mobileDetent, setMobileDetent] = useState<MobileSheetDetent>('full');
-  const [mapReady, setMapReady] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
-  );
+  const [mapReady, setMapReady] = useState<boolean>(false);
   const [selectedPinItemId, setSelectedPinItemId] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | 'all'>('all');
   const [upcomingCollapsed, setUpcomingCollapsed] = useState(false);
@@ -951,13 +944,17 @@ export const App: React.FC = () => {
   // Quietly warm up MapLibre on mobile shortly after initial paint so first pull-down is instant
   useEffect(() => {
     if (mapReady || !activeTrip) return;
-    if (!isMobileViewport || mobileDetent !== 'full') {
+    if (!isMobileViewport) {
+      if (desktopLayout === 'map') setMapReady(true);
+      return;
+    }
+    if (mobileDetent !== 'full') {
       setMapReady(true);
       return;
     }
     const t = window.setTimeout(() => setMapReady(true), 850);
     return () => window.clearTimeout(t);
-  }, [mapReady, activeTrip, isMobileViewport, mobileDetent]);
+  }, [mapReady, activeTrip, isMobileViewport, mobileDetent, desktopLayout]);
 
   const activePalette = activeTrip ? getTripAccentSpec(activeTrip.accent) : null;
   const isMobileColorTrip = Boolean(
@@ -1752,9 +1749,7 @@ export const App: React.FC = () => {
         setDesktopLayout('agenda');
       } else if (key === '2') {
         e.preventDefault();
-        setDesktopLayout('split');
-      } else if (key === '3') {
-        e.preventDefault();
+        setMapReady(true);
         setDesktopLayout('map');
       } else if (key === 't' && tripDates.includes(todayIso)) {
         e.preventDefault();
@@ -2113,12 +2108,15 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="floating-pill-btn desktop-map-trip-pill"
-                onClick={() => setDesktopLayout('split')}
-                title="Show itinerary beside map"
+                onClick={() => setDesktopLayout('agenda')}
+                title="Back to Agenda"
               >
                 <span
-                  className="trip-dot"
-                  style={{ background: getAccentCssVar(activeTrip.accent) }}
+                  className="trip-accent-dot"
+                  style={{
+                    background: getAccentCssVar(activeTrip.accent),
+                    marginTop: 0,
+                  }}
                   aria-hidden="true"
                 />
                 <span>{activeTrip.title}</span>
@@ -2138,7 +2136,7 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {/* Centered Liquid Glass Spatial Switcher (Agenda · Split · Map) */}
+          {/* Centered Liquid Glass View Switcher (Agenda · Map) */}
           <div className="topbar-center">
             <div className="segmented-control topbar-desktop-nav" role="tablist">
               <button
@@ -2150,19 +2148,6 @@ export const App: React.FC = () => {
               >
                 <CalendarDays size={15} strokeWidth={2.2} />
                 <span>Agenda</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={desktopLayout === 'split'}
-                className={desktopLayout === 'split' ? 'active' : ''}
-                onClick={() => {
-                  setMapReady(true);
-                  setDesktopLayout('split');
-                }}
-              >
-                <Columns2 size={15} strokeWidth={2.2} />
-                <span>Split</span>
               </button>
               <button
                 type="button"
@@ -2181,6 +2166,18 @@ export const App: React.FC = () => {
           </div>
 
           <div className="topbar-right topbar-desktop-only">
+            {desktopLayout === 'map' && activeTrip && !mapPanelOpen && (
+              <button
+                type="button"
+                className="floating-pill-btn"
+                onClick={() => setMapPanelOpen(true)}
+                aria-label="Show mapped locations"
+                title="Show mapped locations"
+              >
+                <List size={15} strokeWidth={2.25} />
+                <span>Locations</span>
+              </button>
+            )}
             <div className="topbar-glass-group">
               {activeTrip &&
                 (!isReadOnlyShare ||
@@ -2485,6 +2482,8 @@ export const App: React.FC = () => {
                     settings={settings}
                     desktopLayout={desktopLayout}
                     mobileDetent={mobileDetent}
+                    panelOpen={mapPanelOpen}
+                    onTogglePanel={() => setMapPanelOpen((v) => !v)}
                     highlightedItemId={selectedPinItemId}
                     onSelectPinItem={handleSelectPinFromMap}
                     onOpenItemDetail={setViewingItem}
@@ -2604,7 +2603,7 @@ export const App: React.FC = () => {
                     settings={settings}
                     readOnly={isReadOnlyShare}
                     highlightedItemId={selectedPinItemId}
-                    enablePinHover={!isMobileViewport && desktopLayout === 'split'}
+                    enablePinHover={false}
                     onSelectDay={handleSelectDay}
                     onSelectItem={setViewingItem}
                     onEditItem={isReadOnlyShare ? undefined : setEditingItem}
@@ -2641,7 +2640,11 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`desktop-fab ${
-              desktopLayout !== 'agenda' ? 'in-map' : ''
+              desktopLayout === 'map'
+                ? mapPanelOpen
+                  ? 'in-map-with-panel'
+                  : 'in-map'
+                : ''
             }`.trim()}
             aria-label="Add to itinerary"
             title="Add to itinerary"

@@ -4,7 +4,16 @@ import maplibregl, {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Compass, Loader2, Minus, Plus, Scan, Settings } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Compass,
+  Loader2,
+  Minus,
+  Plus,
+  Scan,
+  Settings,
+  X,
+} from 'lucide-react';
 import type {
   AppSettings,
   DesktopLayout,
@@ -29,6 +38,7 @@ import {
   resolveItemTransitTimezones,
 } from '../data/transitHubs';
 import { DayJumpMenu } from './DayJumpMenu';
+import { CategoryGlyph } from './GeometricMark';
 
 interface MapViewProps {
   tripDates: string[];
@@ -40,6 +50,8 @@ interface MapViewProps {
   settings: AppSettings;
   desktopLayout: DesktopLayout;
   mobileDetent: MobileSheetDetent;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
   highlightedItemId?: string | null;
   onSelectPinItem?: (item: ItineraryItem) => void;
   onOpenItemDetail: (item: ItineraryItem) => void;
@@ -302,6 +314,8 @@ export const MapView: React.FC<MapViewProps> = ({
   settings,
   desktopLayout,
   mobileDetent,
+  panelOpen,
+  onTogglePanel,
   highlightedItemId,
   onSelectPinItem,
   onOpenItemDetail,
@@ -311,6 +325,8 @@ export const MapView: React.FC<MapViewProps> = ({
 }) => {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const stopsPanelRef = useRef<HTMLDivElement | null>(null);
+  const stopRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const markerMetaRef = useRef<
     Array<{
@@ -339,6 +355,8 @@ export const MapView: React.FC<MapViewProps> = ({
   highlightedItemIdRef.current = highlightedItemId ?? null;
   const mobileDetentRef = useRef<MobileSheetDetent>(mobileDetent);
   mobileDetentRef.current = mobileDetent;
+  const panelOpenRef = useRef<boolean>(panelOpen);
+  panelOpenRef.current = panelOpen;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   selectedIdRef.current = selectedId;
@@ -490,10 +508,10 @@ export const MapView: React.FC<MapViewProps> = ({
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
     if (isDesktop) {
       return {
-        top: 84,
-        bottom: 56,
+        top: 88,
+        bottom: 64,
         left: 72,
-        right: 64,
+        right: panelOpenRef.current ? 368 : 72,
       };
     }
     const vh =
@@ -1090,7 +1108,8 @@ export const MapView: React.FC<MapViewProps> = ({
       const isActive =
         pin.pinKey === activePinKey ||
         (Boolean(activeHighlight) && pin.item.id === activeHighlight) ||
-        (Boolean(activeHover) && pin.item.id === activeHover);
+        (Boolean(activeHover) &&
+          (pin.pinKey === activeHover || pin.item.id === activeHover));
       innerEl.classList.toggle('is-selected', isActive);
     });
   };
@@ -1174,19 +1193,69 @@ export const MapView: React.FC<MapViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mobileDetent]);
 
-  // Refit cleanly when desktop switches between split <-> full map while at overview
+  // Scroll matching row into view inside the Desktop Liquid Glass Locations panel when a pin is selected
+  useEffect(() => {
+    if (!selectedId || !panelOpen) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 900) return;
+    const rowEl = stopRowRefs.current.get(selectedId);
+    const panelEl = stopsPanelRef.current;
+    if (!rowEl || !panelEl) return;
+    const pRect = panelEl.getBoundingClientRect();
+    const rRect = rowEl.getBoundingClientRect();
+    if (rRect.top < pRect.top + 8 || rRect.bottom > pRect.bottom - 8) {
+      const targetTop =
+        panelEl.scrollTop +
+        (rRect.top - pRect.top) -
+        Math.max(12, (panelEl.clientHeight - rowEl.offsetHeight) / 3);
+      panelEl.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    }
+  }, [selectedId, panelOpen]);
+
+  // Refit cleanly when desktop enters Map view or toggles the glass Locations panel while at overview
   useEffect(() => {
     if (typeof window === 'undefined' || window.innerWidth < 900) return;
-    if (desktopLayout === 'agenda' || !mapRef.current) return;
+    if (desktopLayout !== 'map' || !mapRef.current) return;
     const t = window.setTimeout(() => {
       mapRef.current?.resize();
       if (!showOverview && mappedPins.length > 0) {
         fitOverview('half');
       }
-    }, 240);
+    }, 180);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktopLayout]);
+  }, [desktopLayout, panelOpen]);
+
+  const handleFocusStop = (pin: MappedPin) => {
+    const map = mapRef.current;
+    const marker = markersRef.current.get(pin.pinKey);
+    const isPopupAlreadyOpen = Boolean(marker?.getPopup()?.isOpen());
+
+    // Second click on an already-focused stop row (whose callout is open) opens its full Detail Sheet
+    if (selectedId === pin.pinKey && isPopupAlreadyOpen) {
+      onOpenDetailRef.current(pin.item);
+      return;
+    }
+
+    setSelectedId(pin.pinKey);
+    selectedIdRef.current = pin.pinKey;
+
+    if (map && pin.point.lat != null && pin.point.lng != null) {
+      const targetZoom = Math.min(16, Math.max(map.getZoom(), 15.0));
+      map.easeTo({
+        center: [pin.point.lng, pin.point.lat],
+        zoom: targetZoom,
+        padding: getMapPadding('half'),
+        duration: getMotionDuration(480),
+      });
+      markersRef.current.forEach((m, id) => {
+        const popup = m.getPopup();
+        if (id !== pin.pinKey && popup?.isOpen()) m.togglePopup();
+      });
+      if (marker && !isPopupAlreadyOpen) {
+        marker.togglePopup();
+      }
+    }
+  };
 
   // Desktop keyboard shortcut: press "0" to smoothly return to map Overview
   useEffect(() => {
@@ -1331,6 +1400,148 @@ export const MapView: React.FC<MapViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Desktop-only Floating Liquid Glass Mapped Locations Card (on mobile, the draggable Agenda sheet is the list) */}
+      <aside
+        className={`map-stops-panel ${panelOpen ? '' : 'desktop-hidden'}`.trim()}
+        aria-label="Mapped locations"
+      >
+        <div className="map-stops-panel-header">
+          <div
+            style={{
+              fontSize: 'var(--type-caption)',
+              fontWeight: 600,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--ink-muted)',
+            }}
+          >
+            {mappedPins.length} Mapped{' '}
+            {mappedPins.length === 1 ? 'Location' : 'Locations'}
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 28, height: 28 }}
+            onClick={onTogglePanel}
+            aria-label="Hide locations list"
+            title="Hide locations list"
+          >
+            <X size={16} strokeWidth={2} />
+          </button>
+        </div>
+
+        <div className="map-stops-scroll" ref={stopsPanelRef}>
+          {mappedPins.length === 0 ? (
+            <p
+              style={{
+                color: 'var(--ink-secondary)',
+                fontSize: 'var(--type-subhead)',
+                margin: '4px 0 0',
+              }}
+            >
+              No pinned locations for this selection yet. Add an address or
+              airport to any stop and it will appear here automatically.
+            </p>
+          ) : (
+            mappedPins.map((pin, idx) => {
+              const color = getPinHex(
+                pin.item.category,
+                resolvedTheme === 'dark'
+              );
+              return (
+                <div
+                  key={pin.pinKey}
+                  ref={(el) => {
+                    if (el) stopRowRefs.current.set(pin.pinKey, el);
+                    else stopRowRefs.current.delete(pin.pinKey);
+                  }}
+                  className={`map-stop-row ${
+                    selectedId === pin.pinKey ? 'selected' : ''
+                  }`}
+                  onClick={() => handleFocusStop(pin)}
+                  onMouseEnter={() => {
+                    hoveredItemIdRef.current = pin.pinKey;
+                    syncMarkerHighlights();
+                  }}
+                  onMouseLeave={() => {
+                    hoveredItemIdRef.current = null;
+                    syncMarkerHighlights();
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleFocusStop(pin);
+                    }
+                  }}
+                >
+                  <span
+                    className="map-pin-badge tabular"
+                    style={{ background: color }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="map-stop-body">
+                    <div
+                      style={{
+                        fontSize: 'var(--type-headline)',
+                        fontWeight: 600,
+                        lineHeight: 1.3,
+                        letterSpacing: '-0.015em',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <CategoryGlyph category={pin.item.category} size={16} />
+                      <span>{pin.label}</span>
+                    </div>
+                    <div
+                      className="tabular"
+                      style={{
+                        fontSize: 'var(--type-subhead)',
+                        lineHeight: 1.4,
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      {pin.roleTag ? `${pin.roleTag} · ` : ''}
+                      {formatDayHeading(pin.displayDate || pin.item.date).compact}{' '}
+                      ·{' '}
+                      {formatTime(
+                        pin.roleTag === 'Arrival' && pin.item.endTime
+                          ? pin.item.endTime
+                          : pin.item.startTime,
+                        settings.timeFormat
+                      ) || 'Anytime'}
+                    </div>
+                    {pin.point.address && (
+                      <a
+                        href={getDirectionsUrl(pin.point, settings.mapsProvider)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="address-link"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openDirections(pin.point, settings.mapsProvider, e);
+                        }}
+                      >
+                        <span className="address-text">{pin.point.address}</span>
+                        <ArrowUpRight
+                          size={13}
+                          strokeWidth={1.75}
+                          style={{ flexShrink: 0 }}
+                        />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
     </div>
   );
 };

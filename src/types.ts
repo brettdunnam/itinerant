@@ -76,7 +76,7 @@ export interface Trip {
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type MapsProvider = 'auto' | 'apple' | 'google';
 export type TimeFormat = '12h' | '24h';
-export type DesktopLayout = 'agenda' | 'split' | 'map';
+export type DesktopLayout = 'agenda' | 'map';
 export type MobileSheetDetent = 'full' | 'peek' | 'half' | 'map';
 
 export interface AppSettings {

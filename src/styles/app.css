@@ -267,6 +267,7 @@ a {
 
 .app-shell.modal-open .workspace-scroll,
 .app-shell.modal-open .sidebar-trips,
+.app-shell.modal-open .map-stops-scroll,
 .app-shell.modal-open .map-canvas-wrap,
 .app-shell.trips-sheet-open .workspace-scroll,
 .app-shell.trips-sheet-open .map-canvas-wrap {
@@ -1107,17 +1108,6 @@ a {
   min-height: 0;
   position: relative;
   z-index: 1;
-}
-
-.unified-stage.layout-split .agenda-sheet-pane {
-  width: clamp(416px, 42%, 536px);
-  flex-shrink: 0;
-  border-right: 1px solid var(--rule-faint);
-}
-
-.unified-stage.layout-split .agenda-sheet-pane .workspace-inner {
-  max-width: 100%;
-  padding: 76px 28px 96px 40px;
 }
 
 .unified-stage.layout-agenda .unified-map-pane {
@@ -2944,7 +2934,7 @@ body.is-dragging-agenda * {
   position: absolute;
   top: calc(62px + var(--safe-top));
   left: 16px;
-  right: 16px;
+  right: 356px;
   z-index: 12;
   display: flex;
   align-items: center;
@@ -3224,6 +3214,88 @@ html[data-theme='dark'] .map-canvas .maplibregl-ctrl-icon {
 
 .map-callout-addr {
   max-width: 100%;
+}
+
+/* Desktop Floating Liquid Glass Mapped Locations Card */
+.map-stops-panel {
+  position: absolute;
+  top: calc(64px + var(--safe-top));
+  right: 16px;
+  bottom: 34px;
+  width: 324px;
+  border-radius: var(--radius-xl);
+  border: none;
+  background: var(--glass-popover-bg);
+  backdrop-filter: var(--glass-popover-backdrop);
+  -webkit-backdrop-filter: var(--glass-popover-backdrop);
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: 15;
+  transition: opacity 220ms ease, transform 240ms var(--ease-out);
+}
+
+.map-stops-panel.desktop-hidden {
+  opacity: 0;
+  transform: translateX(24px);
+  pointer-events: none;
+}
+
+.map-stops-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 8px;
+  flex-shrink: 0;
+}
+
+.map-stops-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 12px 18px;
+}
+
+.map-stop-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.map-stop-row:hover,
+.map-stop-row.selected {
+  background: var(--bg-hover);
+}
+
+.map-stop-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.map-pin-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--type-caption);
+  font-weight: 700;
+  color: #ffffff;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 /* Custom MapLibre Circular Pins (Individual Stop + Concentric Dashed-Ring Group) */
@@ -3765,6 +3837,11 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     right 240ms var(--ease-out);
 }
 
+.desktop-fab.in-map-with-panel {
+  right: 358px;
+  bottom: 34px;
+}
+
 .desktop-fab.in-map {
   right: 24px;
   bottom: 34px;
@@ -4204,6 +4281,11 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     transition: opacity 200ms ease;
   }
 
+  /* On Mobile (< 900px), the draggable Flighty Agenda sheet IS the stops list */
+  .map-stops-panel {
+    display: none;
+  }
+
   .map-camera-controls {
     left: 14px;
     bottom: calc(var(--sheet-exposed-h) + 12px);
@@ -4592,6 +4674,7 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   }
 
   .sidebar,
+  .map-stops-panel,
   .btn,
   .icon-btn,
   .floating-pill-btn,
