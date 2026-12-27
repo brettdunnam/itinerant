@@ -15,7 +15,6 @@ import {
   FileInput,
   List,
   Loader2,
-  Luggage,
   Mail,
   Map as MapIcon,
   MapPin,
@@ -93,7 +92,7 @@ import {
   type UserProfile,
 } from './lib/supabase';
 import { useSheetSwipeDismiss } from './hooks/useSheetSwipeDismiss';
-import { BrandMark, getAccentCssVar } from './components/GeometricMark';
+import { BrandMark, TripsIcon, getAccentCssVar } from './components/GeometricMark';
 import { AgendaView } from './components/AgendaView';
 import { DayJumpMenu } from './components/DayJumpMenu';
 import { SidebarTripRow } from './components/SidebarTripRow';
@@ -2676,7 +2675,7 @@ export const App: React.FC = () => {
               aria-expanded={mobileDrawerOpen}
               onClick={() => setMobileDrawerOpen((v) => !v)}
             >
-              <Luggage size={18} strokeWidth={2.2} />
+              <TripsIcon size={18} strokeWidth={2.2} />
               <span>Trips</span>
             </button>
 

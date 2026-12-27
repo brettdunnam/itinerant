@@ -132,6 +132,34 @@ export const BrandMark: React.FC<{
   );
 };
 
+/**
+ * Custom 24×24 outline Trips navigation icon matching the Itinerant carry-on app icon:
+ * rounded arch handle, tall suitcase silhouette, centered "i" stem, and bottom wheels.
+ */
+export const TripsIcon: React.FC<{
+  size?: number;
+  strokeWidth?: number;
+}> = ({ size = 18, strokeWidth = 2.2 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    style={{ display: 'block', flexShrink: 0 }}
+  >
+    <path d="M 9.25 6.75 V 5 A 2.75 2.75 0 0 1 14.75 5 V 6.75" />
+    <rect x="6" y="6.75" width="12" height="13.5" rx="2.75" />
+    <line x1="12" y1="10.75" x2="12" y2="16.25" />
+    <line x1="8.75" y1="20.25" x2="8.75" y2="21.75" />
+    <line x1="15.25" y1="20.25" x2="15.25" y2="21.75" />
+  </svg>
+);
+
 export function isTravelCategory(category: ItemCategory): boolean {
   return (
     category === 'flight' ||
