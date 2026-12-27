@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="itinerant-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#236E52" />
+      <stop offset="50%" stop-color="#154B37" />
+      <stop offset="100%" stop-color="#0B2E21" />
+    </linearGradient>
+    <radialGradient id="itinerant-glow" cx="50%" cy="18%" r="72%">
+      <stop offset="0%" stop-color="#45B387" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#0B2E21" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="itinerant-back-glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.86" />
+      <stop offset="100%" stop-color="#D7EFE4" stop-opacity="0.68" />
+    </linearGradient>
+    <linearGradient id="itinerant-body-glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+      <stop offset="65%" stop-color="#F5FBF8" stop-opacity="0.93" />
+      <stop offset="100%" stop-color="#DCF0E6" stop-opacity="0.88" />
+    </linearGradient>
+    <linearGradient id="itinerant-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08" />
+    </linearGradient>
+    <filter id="itinerant-back-shadow" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#051F15" flood-opacity="0.34" />
+    </filter>
+    <filter id="itinerant-body-shadow" x="-18%" y="-12%" width="136%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#052116" flood-opacity="0.38" />
+    </filter>
+    <mask id="itinerant-handle-cut">
+      <rect width="512" height="512" fill="white" />
+      <path d="M 228 142 V 116 A 28 28 0 0 1 284 116 V 142 Z" fill="black" />
+    </mask>
+    <mask id="itinerant-body-cut">
+      <rect width="512" height="512" fill="white" />
+      <rect x="230" y="184" width="52" height="168" rx="26" fill="black" />
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="124" fill="url(#itinerant-bg)" />
+  <rect width="512" height="512" rx="124" fill="url(#itinerant-glow)" />
+  <g filter="url(#itinerant-back-shadow)">
+    <rect x="200" y="62" width="112" height="92" rx="34" fill="url(#itinerant-back-glass)" mask="url(#itinerant-handle-cut)" />
+    <rect x="178" y="386" width="38" height="54" rx="19" fill="url(#itinerant-back-glass)" />
+    <rect x="296" y="386" width="38" height="54" rx="19" fill="url(#itinerant-back-glass)" />
+  </g>
+  <g filter="url(#itinerant-body-shadow)">
+    <rect x="148" y="132" width="216" height="272" rx="44" fill="url(#itinerant-body-glass)" mask="url(#itinerant-body-cut)" />
+  </g>
+  <rect x="150" y="134" width="212" height="268" rx="42" stroke="url(#itinerant-rim)" stroke-width="3.5" mask="url(#itinerant-body-cut)" />
+  <rect x="3" y="3" width="506" height="506" rx="121" stroke="url(#itinerant-rim)" stroke-width="4" opacity="0.38" />
+</svg>
