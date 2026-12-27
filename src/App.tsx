@@ -1043,6 +1043,8 @@ export const App: React.FC = () => {
   const handleSelectPinFromMap = useCallback(
     (item: ItineraryItem) => {
       setSelectedPinItemId(item.id);
+      // If a map-docked detail card is already open, smoothly switch it to the tapped pin
+      setViewingItem((curr) => (curr ? item : curr));
       if (isMobileViewport && mobileDetent === 'map') {
         setMobileDetent('half');
       }
@@ -1608,6 +1610,11 @@ export const App: React.FC = () => {
           ? todayIso
           : tripDates[0] || activeTrip?.startDate || todayIso;
 
+  const isMapVisible = Boolean(
+    activeTrip &&
+      (isMobileViewport ? mobileDetent !== 'full' : desktopLayout === 'map')
+  );
+
   const anyModalOpen = Boolean(
     viewingItem ||
       editingItem ||
@@ -1619,6 +1626,38 @@ export const App: React.FC = () => {
       searchOpen ||
       quickPreviewAttachments
   );
+
+  const isMapDockedDetail = Boolean(
+    viewingItem &&
+      !editingItem &&
+      isMapVisible &&
+      !creatingItemDefaults &&
+      !importOpen &&
+      !tripModalState.open &&
+      !settingsModal.open &&
+      !tripDocsOpen &&
+      !searchOpen &&
+      !quickPreviewAttachments
+  );
+
+  const blockingModalOpen = anyModalOpen && !isMapDockedDetail;
+
+  // Whenever a stop's detail card opens while the map is visible, smoothly zoom the map to that stop
+  useEffect(() => {
+    if (!viewingItem || !isMapVisible) return;
+    if (isMobileViewport && mobileDetent === 'peek') {
+      setMobileDetent('half');
+    }
+    const itemId = viewingItem.id;
+    const t = window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent('itinerant-focus-item', {
+          detail: { itemId, forDetailCard: true },
+        })
+      );
+    }, 30);
+    return () => window.clearTimeout(t);
+  }, [viewingItem, isMapVisible, isMobileViewport, mobileDetent]);
 
   const tripsSheetSwipe = useSheetSwipeDismiss(() => setMobileDrawerOpen(false));
 
@@ -1674,10 +1713,13 @@ export const App: React.FC = () => {
   // Lock background scroll & keyboard interaction while any modal or mobile Trips sheet is open
   useEffect(() => {
     if (!anyModalOpen && !mobileDrawerOpen && !installInfoOpen) return;
+    const shouldLockScroll = blockingModalOpen || mobileDrawerOpen || installInfoOpen;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
+    if (shouldLockScroll) {
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -1700,12 +1742,15 @@ export const App: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
+      if (shouldLockScroll) {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+      }
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [
     anyModalOpen,
+    blockingModalOpen,
     mobileDrawerOpen,
     installInfoOpen,
     quickPreviewAttachments,
@@ -1779,7 +1824,7 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className={`app-shell ${anyModalOpen ? 'modal-open' : ''} ${
+      className={`app-shell ${blockingModalOpen ? 'modal-open' : ''} ${
         mobileDrawerOpen ? 'trips-sheet-open' : ''
       }`.trim()}
     >
@@ -1796,8 +1841,8 @@ export const App: React.FC = () => {
         }`}
         style={mobileDrawerOpen ? tripsSheetSwipe.panelStyle : undefined}
         aria-label="Trips and navigation"
-        aria-hidden={anyModalOpen || undefined}
-        inert={anyModalOpen || undefined}
+        aria-hidden={blockingModalOpen || undefined}
+        inert={blockingModalOpen || undefined}
       >
         <div
           className="sidebar-sheet-handle sheet-drag-zone"
@@ -2086,8 +2131,8 @@ export const App: React.FC = () => {
               } as React.CSSProperties)
             : undefined
         }
-        aria-hidden={anyModalOpen || mobileDrawerOpen || undefined}
-        inert={anyModalOpen || mobileDrawerOpen || undefined}
+        aria-hidden={blockingModalOpen || mobileDrawerOpen || undefined}
+        inert={blockingModalOpen || mobileDrawerOpen || undefined}
       >
 
         {/* Desktop Single-Row Floating Liquid Glass Toolbar (Left · Center · Right, uniform 38px height) */}
@@ -2728,6 +2773,7 @@ export const App: React.FC = () => {
           userId={user?.id}
           settings={settings}
           readOnly={isReadOnlyShare}
+          mapDocked={isMapDockedDetail}
           onEdit={(item) => {
             setViewingItem(null);
             setEditingItem(item);

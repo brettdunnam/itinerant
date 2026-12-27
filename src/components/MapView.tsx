@@ -357,6 +357,7 @@ export const MapView: React.FC<MapViewProps> = ({
   mobileDetentRef.current = mobileDetent;
   const panelOpenRef = useRef<boolean>(panelOpen);
   panelOpenRef.current = panelOpen;
+  const mappedPinsRef = useRef<MappedPin[]>([]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   selectedIdRef.current = selectedId;
@@ -485,6 +486,8 @@ export const MapView: React.FC<MapViewProps> = ({
     return pins;
   }, [filteredItems, items, selectedDay]);
 
+  mappedPinsRef.current = mappedPins;
+
   const unmappedItems = useMemo(
     () =>
       filteredItems.filter(
@@ -536,6 +539,39 @@ export const MapView: React.FC<MapViewProps> = ({
     return {
       top: 82,
       bottom: Math.min(vh - 150, Math.round(vh * 0.48) + 22),
+      left: 36,
+      right: 36,
+    };
+  };
+
+  const getContextualStopZoom = (category: ItemCategory, currentZoom: number) => {
+    if (category === 'flight') {
+      // Whole airport footprint + surrounding highways / metro context
+      return Math.min(13.2, Math.max(currentZoom, 12.4));
+    }
+    if (category === 'train' || category === 'bus' || category === 'car') {
+      return Math.min(13.8, Math.max(currentZoom, 13.0));
+    }
+    // Neighborhood context (~1–2 km across) rather than single-building zoom
+    return Math.min(14.0, Math.max(currentZoom, 13.2));
+  };
+
+  const getDetailMapPadding = () => {
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
+    if (isDesktop) {
+      return {
+        top: 84,
+        bottom: 56,
+        left: 72,
+        right: 430,
+      };
+    }
+    const vh =
+      mapElRef.current?.clientHeight ||
+      (typeof window !== 'undefined' ? window.innerHeight : 760);
+    return {
+      top: 72,
+      bottom: Math.min(vh - 140, Math.round(vh * 0.56) + 12),
       left: 36,
       right: 36,
     };
@@ -762,7 +798,7 @@ export const MapView: React.FC<MapViewProps> = ({
         if (m.marker.getPopup()?.isOpen()) openPopupIndices.add(idx);
       });
 
-      if (zoom < 14.0 && itemsMeta.length >= 2) {
+      if (zoom < 12.0 && itemsMeta.length >= 2) {
         const CLUSTER_RADIUS = 52;
         const SWEEP_RADIUS = 50;
 
@@ -906,14 +942,14 @@ export const MapView: React.FC<MapViewProps> = ({
             if (maxMeters <= 80) {
               map.easeTo({
                 center: [cLng, cLat],
-                zoom: Math.max(map.getZoom() + 1.5, 15.2),
+                zoom: Math.max(map.getZoom() + 1.5, 12.6),
                 padding: getMapPadding(),
                 duration: getMotionDuration(460),
               });
             } else {
               map.fitBounds(bounds, {
                 padding: getMapPadding(),
-                maxZoom: 15.8,
+                maxZoom: 13.2,
                 duration: getMotionDuration(460),
               });
             }
@@ -1128,6 +1164,40 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => window.removeEventListener('itinerant-pin-hover', onPinHover);
   }, []);
 
+  useEffect(() => {
+    const onFocusItem = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{ itemId: string; forDetailCard?: boolean }>
+      ).detail;
+      if (!detail?.itemId) return;
+      const map = mapRef.current;
+      const pin = mappedPinsRef.current.find((p) => p.item.id === detail.itemId);
+      if (!map || !pin || pin.point.lat == null || pin.point.lng == null) return;
+
+      setSelectedId(pin.pinKey);
+      selectedIdRef.current = pin.pinKey;
+      syncMarkerHighlights();
+
+      // Close popups when the full Detail Card is open so the pin stays unobstructed
+      if (detail.forDetailCard) {
+        markersRef.current.forEach((m) => {
+          if (m.getPopup()?.isOpen()) m.togglePopup();
+        });
+      }
+
+      const targetZoom = getContextualStopZoom(pin.item.category, map.getZoom());
+      map.easeTo({
+        center: [pin.point.lng, pin.point.lat],
+        zoom: targetZoom,
+        padding: detail.forDetailCard ? getDetailMapPadding() : getMapPadding(),
+        duration: getMotionDuration(480),
+      });
+    };
+    window.addEventListener('itinerant-focus-item', onFocusItem);
+    return () => window.removeEventListener('itinerant-focus-item', onFocusItem);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const fitOverview = (targetDetent: MobileSheetDetent = mobileDetentRef.current) => {
     const map = mapRef.current;
     if (!map || mappedPins.length === 0) return;
@@ -1144,7 +1214,7 @@ export const MapView: React.FC<MapViewProps> = ({
     if (coords.length === 1) {
       map.easeTo({
         center: coords[0],
-        zoom: 14,
+        zoom: 12.6,
         padding: fitPadding,
         duration: getMotionDuration(420),
       });
@@ -1155,7 +1225,7 @@ export const MapView: React.FC<MapViewProps> = ({
       );
       map.fitBounds(bounds, {
         padding: fitPadding,
-        maxZoom: 15,
+        maxZoom: 13.2,
         duration: getMotionDuration(460),
       });
     }
@@ -1240,7 +1310,7 @@ export const MapView: React.FC<MapViewProps> = ({
     selectedIdRef.current = pin.pinKey;
 
     if (map && pin.point.lat != null && pin.point.lng != null) {
-      const targetZoom = Math.min(16, Math.max(map.getZoom(), 15.0));
+      const targetZoom = getContextualStopZoom(pin.item.category, map.getZoom());
       map.easeTo({
         center: [pin.point.lng, pin.point.lat],
         zoom: targetZoom,

@@ -3415,6 +3415,25 @@ html[data-theme='dark'] .rand-map-group-pin::after {
   animation: fadeIn 150ms ease;
 }
 
+/* Non-dimming live-map Detail Card: keeps zoomed map bright & interactive beside/above the detail card */
+.sheet-backdrop.map-docked-detail {
+  background: transparent;
+  pointer-events: none;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: calc(64px + var(--safe-top)) 16px 34px 16px;
+  animation: none;
+}
+
+.sheet-panel.map-docked-detail-panel {
+  pointer-events: auto;
+  max-width: 396px;
+  max-height: 100%;
+  box-shadow:
+    0 20px 56px rgba(0, 0, 0, 0.24),
+    0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
 .sheet-panel {
   width: 100%;
   max-width: 580px;
@@ -4428,6 +4447,12 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     padding: 0;
   }
 
+  .sheet-backdrop.map-docked-detail {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+  }
+
   .sheet-panel {
     width: 100%;
     max-width: 100%;
@@ -4437,6 +4462,20 @@ html[data-theme='dark'] .rand-map-group-pin::after {
     border-right: none;
     border-bottom: none;
     animation: sheetSlideUp 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sheet-panel.map-docked-detail-panel {
+    max-width: 100%;
+    max-height: 56dvh;
+    box-shadow:
+      0 -12px 40px rgba(0, 0, 0, 0.22),
+      inset 0 0.5px 0 rgba(0, 0, 0, 0.10);
+  }
+
+  html[data-theme='dark'] .sheet-panel.map-docked-detail-panel {
+    box-shadow:
+      0 -14px 44px rgba(0, 0, 0, 0.55),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
   }
 
   .sheet-grabber {

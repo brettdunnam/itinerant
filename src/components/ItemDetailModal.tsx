@@ -52,6 +52,7 @@ interface ItemDetailModalProps {
   userId?: string;
   settings: AppSettings;
   readOnly?: boolean;
+  mapDocked?: boolean;
   onEdit: (item: ItineraryItem) => void;
   onDuplicate?: (item: ItineraryItem) => void;
   onUpdateAttachments: (itemId: string, attachments: ItemAttachment[]) => void;
@@ -67,6 +68,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   userId,
   settings,
   readOnly = false,
+  mapDocked = false,
   onEdit,
   onDuplicate,
   onUpdateAttachments,
@@ -175,20 +177,22 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
   return (
     <div
-      className="sheet-backdrop"
-      style={swipe.backdropStyle}
-      onClick={onClose}
-      onWheel={(e) => e.stopPropagation()}
+      className={`sheet-backdrop ${mapDocked ? 'map-docked-detail' : ''}`.trim()}
+      style={mapDocked ? undefined : swipe.backdropStyle}
+      onClick={mapDocked ? undefined : onClose}
+      onWheel={(e) => {
+        if (!mapDocked) e.stopPropagation();
+      }}
       onTouchMove={(e) => {
-        if (e.target === e.currentTarget) e.preventDefault();
+        if (!mapDocked && e.target === e.currentTarget) e.preventDefault();
       }}
     >
       <div
-        className="sheet-panel"
+        className={`sheet-panel ${mapDocked ? 'map-docked-detail-panel' : ''}`.trim()}
         style={swipe.panelStyle}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!mapDocked}
         aria-label={item.title}
       >
         <div className="sheet-drag-zone" {...swipe.handleTouchProps}>
